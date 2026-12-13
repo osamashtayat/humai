@@ -18,8 +18,11 @@ type Options struct {
 	Median   time.Duration // log-normal median latency
 	Sigma    float64       // log-normal spread
 	FailRate float64       // share of calls that fail with ai.ErrUnavailable (a fake 429)
-	Replies  []string      // canned replies in the lines format
-	Seed     uint64
+	// FailModels overrides FailRate for the listed model ids (ModelSpec.ID): the load test's "one model is down"
+	// scenario (plan §7.2), so the router's breaker and failover run against a model that keeps failing.
+	FailModels map[string]float64
+	Replies    []string // canned replies in the lines format
+	Seed       uint64
 }
 
 // Provider is safe for concurrent use.
@@ -49,17 +52,21 @@ func New(o Options) *Provider {
 	return &Provider{opts: o, rng: rand.New(rand.NewPCG(o.Seed, o.Seed^0x5eed))}
 }
 
-func (p *Provider) draw() (time.Duration, bool, string) {
+func (p *Provider) draw(model string) (time.Duration, bool, string) {
+	rate, ok := p.opts.FailModels[model]
+	if !ok {
+		rate = p.opts.FailRate
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	d := time.Duration(float64(p.opts.Median) * math.Exp(p.opts.Sigma*p.rng.NormFloat64()))
-	fail := p.rng.Float64() < p.opts.FailRate
+	fail := p.rng.Float64() < rate
 	return d, fail, p.opts.Replies[p.rng.IntN(len(p.opts.Replies))]
 }
 
 // Complete waits the drawn latency (or until ctx ends) and returns a canned reply.
 func (p *Provider) Complete(ctx context.Context, m ai.ModelSpec, req ai.Request) (ai.Reply, error) {
-	d, fail, text := p.draw()
+	d, fail, text := p.draw(m.ID)
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {

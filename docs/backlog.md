@@ -665,7 +665,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   queue length and real AI share (BE-04), rooms by kind (BE-05), LLM calls / failovers / breaker (BE-08), budget
   (BE-09), analytics drops (BE-14).
 
-### BE-20 — Load generator · `Todo`
+### BE-20 — Load generator · `In review`
 - **Objective:** realistic synthetic players for OPS-05 (plan §7.2).
 - **Deps:** BE-11. **Modules:** `backend/cmd/loadgen/`.
 - **Scope:** in: N clients that ramp, confirm age, queue, chat with human-like typing, vote and leave; scenarios: ramp to

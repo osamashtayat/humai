@@ -31,7 +31,7 @@ func newRouter(cfg config.Config, onSpend func(usd float64), logger *slog.Logger
 		providers[ai.ProviderAnthropic] = anthropic.New(cfg.AnthropicAPIKey, "", httpClient)
 		providers[ai.ProviderOpenRouter] = openaicompat.New(cfg.OpenRouterAPIKey, "", httpClient)
 	default:
-		f := fake.New(fake.Options{Seed: uint64(time.Now().UnixNano())})
+		f := fake.New(fake.Options{Seed: uint64(time.Now().UnixNano()), FailModels: cfg.AIFakeFail})
 		providers[ai.ProviderAnthropic] = f
 		providers[ai.ProviderOpenRouter] = f
 	}

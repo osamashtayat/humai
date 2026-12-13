@@ -91,6 +91,16 @@ func TestLoad(t *testing.T) {
 		{name: "budget zero", env: map[string]string{KeyAIDailyBudgetUSD: "0"}, wantErr: []string{KeyAIDailyBudgetUSD}},
 		{name: "budget Inf", env: map[string]string{KeyAIDailyBudgetUSD: "Inf"}, wantErr: []string{KeyAIDailyBudgetUSD}},
 		{name: "ai rooms zero", env: map[string]string{KeyAIMaxConcurrentRooms: "0"}, wantErr: []string{KeyAIMaxConcurrentRooms}},
+		{name: "fake fail", env: map[string]string{KeyAIFakeFail: "deepseek-v4.1-flash=1, haiku-5.5=0.25"},
+			check: func(t *testing.T, c Config) {
+				eq(t, len(c.AIFakeFail), 2)
+				eq(t, c.AIFakeFail["deepseek-v4.1-flash"], 1.0)
+				eq(t, c.AIFakeFail["haiku-5.5"], 0.25)
+			}},
+		{name: "fake fail bad share", env: map[string]string{KeyAIFakeFail: "x=2"}, wantErr: []string{KeyAIFakeFail}},
+		{name: "fake fail no id", env: map[string]string{KeyAIFakeFail: "=1"}, wantErr: []string{KeyAIFakeFail}},
+		{name: "fake fail with live", env: map[string]string{KeyAIProvider: "live", KeyAnthropicAPIKey: "a",
+			KeyOpenRouterAPIKey: "b", KeyAIFakeFail: "x=1"}, wantErr: []string{KeyAIFakeFail}},
 		{name: "metrics addr", env: map[string]string{KeyMetricsAddr: "10.0.0.2:9100"},
 			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "10.0.0.2:9100") }},
 		{name: "ai models kept raw", env: map[string]string{KeyAIModels: ` [{"id":"x"}] `},

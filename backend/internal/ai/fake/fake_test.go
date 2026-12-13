@@ -37,6 +37,17 @@ func TestFailRate(t *testing.T) {
 	}
 }
 
+// FailModels makes one model fail while the others answer (the load test's failing-model scenario).
+func TestFailModels(t *testing.T) {
+	p := New(Options{Median: time.Microsecond, FailModels: map[string]float64{"down": 1}})
+	if _, err := p.Complete(context.Background(), ai.ModelSpec{ID: "down"}, ai.Request{}); !errors.Is(err, ai.ErrUnavailable) {
+		t.Fatalf("down: err = %v", err)
+	}
+	if _, err := p.Complete(context.Background(), spec, ai.Request{}); err != nil {
+		t.Fatalf("%s: err = %v", spec.ID, err)
+	}
+}
+
 func TestCancel(t *testing.T) {
 	p := New(Options{Median: time.Hour})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -51,7 +62,7 @@ func TestDefaultLatencyMedian(t *testing.T) {
 	p := New(Options{Seed: 7})
 	var below int
 	for range 2000 {
-		d, _, _ := p.draw()
+		d, _, _ := p.draw(spec.ID)
 		if d < 600*time.Millisecond {
 			below++
 		}
