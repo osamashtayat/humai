@@ -97,6 +97,8 @@ func TestLoad(t *testing.T) {
 		{name: "rounds per hour", env: map[string]string{KeyRoundsPerHour: "60"},
 			check: func(t *testing.T, c Config) { eq(t, c.RoundsPerHour, 60) }},
 		{name: "rounds per hour bad", env: map[string]string{KeyRoundsPerHour: "0"}, wantErr: []string{KeyRoundsPerHour}},
+		{name: "reports key without analytics", env: map[string]string{KeyReportsPublicKey: "age1x", KeyAnalyticsDB: "off"},
+			wantErr: []string{KeyReportsPublicKey}},
 		{name: "metrics off", env: map[string]string{KeyMetricsAddr: "OFF"},
 			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "") }},
 		{name: "metrics on the public port", env: map[string]string{KeyMetricsAddr: ":8080"}, wantErr: []string{KeyMetricsAddr}},

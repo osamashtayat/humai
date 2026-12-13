@@ -85,7 +85,9 @@ An AI round (BE-07) runs through the same room with the bot in the other seat: t
 would and acts with the same client events, under the same rules (45 s and 2 messages each before an early vote, 45 s
 before leaving), so the player's event stream has the same shape for both partner kinds. Only `reveal_result.partner`
 differs. When no bot can be seated the player gets `error{server.ai_capacity, retryAfterSec}`. A `resume` always gets
-`error{session.expired}` until BE-06, and `report` is ignored until BE-18.
+`error{session.expired}` until BE-06. A `report` (BE-18) is answered with `report_ack` during the round and for 60 s
+after the player's own round ended (reveal or skip), once per round (a repeat is acked again); otherwise, or before
+`match_found`, with `error{report.window_closed}`. The reported player is not told.
 
 ## Client → server
 

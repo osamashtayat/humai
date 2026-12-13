@@ -171,7 +171,7 @@ func say(t *testing.T, from, to *conn, id, text string) {
 
 func finish(t *testing.T, l *Lobby) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), ReportWindow+time.Minute) // rooms outlive the round by the report window
 	defer cancel()
 	if err := l.Wait(ctx); err != nil {
 		t.Fatal("room still running")

@@ -48,6 +48,8 @@ const (
 	KeyMetricsAddr = "METRICS_ADDR"
 	// Analytics (BE-14).
 	KeyAnalyticsDB = "ANALYTICS_DB"
+	// Reported conversations (BE-18).
+	KeyReportsPublicKey = "REPORTS_PUBLIC_KEY"
 )
 
 // Keys lists every key Load reads, in .env.example order.
@@ -59,6 +61,7 @@ var Keys = []string{
 	KeyAITargetShare, KeyAIModels,
 	KeyMetricsAddr,
 	KeyAnalyticsDB,
+	KeyReportsPublicKey,
 }
 
 // Defaults.
@@ -104,6 +107,9 @@ type Config struct {
 	MetricsAddr string
 	// AnalyticsDB is the SQLite file for anonymous round outcomes (plan §5.4). Empty: analytics off.
 	AnalyticsDB string
+	// ReportsPublicKey is the age public key reports are encrypted to (D6); the private key is never on the server.
+	// Empty: a report still blocks the partner, but no conversation is kept. cmd/server parses it (moderation).
+	ReportsPublicKey string
 }
 
 // Load reads the configuration through getenv (os.Getenv in main, a map in tests) and validates it.
@@ -118,6 +124,7 @@ func Load(getenv func(string) string) (Config, error) {
 		AnthropicAPIKey:  get(KeyAnthropicAPIKey),
 		OpenRouterAPIKey: get(KeyOpenRouterAPIKey),
 		AIModels:         get(KeyAIModels),
+		ReportsPublicKey: get(KeyReportsPublicKey),
 
 		MaxConcurrentUsers: DefaultMaxConcurrentUsers,
 		MaxConnsPerIP:      DefaultMaxConnsPerIP,
@@ -246,6 +253,10 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 
+	if cfg.ReportsPublicKey != "" && cfg.AnalyticsDB == "" {
+		bad(KeyReportsPublicKey, "reports are stored in the %s database, which is off", KeyAnalyticsDB)
+	}
+
 	if cfg.MetricsAddr != "" && cfg.MetricsAddr == cfg.HTTPAddr && !strings.HasSuffix(cfg.HTTPAddr, ":0") {
 		bad(KeyMetricsAddr, "must not be the public %s: /metrics and pprof would be on the internet", KeyHTTPAddr)
 	}
@@ -274,6 +285,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Float64("aiTargetShare", c.AITargetShare),
 		slog.String("metricsAddr", c.MetricsAddr),
 		slog.String("analyticsDB", c.AnalyticsDB),
+		slog.Bool("reportsKeySet", c.ReportsPublicKey != ""),
 	)
 }
 

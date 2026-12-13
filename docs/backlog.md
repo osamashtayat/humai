@@ -608,7 +608,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Acceptance:** limits trip and recover with time; a blocked IP hash can't queue; nothing about the IP is written
   anywhere.
 
-### BE-18 — Reported conversations (D6) · `Todo`
+### BE-18 — Reported conversations (D6) · `Done (PR #44)`
 - **Objective:** a report keeps that one conversation, encrypted, for 14 days; nothing else is ever kept (plan §5.5).
 - **Deps:** BE-14, BE-17. **Modules:** `backend/internal/moderation/reports.go`, `backend/cmd/reports/`, migration.
 - **Scope:** in: human rooms keep a bounded RAM ring (40 × 512 B) **only** for reports, freed at round end + 60 s; AI rooms
