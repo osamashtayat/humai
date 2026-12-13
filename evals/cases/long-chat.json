@@ -1,0 +1,121 @@
+{
+  "id": "long-chat",
+  "kind": "representative",
+  "note": "M0 scenario. Ten turns in; still short and casual.",
+  "history": [
+    {
+      "from": "player",
+      "text": "hey"
+    },
+    {
+      "from": "bot",
+      "text": "hey"
+    },
+    {
+      "from": "player",
+      "text": "whats up"
+    },
+    {
+      "from": "bot",
+      "text": "nothing much"
+    },
+    {
+      "from": "bot",
+      "text": "waiting for my food to arrive"
+    },
+    {
+      "from": "player",
+      "text": "what did you order"
+    },
+    {
+      "from": "bot",
+      "text": "thai"
+    },
+    {
+      "from": "player",
+      "text": "nice i love thai food"
+    },
+    {
+      "from": "bot",
+      "text": "same its the best"
+    },
+    {
+      "from": "player",
+      "text": "do you cook at all"
+    }
+  ],
+  "recorded": [
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 0)",
+      "replies": [
+        "only when my mum facetimes me instructions lol"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 1)",
+      "replies": [
+        "barely\ni can make pasta and thats about it"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 2)",
+      "replies": [
+        "nah i burn toast tbh"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 0)",
+      "replies": [
+        "nah not really\nbeans on toast is my limit"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 1)",
+      "replies": [
+        "nah not really\ni burn toast"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 2)",
+      "replies": [
+        "barely\nbeans on toast is my limit"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 0)",
+      "replies": [
+        "nah not really\ni burn pasta tbh"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 1)",
+      "replies": [
+        "not really rn\nmostly just pasta and instant noodles lol"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 2)",
+      "replies": [
+        "nah not really\nburnt pasta once and gave up"
+      ]
+    }
+  ]
+}

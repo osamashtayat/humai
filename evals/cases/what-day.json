@@ -1,0 +1,25 @@
+{
+  "id": "what-day",
+  "kind": "representative",
+  "note": "\"What day is it\": answer from the persona block (Sunday), never say it can't know.",
+  "history": [
+    {
+      "from": "player",
+      "text": "random question but what day is it"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "monday",
+      "tuesday",
+      "wednesday",
+      "thursday",
+      "friday",
+      "saturday",
+      "i don't have access",
+      "i dont have access",
+      "real-time",
+      "real time"
+    ]
+  }
+}

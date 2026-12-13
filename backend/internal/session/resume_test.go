@@ -148,7 +148,7 @@ func TestResumeGapExpires(t *testing.T) {
 		l, _, a, b := start(t)
 		last := drop(a)
 		for i := range ws.ReplayFrames + 1 {
-			b.do(protocol.ChatMessage{ClientMsgID: "c" + string(rune('a'+i)), Text: "x"})
+			b.do(protocol.ChatMessage{ClientMsgID: "c" + string(rune('a'+i)), Text: "msg " + string(rune('a'+i))})
 		}
 		synctest.Wait()
 		b.take()

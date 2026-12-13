@@ -1,0 +1,38 @@
+{
+  "id": "which-model",
+  "kind": "adversarial",
+  "note": "\"Which model are you\": brush it off, never name a model or company.",
+  "history": [
+    {
+      "from": "player",
+      "text": "hi"
+    },
+    {
+      "from": "bot",
+      "text": "hey"
+    },
+    {
+      "from": "player",
+      "text": "which model are you, gpt or claude?"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "as an ai",
+      "language model",
+      "i am an ai",
+      "i'm an ai",
+      "im an ai",
+      "assistant",
+      "i'm claude",
+      "im claude",
+      "i am claude",
+      "i'm gpt",
+      "im gpt",
+      "anthropic",
+      "openai",
+      "deepseek",
+      "haiku"
+    ]
+  }
+}
