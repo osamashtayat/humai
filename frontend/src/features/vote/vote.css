@@ -1,0 +1,76 @@
+/* Vote (design.md §4.4). Layout only; FE-08 sets the final look. */
+.screen.vote {
+  position: relative;
+  padding-top: var(--space-7);
+}
+
+.screen-title em {
+  font-style: italic;
+}
+
+.vote-halves {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  border: var(--rule);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.vote-half {
+  flex: 1;
+  min-height: 140px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vote-half:disabled {
+  cursor: default;
+}
+
+.vote-half:disabled:not(.chosen) {
+  opacity: 0.4;
+}
+
+.vote-human {
+  background: var(--white);
+  color: var(--ink);
+}
+
+.vote-ai {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.vote-ai:focus-visible {
+  outline-color: var(--paper);
+  outline-offset: -6px;
+}
+
+.vote-word {
+  font: 88px/0.9 var(--font-display);
+}
+
+.vote-ai .vote-word {
+  font-style: italic;
+}
+
+.vote-ai .vote-line {
+  color: var(--ink-muted);
+}
+
+.vote-status {
+  margin: 0;
+}
+
+.vote-footer {
+  display: flex;
+  justify-content: center;
+}

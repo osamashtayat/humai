@@ -103,7 +103,35 @@ describe('chat (with the mock server)', () => {
     const guess = screen.getByRole('button', { name: "I'm ready to guess" })
     await waitFor(() => expect(guess).toBeEnabled())
     await user.click(guess)
-    expect(await screen.findByText('Phase: voting')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Who was that?' })).toBeInTheDocument()
+
+    // Vote, reveal, play again (FE-04).
+    await user.click(screen.getByRole('button', { name: /^Human/ }))
+    expect(await screen.findByRole('heading', { name: 'a human.' })).toBeInTheDocument()
+    expect(screen.getByText('You guessed human. Right.')).toBeInTheDocument()
+    expect(screen.getByText('Players guess right 61% of the time.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Play again' }))
+    expect(await screen.findByRole('textbox', { name: 'Message' })).toBeInTheDocument()
+  })
+
+  it('no vote in time still reveals, with no score (D12)', async () => {
+    await startChat('bot', { ...fast, roundMs: 100, voteMs: 100 })
+    expect(await screen.findByRole('heading', { name: 'Who was that?' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'an AI.' })).toBeInTheDocument()
+    expect(screen.getByText("You didn't guess.")).toBeInTheDocument()
+    expect(screen.queryByText(/Right\.|Fooled\.|Wrong\./)).not.toBeInTheDocument()
+  })
+
+  it('reports the chat with a fixed reason (D6)', async () => {
+    const user = await startChat('human')
+    await user.click(screen.getByRole('button', { name: 'Report' }))
+    const sheet = screen.getByRole('dialog', { name: 'Report this chat' })
+    expect(within(sheet).getByRole('button', { name: 'Send report' })).toBeDisabled()
+    await user.click(within(sheet).getByRole('radio', { name: 'Harassment or bullying' }))
+    await user.click(within(sheet).getByRole('button', { name: 'Send report' }))
+    expect(await screen.findByRole('dialog', { name: 'Thanks.' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('shows why a message was rejected and keeps its text', async () => {
