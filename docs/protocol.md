@@ -24,12 +24,18 @@ what the schema can't say. Background and reasons: [plan.md §2](plan.md), owner
 | Inbound frame size | ≤ 1024 bytes (`MaxFrameBytes`) | the server closes the socket with 1009 (message too big); the transport's read limit, BE-03 |
 | Chat text size | ≤ 512 bytes of UTF-8 **after NFC normalization** (`MaxTextBytes`) | `message_rejected{chat.too_long}` |
 | Chat text content | not empty/whitespace-only; no control chars, BiDi override/isolate chars, or > 3 consecutive combining marks (Zalgo) | `message_rejected{protocol.invalid}` |
+| Chat text script (English only, BE-21) | no letter outside the Latin script: Arabic, Cyrillic, Greek, Hebrew, Han, Hangul, Devanagari… are refused. Accented Latin letters, digits, punctuation, symbols and emoji are allowed. Checked after the rules above | `message_rejected{chat.not_english}` |
 | JSON | valid UTF-8, one value, no duplicate keys, keys match case exactly | `error{protocol.invalid}` |
 
 The schema's `maxLength: 512` on `text` counts characters, so it's only an upper bound; the byte rule above is the real
 limit. The frontend checks the same numbers before sending (`new TextEncoder().encode(text.normalize('NFC')).length`).
 Escaping can push a frame past 1 KB even when the text fits (512 bytes of `"` escape to 1024), so the client checks the
 encoded frame too. The server normalizes to NFC before relaying: what the partner sees is the normalized text.
+
+English only is enforced by the script rule, not by the bot (BE-21). The frontend runs the same check before sending
+(`/(?!\p{Script=Latin})\p{L}/u`) and shows "English only, please." under the text box; the server's check backs it up.
+Foreign languages written in Latin letters (Spanish, French, transliterated Arabic) pass: they can't be told from English
+reliably, and the bot has no special handling for them. The bot's own replies go through the same script check.
 
 `Decode` rejects unknown `type`s, unknown or mis-cased fields, wrong value types and trailing data. When a
 `chat_message` parses but breaks a text rule, the server answers `message_rejected` with its `clientMsgId`; any other
@@ -129,6 +135,7 @@ this table drift apart. The frontend copies the text into `src/shared/protocol/m
 | `chat.blocked_content` | That message can't be sent. | `message_rejected` |
 | `chat.too_fast` | Slow down a little. | `message_rejected` |
 | `chat.too_long` | That message is too long. | `message_rejected` |
+| `chat.not_english` | English only, please. | `message_rejected` |
 | `vote.too_early` | You can guess after 45 seconds and two messages each. | `error` |
 | `vote.already_cast` | You've already voted. | `error` |
 | `leave.too_early` | You can skip after 45 seconds. | `error` |

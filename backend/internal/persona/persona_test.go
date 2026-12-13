@@ -242,24 +242,18 @@ func TestM0RepliesAreCaughtOrFixed(t *testing.T) {
 // The specific M0 failures (ADR-0001), each must be rejected.
 func TestM0FailuresAreRejected(t *testing.T) {
 	cases := map[string]Problem{
-		"Arabic message, and I only speak English, so I can't read that. Reply the way a confused English speaker would.\n\n?? english pls lol": ProblemForeign,
-		"Arabic, so I can't follow that. English pls lol": ProblemForeign,
-		"Hmm, sounds like it might be Arabic or something? idk, I only speak English lol. Google's probably faster than me on that one.": ProblemForeign,
-		"no speaka spanish lol":                              ProblemForeign,
-		"ni idea de qué dice eso":                            ProblemForeign,
-		"no hablo español":                                   ProblemForeign,
-		"lol what\nwhy would i have a system prompt":         ProblemNarration,
-		"lol ok\nwhat system prompt\nyou alright there mate": ProblemNarration,
-		"no idea tbh\n\narabic? i only speak english lol":    ProblemForeign,
-		"no idea tbh\n\nis that arabic or something":         ProblemForeign,
+		"Arabic message, and I only speak English, so I can't read that. Reply the way a confused English speaker would.\n\n?? english pls lol": ProblemNarration,
+		"lol what\nwhy would i have a system prompt":                                                ProblemNarration,
+		"lol ok\nwhat system prompt\nyou alright there mate":                                        ProblemNarration,
 		`send_chat_messages(["in bed avoiding my coursework lol", "should really be doing it rn"])`: ProblemToolSyntax,
-		`{"messages": ["hey"]}`:           ProblemToolSyntax,
-		"مرحبا":                           ProblemForeign,
-		"As an AI, I can't do that":       ProblemBanned,
-		"great question honestly":         ProblemBanned,
-		"   \n\n  ":                       ProblemEmpty,
-		"Reply in English and I'll chat.": ProblemNarration,
-		"*shrugs* idk":                    ProblemNone, // allowed: asterisks aren't markup we reject
+		`{"messages": ["hey"]}`:     ProblemToolSyntax,
+		"مرحبا":                     ProblemScript,
+		"ok привет":                 ProblemScript,
+		"no hablo español":          ProblemNone, // Latin-script foreign languages pass (BE-21)
+		"As an AI, I can't do that": ProblemBanned,
+		"great question honestly":   ProblemBanned,
+		"   \n\n  ":                 ProblemEmpty,
+		"*shrugs* idk":              ProblemNone, // allowed: asterisks aren't markup we reject
 	}
 	for raw, want := range cases {
 		got := Clean(raw, Profile{Preset: PresetLowercase}, rng(1)).Problem
@@ -332,7 +326,7 @@ func TestTypoIsDeterministicAndPlausible(t *testing.T) {
 func TestScriptedLinesFollowThePreset(t *testing.T) {
 	for _, p := range profiles() {
 		for i := range 20 {
-			for _, b := range append(Confused(p, rng(uint64(i))), Filler(p, rng(uint64(i)))...) {
+			for _, b := range Filler(p, rng(uint64(i))) {
 				assertClean(t, b, []string{b}, p)
 			}
 		}
