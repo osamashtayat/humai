@@ -40,3 +40,37 @@ jobs:
 
       - name: Probe dry run (no network)
         run: go run ./cmd/m0probe -fake -repeats 1 -workers 8 -root ..
+
+  frontend:
+    name: Frontend (protocol types, typecheck, lint, tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Protocol types up to date
+        run: npm run protocol:check
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests
+        run: npm test
+
+      - name: Build (fails on mock code or third-party URLs in dist/)
+        run: npm run build

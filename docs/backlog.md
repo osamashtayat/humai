@@ -242,7 +242,7 @@ D1–D12, ADR-0001.
 - **Deps:** OPS-01. **Modules:** `.claude/`, `AGENTS.md` (pointers only).
 - **Acceptance:** `/do-task BE-02` in a fresh session reads this backlog and follows §3 without other context.
 
-### FE-00 — Frontend skeleton · `Todo`
+### FE-00 — Frontend skeleton · `In review`
 - **Objective:** a Vite + React + TypeScript (`strict: true`) app with the tooling every frontend task uses.
 - **Deps:** OPS-01. **Modules:** `frontend/` (new).
 - **Scope:** in: Vite, ESLint (with a rule that only `src/shared/socket/` may use `WebSocket`), Vitest + Testing Library,

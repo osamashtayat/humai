@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Protocol",
+  "type": "object",
+  "$defs": {
+    "Typing": {
+      "type": "object",
+      "properties": { "type": { "const": "typing" }, "state": { "enum": ["start", "stop"] } },
+      "required": ["type", "state"],
+      "additionalProperties": false
+    }
+  }
+}
