@@ -1,0 +1,54 @@
+# HUMAI — Instructions for Coding Agents
+
+HUMAI (HumanOrAI) is a two-minute anonymous text chat where players guess whether their partner is a human or an AI.
+Go backend (WebSockets, in-memory matchmaking, LLM router, SQLite analytics) and a React + TypeScript frontend.
+This file is the single source of truth for every agent (Claude, Codex, Cursor…); details live in `docs/`.
+
+| Read | When |
+|---|---|
+| [docs/plan.md](docs/plan.md) | Always, once: architecture, protocol, matchmaking, AI design, owner decisions D1–D12 (§8) |
+| [docs/decisions/](docs/decisions/) | Why things are the way they are (ADRs) |
+
+Status: **M0 (spikes) done, M1 not started.** The backlog (`docs/backlog.md`) is written at the start of M1.
+
+## 1. Commands
+
+From `backend/`:
+
+```bash
+gofmt -l .                       # must print nothing
+go vet ./...
+go test -race ./...
+go run ./cmd/m0probe -fake       # model probe, no network
+go run ./cmd/m0probe             # live: needs ANTHROPIC_API_KEY / OPENROUTER_API_KEY in ../.env (costs money)
+go run ./cmd/wsprobe server      # WebSocket capacity probe (then `client` in another terminal)
+```
+
+CI (`.github/workflows/ci.yml`) runs format, vet, race tests and a fake probe run on every PR and push to `main`.
+
+## 2. Rules that already apply
+
+- Idiomatic Go (plan §1.2): explicit wiring in `main.go`, small consumer-defined interfaces, `context.Context`
+  everywhere, errors as values, `log/slog`. No DI containers, no repository layers, no .NET-style class hierarchies.
+- **Never log or store player message text** (D6 is the only exception: an encrypted reported conversation).
+- Prompts are versioned files `prompts/<name>.vN.md`. Never edit a version that has been used for a recorded result
+  or shipped: add `vN+1`. Player text is only ever a user message, never pasted into a prompt.
+- Secrets only in `.env` (git-ignored) or the environment; `.env.example` lists the keys with empty values. Never read,
+  print or commit `.env`.
+- Live model runs cost money: say roughly how much before running one.
+
+## 3. Process: every change is a pull request the owner reviews
+
+1. **One task = one branch** `task/<ID>-short-name` from the latest `origin/main` (IDs come from the backlog once it
+   exists; before that, the milestone, e.g. `task/M0-spikes`). Never commit to `main` directly.
+2. Do the work, run §1, commit with a clear message, push the branch.
+3. **Open the PR only when the work is pushed** (no claim-only commits or empty draft PRs). Title `[<ID>] <what>`.
+   The body describes the problem and how it was solved; it doesn't list changed files.
+4. **The owner reviews and merges.** Agents don't merge their own PRs. Fix review comments on the same branch.
+5. CI must be green before review. Never force-push `main`.
+6. Problems outside the task (bugs, decisions the owner must make) become GitHub issues, linked from the PR.
+
+## 4. End-of-task report
+
+After a task, end the reply with: Summary (2–4 sentences) · Files created / changed / deleted · Commands run with
+results · Decisions made that weren't specified · Open questions / TODOs.

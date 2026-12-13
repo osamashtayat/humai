@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+/backend/bin/
+*.db
+*.db-*
+.DS_Store
