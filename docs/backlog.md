@@ -357,7 +357,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Tests:** `testing/synctest` for timers; the race checklist rows for the matchmaker (plan §7.1); a fuzz test of random
   enqueue/cancel/expire with invariants; `go test -race`; `goleak`.
 
-### BE-05 — Rooms: human↔human round, voting, reveal · `Todo`
+### BE-05 — Rooms: human↔human round, voting, reveal · `In review`
 - **Objective:** a full round between two humans (plan §3.3; D2, D11, D12).
 - **Deps:** BE-03, BE-04. **Modules:** `backend/internal/session/`, wiring in `cmd/server`.
 - **Scope:** in: `Room` goroutine owning seats, clock (120 s), message count, votes, phase; `match_found` at `RevealAt`;

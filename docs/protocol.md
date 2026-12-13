@@ -54,6 +54,28 @@ The socket is `GET /ws` on the site's own origin.
 Refusals are in-band because a browser can't read the status or headers of a refused upgrade: it would see a 1006
 close, the same as a network failure (issue #18). Only the last-resort 503 looks like that.
 
+## Round behaviour (BE-05)
+
+What the server does in a round, beyond the event tables above.
+
+| Situation | What each player sees |
+|---|---|
+| Paired | `match_found` for both at the same moment, at the later of the two reveal times (plan §3.2); the clock runs 120 s from then, `earliestGuessAt` is 45 s after it |
+| A player leaves before `match_found` (closed tab, or a `cancel_search` that crossed the pairing) | the leaver gets nothing; the partner goes back to the head of the queue with its original deadline and sees nothing either |
+| `chat_message` | `message_ack` to the sender, `chat_message` to the partner with the same `id` and `at`. The text is relayed and forgotten, never stored |
+| The same `clientMsgId` again | the first `message_ack` again; the partner doesn't get it twice |
+| Typing | `partner_typing` is normalized: a start shows after 300 ms (shorter blips never show), stays at least 1.2 s, and stops after 5 s without a fresh `start`. A delivered message turns it off first |
+| `request_vote` accepted | the requester gets `round_end{early_guess}`; the partner gets `partner_deciding` and keeps its own clock. Its later messages are acked but not delivered (D2) |
+| `request_vote` again, or after `round_end` | `error{vote.already_cast}` |
+| `submit_guess` before your `round_end` | `error{vote.too_early}` |
+| `submit_guess` in the vote window | `reveal_result` at once, without waiting for the partner or the window |
+| No vote by `voteEndsAt` | `reveal_result` with `yourGuess` and `correct` null (D12) |
+| `leave_session` after 45 s, or the socket closes during the round | no reveal for the leaver; a partner still chatting gets `round_end{partner_left}` and its own vote window. The 15 s resume grace comes with BE-06 |
+| After `reveal_result` | the round is over for you; `find_session` starts a new one |
+
+Until BE-07 seats a bot, a player whose outcome is an AI round gets `error{server.ai_capacity, retryAfterSec}`, and a
+`resume` always gets `error{session.expired}` (BE-06). `report` is ignored until BE-18.
+
 ## Client → server
 
 | type | payload | when |
