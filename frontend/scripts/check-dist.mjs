@@ -1,8 +1,12 @@
 // Runs after `vite build`. Fails when the production bundle contains mock code (MSW) or a reference to another origin
-// (fonts, analytics, CDNs): the app makes no third-party requests (backlog FE-00).
+// (fonts, analytics, CDNs): the app makes no third-party requests (backlog FE-00). Also enforces the size budget (FE-08).
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
+
+// Size budget (FE-08), in bytes: JS and CSS gzipped as served, fonts as the woff2 files a browser downloads.
+const BUDGET = { js: 100 * 1024, css: 15 * 1024, woff2: 160 * 1024 }
 
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), process.argv[2] ?? '../dist')
 
@@ -24,8 +28,13 @@ async function files(dir) {
 }
 
 const problems = []
+/** @type {Record<string, number>} */
+const sizes = { js: 0, css: 0, woff2: 0 }
 for (const file of await files(dist)) {
   const name = path.relative(dist, file)
+  const ext = path.extname(file).slice(1)
+  if (ext === 'js' || ext === 'css') sizes[ext] = (sizes[ext] ?? 0) + gzipSync(await readFile(file)).length
+  if (ext === 'woff2') sizes.woff2 = (sizes.woff2 ?? 0) + (await readFile(file)).length
   if (/mockServiceWorker/i.test(name)) problems.push(`${name}: MSW worker script in the build`)
   if (!/\.(?:html|css|js|mjs|json|svg|webmanifest|txt)$/.test(file)) continue
 
@@ -39,10 +48,21 @@ for (const file of await files(dist)) {
   }
 }
 
+for (const [kind, limit] of Object.entries(BUDGET)) {
+  const size = sizes[kind] ?? 0
+  if (size > limit) problems.push(`${kind} is ${kb(size)}, over the ${kb(limit)} budget`)
+}
+
+/** @param {number} n */
+function kb(n) {
+  return `${(n / 1024).toFixed(1)} KB`
+}
+
 if (problems.length > 0) {
   console.error(`check-dist: ${problems.length} problem(s) in ${path.relative(process.cwd(), dist)}:`)
   for (const p of [...new Set(problems)]) console.error(`  - ${p}`)
   process.exitCode = 1
 } else {
   console.log('check-dist: no mock code and no third-party URLs in the build.')
+  console.log(`check-dist: within budget (js ${kb(sizes.js ?? 0)} gz, css ${kb(sizes.css ?? 0)} gz, fonts ${kb(sizes.woff2 ?? 0)} woff2).`)
 }

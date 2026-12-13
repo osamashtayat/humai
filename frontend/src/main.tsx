@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
+import './shared/ui/fonts.css'
 import './shared/ui/tokens.css'
 
 // Dev only: MSW answers /ws and /api unless VITE_MOCKS=off. `import.meta.env.DEV` is false in production builds,

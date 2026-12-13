@@ -1,4 +1,4 @@
-/* Landing (design.md §4.1). Layout only; FE-08 sets the final look. */
+/* Landing (design.md §4.1). */
 .age-check {
   display: flex;
   align-items: center;
@@ -25,5 +25,19 @@
 }
 
 .legal a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-2);
   color: var(--muted);
+}
+
+.stats-teaser {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--rule);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 14px;
 }

@@ -1,4 +1,4 @@
-/* Vote (design.md §4.4). Layout only; FE-08 sets the final look. */
+/* Vote (design.md §4.4). */
 .screen.vote {
   position: relative;
   padding-top: var(--space-7);
@@ -49,13 +49,17 @@
   color: var(--paper);
 }
 
-.vote-ai:focus-visible {
-  outline-color: var(--paper);
+.vote-half:focus-visible {
+  outline: var(--focus-ring);
   outline-offset: -6px;
 }
 
+.vote-ai:focus-visible {
+  outline-color: var(--paper);
+}
+
 .vote-word {
-  font: 88px/0.9 var(--font-display);
+  font: min(88px, 22vw) / 0.9 var(--font-display);
 }
 
 .vote-ai .vote-word {

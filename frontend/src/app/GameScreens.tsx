@@ -34,7 +34,9 @@ export function GameScreens(props: GameScreensProps) {
   const windowClosed = state.notice?.code === 'report.window_closed'
   return (
     <>
-      <PhaseScreen {...props} onReport={() => setReportFor(roundId)} />
+      <div key={state.phase} className="phase">
+        <PhaseScreen {...props} onReport={() => setReportFor(roundId)} />
+      </div>
       {(sheetAllowed || windowClosed) && roundId !== null && reportFor === roundId ? (
         <div className="report-overlay">
           <ReportSheet

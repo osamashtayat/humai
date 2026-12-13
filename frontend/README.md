@@ -56,8 +56,10 @@ from the reveal) use it. In dev, `?stats=empty` or `?stats=error` switches the m
   `scripts/check-dist.mjs` fails the build if anything from MSW reaches `dist/`.
 - **No third-party requests.** No CDN fonts, analytics or trackers. The same check fails the build on any absolute
   URL in `dist/` outside a short allowlist of library strings that are never fetched (React's error-docs link, XML
-  namespaces). Fonts get self-hosted in FE-08.
+  namespaces). Fonts are self-hosted from `@fontsource` (Latin subset, `src/shared/ui/fonts.css`).
+- **Size budget.** The same check fails the build over 100 KB of gzipped JS, 15 KB of gzipped CSS or 160 KB of woff2
+  fonts.
 - **Protocol types are generated.** Change `contracts/protocol.schema.json` (a backend task), then run
   `npm run protocol:types`. CI fails on drift.
-- **Design tokens** live in `src/shared/ui/tokens.css`. The values are neutral for now, and FE-08 applies
-  [docs/design.md](../docs/design.md). Components use the variables, never raw colours or sizes.
+- **Design tokens** live in `src/shared/ui/tokens.css`, with the values from [docs/design.md](../docs/design.md).
+  Components use the variables, never raw colours or sizes. All motion stops under `prefers-reduced-motion`.
