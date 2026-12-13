@@ -64,7 +64,9 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 
 	// Lobby → matchmaker → rooms (BE-04, BE-05). The lobby is the matchmaker's sink and the matchmaker is the lobby's
 	// queue, so one is built first and handed the other.
+	limits := ratelimit.NewLimits(ratelimit.LimitsOptions{RoundsPerHour: cfg.RoundsPerHour}) // BE-17, RAM only
 	lobby := session.NewLobby(session.Options{
+		Limiter:  limits,
 		Logger:   logger,
 		Outcomes: outcomes,
 		// BE-07: the scripted fake bot plays every AI round, whatever AI_PROVIDER says. BE-11 swaps in the LLM driver.
@@ -120,6 +122,14 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		return mm.Stats().RealAIShare
 	})
 	registerAIMetrics(metrics, router)
+	metrics.GaugeFunc("humai_ratelimit_tracked", "Client IP hashes with a round limit in use.", func() float64 {
+		tracked, _ := limits.Counts()
+		return float64(tracked)
+	})
+	metrics.GaugeFunc("humai_ratelimit_blocked", "Client IP hashes on the temporary block list.", func() float64 {
+		_, blocked := limits.Counts()
+		return float64(blocked)
+	})
 	if writer != nil {
 		srv.onFlush("analytics", writer.Close) // after the rooms stopped: nothing records after this
 		metrics.CounterFunc("humai_analytics_dropped_total", "Round outcomes dropped because the buffer was full.",

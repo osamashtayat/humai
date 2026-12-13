@@ -57,9 +57,24 @@ type discard struct{}
 
 func (discard) Record(analytics.Outcome) {}
 
+// Limiter gates find_session per client IP hash (BE-17): rounds per hour and the temporary block list.
+// ratelimit.Limits implements it. Both methods are cheap and never call back into the lobby.
+type Limiter interface {
+	// StartRound takes a round for the hash, or says how long until it may try again.
+	StartRound(ipHash uint64) (retryAfter time.Duration, ok bool)
+	// CancelRound gives the round back when the search ended without one.
+	CancelRound(ipHash uint64)
+}
+
+type noLimit struct{}
+
+func (noLimit) StartRound(uint64) (time.Duration, bool) { return 0, true }
+func (noLimit) CancelRound(uint64)                      {}
+
 // Options configures a Lobby. Zero values take the defaults.
 type Options struct {
 	Moderator     Moderator
+	Limiter       Limiter  // nil: no per-client limits
 	Outcomes      Recorder // nil: outcomes are not recorded
 	Logger        *slog.Logger
 	RoundLength   time.Duration
@@ -99,6 +114,9 @@ var (
 // NewLobby returns a lobby. Call UseQueue before the first connection arrives: the matchmaker needs the lobby as its
 // Sink, so the two are built one after the other.
 func NewLobby(o Options) *Lobby {
+	if o.Limiter == nil {
+		o.Limiter = noLimit{}
+	}
 	if o.Moderator == nil {
 		o.Moderator = allowAll{}
 	}
@@ -182,6 +200,11 @@ func (l *Lobby) handle(c Conn, ev protocol.ClientEvent) {
 			c.Send(l.busy())
 			return
 		}
+		if wait, ok := l.opts.Limiter.StartRound(c.IPHash()); !ok {
+			l.mu.Unlock()
+			c.Send(protocol.ErrorEvent{Code: protocol.ErrRateLimited, RetryAfterSec: ceilSeconds(wait)})
+			return
+		}
 		l.waiting[c.ID()] = c
 		l.mu.Unlock()
 		c.Send(protocol.Searching{})
@@ -189,6 +212,7 @@ func (l *Lobby) handle(c Conn, ev protocol.ClientEvent) {
 			l.mu.Lock()
 			delete(l.waiting, c.ID())
 			l.mu.Unlock()
+			l.opts.Limiter.CancelRound(c.IPHash())
 			if !errors.Is(err, context.Canceled) {
 				c.Send(l.busy())
 			}
@@ -197,7 +221,7 @@ func (l *Lobby) handle(c Conn, ev protocol.ClientEvent) {
 		delete(l.waiting, c.ID())
 		l.mu.Unlock()
 		if queued {
-			l.cancel(c.ID())
+			l.cancel(c)
 		}
 	case protocol.Resume:
 		l.mu.Unlock()
@@ -218,12 +242,15 @@ func (l *Lobby) gone(c Conn) {
 	delete(l.waiting, c.ID())
 	l.mu.Unlock()
 	if queued {
-		l.cancel(c.ID())
+		l.cancel(c)
 	}
 }
 
-func (l *Lobby) cancel(id uint64) {
-	if err := l.queue.Cancel(l.ctx, id); err != nil {
+// cancel takes a search out of the queue and gives its round back to the limiter: no round came of it. A ticket the
+// matchmaker paired a moment earlier gets no refund, because the lobby already handed it to a room (take).
+func (l *Lobby) cancel(c Conn) {
+	l.opts.Limiter.CancelRound(c.IPHash())
+	if err := l.queue.Cancel(l.ctx, c.ID()); err != nil {
 		l.opts.Logger.Warn("cancel ticket", "err", err)
 	}
 }
@@ -328,3 +355,8 @@ func (l *Lobby) busy() protocol.ErrorEvent {
 }
 
 func (l *Lobby) retryAfter() int { return int(l.opts.RetryAfter / time.Second) }
+
+// ceilSeconds rounds a wait up to whole seconds for retryAfterSec, at least 1.
+func ceilSeconds(d time.Duration) int {
+	return max(1, int((d+time.Second-1)/time.Second))
+}

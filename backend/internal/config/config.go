@@ -39,6 +39,8 @@ const (
 	KeyMaxConnsPerIP      = "MAX_CONNS_PER_IP"
 	KeyTrustedProxies     = "TRUSTED_PROXIES"
 	KeyAllowedOrigins     = "ALLOWED_ORIGINS"
+	// Per-client limits (BE-17).
+	KeyRoundsPerHour = "ROUNDS_PER_HOUR"
 	// Matchmaker (BE-04).
 	KeyAITargetShare = "AI_TARGET_SHARE"
 	KeyAIModels      = "AI_MODELS"
@@ -53,7 +55,7 @@ const (
 //archcheck:allow package-state: read-only list of keys, written once here and read by tests
 var Keys = []string{
 	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
-	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins,
+	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins, KeyRoundsPerHour,
 	KeyAITargetShare, KeyAIModels,
 	KeyMetricsAddr,
 	KeyAnalyticsDB,
@@ -66,6 +68,7 @@ const (
 
 	DefaultMaxConcurrentUsers = 12000            // plan §0.1: the launch target for one VPS
 	DefaultMaxConnsPerIP      = 3                // plan §5.2
+	DefaultRoundsPerHour      = 30               // plan §5.2: rounds one client IP hash may start per hour
 	DefaultAITargetShare      = 0.5              // D1: a real 50% mix
 	DefaultMetricsAddr        = "127.0.0.1:9090" // loopback: /metrics and pprof never face the internet by default
 	DefaultAnalyticsDB        = "humai.db"       // relative to the working directory; OPS-04 points it at the data volume
@@ -85,6 +88,8 @@ type Config struct {
 	MaxConcurrentUsers int
 	// MaxConnsPerIP caps open WebSockets per client IP hash.
 	MaxConnsPerIP int
+	// RoundsPerHour caps find_session per client IP hash; skipped rounds count too (BE-17).
+	RoundsPerHour int
 	// TrustedProxies are the ranges whose X-Forwarded-For is believed. Empty: none, the TCP peer is the client.
 	TrustedProxies []netip.Prefix
 	// AllowedOrigins are extra Origin host patterns allowed to open a WebSocket (coder/websocket OriginPatterns,
@@ -116,6 +121,7 @@ func Load(getenv func(string) string) (Config, error) {
 
 		MaxConcurrentUsers: DefaultMaxConcurrentUsers,
 		MaxConnsPerIP:      DefaultMaxConnsPerIP,
+		RoundsPerHour:      DefaultRoundsPerHour,
 		AITargetShare:      DefaultAITargetShare,
 		MetricsAddr:        DefaultMetricsAddr,
 		AnalyticsDB:        DefaultAnalyticsDB,
@@ -209,6 +215,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	positive(KeyMaxConcurrentUsers, 1_000_000, &cfg.MaxConcurrentUsers)
 	positive(KeyMaxConnsPerIP, 1000, &cfg.MaxConnsPerIP)
+	positive(KeyRoundsPerHour, 100_000, &cfg.RoundsPerHour)
 
 	for _, item := range list(get(KeyTrustedProxies)) {
 		p, err := netip.ParsePrefix(item)
@@ -261,6 +268,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Bool("aiModelsSet", c.AIModels != ""),
 		slog.Int("maxConcurrentUsers", c.MaxConcurrentUsers),
 		slog.Int("maxConnsPerIP", c.MaxConnsPerIP),
+		slog.Int("roundsPerHour", c.RoundsPerHour),
 		slog.Any("trustedProxies", c.TrustedProxies),
 		slog.Any("allowedOrigins", c.AllowedOrigins),
 		slog.Float64("aiTargetShare", c.AITargetShare),

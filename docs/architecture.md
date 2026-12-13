@@ -22,7 +22,7 @@ the map is wrong.
 | `internal/config` | Environment → typed `Config`, validated at startup | BE-02 |
 | `internal/obs` | The guarded JSON logger; later `/metrics` and pprof | BE-02, BE-19 |
 | `internal/protocol` | Wire types, strict decode, encode, error codes; matches `contracts/protocol.schema.json` | BE-01 |
-| `internal/ratelimit` | Token buckets, client IP from trusted proxies, IP hashing | BE-03, BE-17 |
+| `internal/ratelimit` | Token buckets, client IP from trusted proxies, IP hashing; `Limits`: rounds per hour and the temporary block list per IP hash | BE-03, BE-17 |
 | `internal/ws` | Upgrade, admission, read and write pumps, the per-connection `Player` handle | BE-03 |
 | `internal/matchmaker` | The queue actor, pairing, fallback timing | BE-04 |
 | `internal/session` | The lobby (matchmaker sink and first owner of every connection) and rooms: seats, clock, votes, reveal; resume (*planned*, BE-06) | BE-05, BE-06 |
