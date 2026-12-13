@@ -5,6 +5,8 @@ go 1.27.5
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.21.0
 	github.com/coder/websocket v1.8.16
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
+	golang.org/x/text v0.45.0
 )
 
 require (
@@ -24,5 +26,5 @@ require (
 	go.opentelemetry.io/otel/metric v1.33.0 // indirect
 	go.opentelemetry.io/otel/trace v1.33.0 // indirect
 	go.yaml.in/yaml/v4 v4.0.0-rc.2 // indirect
-	golang.org/x/sync v0.16.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
 )

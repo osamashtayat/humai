@@ -210,9 +210,11 @@ export type ServerEvent = { seq: number } & (
   | { type: 'partner_deciding' } | { type: 'report_ack' }
   | { type: 'timer_sync'; serverNow: number; endsAt: number }
   | { type: 'round_end'; reason: 'timeout' | 'early_guess' | 'partner_left'; voteEndsAt: number }
-  | { type: 'reveal_result'; partner: 'human' | 'ai'; yourGuess: 'human' | 'ai'; correct: boolean; stats: { globalAccuracy: number } }
+  | { type: 'reveal_result'; partner: 'human' | 'ai'; yourGuess: 'human' | 'ai' | null; correct: boolean | null; stats: { globalAccuracy: number | null } }
   | { type: 'error'; code: ErrorCode; retryAfterSec?: number })
 ```
+
+Implemented in BE-01: [`contracts/protocol.schema.json`](../contracts/protocol.schema.json) and [protocol.md](protocol.md) are now authoritative (times are Unix ms; `yourGuess`/`correct` are `null` without a vote, D12).
 
 Go side: one struct per event and a `Decode([]byte) (ClientEvent, error)` that switches on `type` with strict field checks (`DisallowUnknownFields`).
 

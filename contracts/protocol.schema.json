@@ -1,0 +1,323 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://humai.app/contracts/protocol.schema.json",
+  "title": "HUMAI WebSocket protocol v1",
+  "description": "Single source of truth for the WebSocket protocol and the GET /api/stats body. See docs/protocol.md. Every frame is one JSON object discriminated on `type`. Times are integer Unix milliseconds.",
+  "$defs": {
+    "ClientEvent": {
+      "description": "A frame from the browser to the server. At most 1024 bytes.",
+      "oneOf": [
+        { "$ref": "#/$defs/FindSession" },
+        { "$ref": "#/$defs/CancelSearch" },
+        { "$ref": "#/$defs/ClientChatMessage" },
+        { "$ref": "#/$defs/Typing" },
+        { "$ref": "#/$defs/RequestVote" },
+        { "$ref": "#/$defs/SubmitGuess" },
+        { "$ref": "#/$defs/Resume" },
+        { "$ref": "#/$defs/Report" }
+      ]
+    },
+    "ServerEvent": {
+      "description": "A frame from the server to the browser. Every server frame carries `seq`.",
+      "oneOf": [
+        { "$ref": "#/$defs/Searching" },
+        { "$ref": "#/$defs/MatchFound" },
+        { "$ref": "#/$defs/ServerChatMessage" },
+        { "$ref": "#/$defs/MessageAck" },
+        { "$ref": "#/$defs/MessageRejected" },
+        { "$ref": "#/$defs/PartnerTyping" },
+        { "$ref": "#/$defs/PartnerDeciding" },
+        { "$ref": "#/$defs/ReportAck" },
+        { "$ref": "#/$defs/TimerSync" },
+        { "$ref": "#/$defs/RoundEnd" },
+        { "$ref": "#/$defs/RevealResult" },
+        { "$ref": "#/$defs/Error" }
+      ]
+    },
+
+    "ErrorCode": {
+      "description": "Error codes, `area.snake_case`. User-facing text lives in docs/protocol.md (and the frontend messages file).",
+      "type": "string",
+      "enum": [
+        "server.busy",
+        "server.ai_capacity",
+        "rate.limited",
+        "protocol.invalid",
+        "session.expired",
+        "chat.blocked_content",
+        "chat.too_fast",
+        "chat.too_long",
+        "vote.too_early",
+        "vote.already_cast",
+        "report.window_closed",
+        "age.not_confirmed"
+      ]
+    },
+    "Guess": { "type": "string", "enum": ["human", "ai"] },
+    "PartnerType": { "type": "string", "enum": ["human", "ai"] },
+    "TypingState": { "type": "string", "enum": ["start", "stop"] },
+    "ReportReason": { "type": "string", "enum": ["harassment", "sexual", "hate", "spam", "other"] },
+    "RoundEndReason": {
+      "description": "`early_guess` means *you* voted early (D2). `partner_left` means the partner's seat was gone after the resume grace.",
+      "type": "string",
+      "enum": ["timeout", "early_guess", "partner_left"]
+    },
+    "UnixMillis": { "type": "integer", "minimum": 0 },
+    "Seq": { "description": "Per-connection server event counter, starting at 1.", "type": "integer", "minimum": 1 },
+    "Id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "Ratio": { "type": "number", "minimum": 0, "maximum": 1 },
+    "NullableRatio": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+
+    "FindSession": {
+      "description": "Join the queue. Only from landing or revealed. Refused without the 18+ confirmation (D7).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "ageConfirmed"],
+      "properties": {
+        "type": { "const": "find_session" },
+        "ageConfirmed": { "const": true }
+      }
+    },
+    "CancelSearch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "const": "cancel_search" } }
+    },
+    "ClientChatMessage": {
+      "description": "`text` is at most 512 bytes of UTF-8 after NFC normalization (checked by the server).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "clientMsgId", "text"],
+      "properties": {
+        "type": { "const": "chat_message" },
+        "clientMsgId": { "$ref": "#/$defs/Id" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 512 }
+      }
+    },
+    "Typing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "state"],
+      "properties": {
+        "type": { "const": "typing" },
+        "state": { "$ref": "#/$defs/TypingState" }
+      }
+    },
+    "RequestVote": {
+      "description": "Early guess: allowed after `earliestGuessAt` and 2 messages from each side (D11). Locks only this seat's chat (D2).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "const": "request_vote" } }
+    },
+    "SubmitGuess": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "guess"],
+      "properties": {
+        "type": { "const": "submit_guess" },
+        "guess": { "$ref": "#/$defs/Guess" }
+      }
+    },
+    "Resume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "token"],
+      "properties": {
+        "type": { "const": "resume" },
+        "token": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "Report": {
+      "description": "During the round or up to 60 s after the reveal (D6).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "reason"],
+      "properties": {
+        "type": { "const": "report" },
+        "reason": { "$ref": "#/$defs/ReportReason" }
+      }
+    },
+
+    "Searching": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq"],
+      "properties": {
+        "type": { "const": "searching" },
+        "seq": { "$ref": "#/$defs/Seq" }
+      }
+    },
+    "MatchFound": {
+      "description": "The countdown is `endsAt` minus the clock offset (`serverNow` vs local time). No tick stream.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "roundId", "serverNow", "endsAt", "earliestGuessAt", "resumeToken"],
+      "properties": {
+        "type": { "const": "match_found" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "roundId": { "$ref": "#/$defs/Id" },
+        "serverNow": { "$ref": "#/$defs/UnixMillis" },
+        "endsAt": { "$ref": "#/$defs/UnixMillis" },
+        "earliestGuessAt": { "$ref": "#/$defs/UnixMillis" },
+        "resumeToken": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "ServerChatMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "id", "from", "text", "at"],
+      "properties": {
+        "type": { "const": "chat_message" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "id": { "$ref": "#/$defs/Id" },
+        "from": { "const": "partner" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "at": { "$ref": "#/$defs/UnixMillis" }
+      }
+    },
+    "MessageAck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "clientMsgId", "id", "at"],
+      "properties": {
+        "type": { "const": "message_ack" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "clientMsgId": { "$ref": "#/$defs/Id" },
+        "id": { "$ref": "#/$defs/Id" },
+        "at": { "$ref": "#/$defs/UnixMillis" }
+      }
+    },
+    "MessageRejected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "clientMsgId", "code"],
+      "properties": {
+        "type": { "const": "message_rejected" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "clientMsgId": { "$ref": "#/$defs/Id" },
+        "code": { "$ref": "#/$defs/ErrorCode" }
+      }
+    },
+    "PartnerTyping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "state"],
+      "properties": {
+        "type": { "const": "partner_typing" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "state": { "$ref": "#/$defs/TypingState" }
+      }
+    },
+    "PartnerDeciding": {
+      "description": "The partner locked their chat to vote early (D2). Sent for bots too.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq"],
+      "properties": {
+        "type": { "const": "partner_deciding" },
+        "seq": { "$ref": "#/$defs/Seq" }
+      }
+    },
+    "ReportAck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq"],
+      "properties": {
+        "type": { "const": "report_ack" },
+        "seq": { "$ref": "#/$defs/Seq" }
+      }
+    },
+    "TimerSync": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "serverNow", "endsAt"],
+      "properties": {
+        "type": { "const": "timer_sync" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "serverNow": { "$ref": "#/$defs/UnixMillis" },
+        "endsAt": { "$ref": "#/$defs/UnixMillis" }
+      }
+    },
+    "RoundEnd": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "reason", "voteEndsAt"],
+      "properties": {
+        "type": { "const": "round_end" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "reason": { "$ref": "#/$defs/RoundEndReason" },
+        "voteEndsAt": { "$ref": "#/$defs/UnixMillis" }
+      }
+    },
+    "RevealResult": {
+      "description": "Never names the model or persona. `yourGuess` and `correct` are null when the player did not vote in time (D12).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "partner", "yourGuess", "correct", "stats"],
+      "properties": {
+        "type": { "const": "reveal_result" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "partner": { "$ref": "#/$defs/PartnerType" },
+        "yourGuess": { "oneOf": [{ "$ref": "#/$defs/Guess" }, { "type": "null" }] },
+        "correct": { "type": ["boolean", "null"] },
+        "stats": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["globalAccuracy"],
+          "properties": { "globalAccuracy": { "$ref": "#/$defs/NullableRatio" } }
+        }
+      }
+    },
+    "Error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "code"],
+      "properties": {
+        "type": { "const": "error" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "code": { "$ref": "#/$defs/ErrorCode" },
+        "retryAfterSec": { "type": "integer", "minimum": 1 }
+      }
+    },
+
+    "Stats": {
+      "description": "Body of GET /api/stats. Ratios are 0..1; null means no scored rounds yet. Only scored rounds (a vote was cast, D12) count toward accuracy. `aiShare` is the real share of rounds with an AI partner (D1).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rounds", "scoredRounds", "accuracy", "accuracyByPartner", "aiShare", "fooledRate", "updatedAt"],
+      "properties": {
+        "rounds": { "type": "integer", "minimum": 0 },
+        "scoredRounds": { "type": "integer", "minimum": 0 },
+        "accuracy": { "$ref": "#/$defs/NullableRatio" },
+        "accuracyByPartner": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["human", "ai"],
+          "properties": {
+            "human": { "$ref": "#/$defs/NullableRatio" },
+            "ai": { "$ref": "#/$defs/NullableRatio" }
+          }
+        },
+        "aiShare": { "$ref": "#/$defs/NullableRatio" },
+        "fooledRate": {
+          "description": "Share of scored AI rounds where the player guessed `human`, per model and prompt version. Cells with n < 50 are left out.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["modelId", "promptVersion", "n", "rate"],
+            "properties": {
+              "modelId": { "type": "string", "minLength": 1 },
+              "promptVersion": { "type": "string", "minLength": 1 },
+              "n": { "type": "integer", "minimum": 50 },
+              "rate": { "$ref": "#/$defs/Ratio" }
+            }
+          }
+        },
+        "updatedAt": { "$ref": "#/$defs/UnixMillis" }
+      }
+    }
+  }
+}
