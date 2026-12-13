@@ -44,6 +44,8 @@ type Outcome struct {
 	RevealAt time.Time
 	// QueuedAt is when A (and B) entered the matchmaker, for wait_ms in analytics.
 	QueuedAtA, QueuedAtB time.Time
+	// Deadline is each human-target ticket's fallback deadline, which Requeue keeps for a ghost-match survivor.
+	DeadlineA, DeadlineB time.Time
 }
 
 // FellBack reports an AI round that was meant to be human.
@@ -87,11 +89,10 @@ const (
 type Matchmaker struct {
 	sink Sink
 
-	enqueue  chan request
-	cancel   chan uint64
-	expire   chan uint64
-	requeue  chan request
-	setShare chan float64
+	// inbox carries every caller's operation in one channel, so one caller's Enqueue then Cancel are handled in
+	// that order (separate channels would let select take the Cancel first). Timer expiries have their own.
+	inbox  chan op
+	expire chan *waiting
 
 	stopping atomic.Bool
 	done     chan struct{}
@@ -106,18 +107,35 @@ type Matchmaker struct {
 	queue list.List                // of *waiting, head = oldest
 	byID  map[uint64]*list.Element // ticket id → queue element
 	f     float64                  // EWMA of fallbacks among human-target tickets
-	hist  histogram
+	// Two histograms, so neither feeds on itself: pairWaits holds real pairing waits and supplies the reveal floor
+	// of human-target tickets; shownWaits holds the waits human pairs actually showed (pairing wait or floor,
+	// whichever is later) and supplies AI reveal times, so an AI match looks exactly like a human one.
+	pairWaits  histogram
+	shownWaits histogram
 }
 
-type request struct {
+type opKind uint8
+
+const (
+	opEnqueue opKind = iota
+	opCancel
+	opRequeue
+	opSetShare
+)
+
+type op struct {
+	kind     opKind
 	t        Ticket
 	queuedAt time.Time
+	deadline time.Time // requeue
+	share    float64   // setShare
 }
 
 type waiting struct {
 	t        Ticket
 	queuedAt time.Time
 	revealAt time.Time
+	deadline time.Time
 	timer    *time.Timer
 }
 
@@ -148,66 +166,43 @@ func New(cfg Config, sink Sink) *Matchmaker {
 	}
 	return &Matchmaker{
 		sink:     sink,
-		enqueue:  make(chan request, inboxSize),
-		cancel:   make(chan uint64, inboxSize),
-		expire:   make(chan uint64, inboxSize),
-		requeue:  make(chan request, inboxSize),
-		setShare: make(chan float64, 1),
+		inbox:    make(chan op, inboxSize),
+		expire:   make(chan *waiting, inboxSize),
 		done:     make(chan struct{}),
 		cfg:      cfg,
 		rng:      rng,
 		byID:     make(map[uint64]*list.Element),
-		hist:     histogram{samples: make([]time.Duration, 0, histogramSize)},
+		pairWaits:  histogram{samples: make([]time.Duration, 0, histogramSize)},
+		shownWaits: histogram{samples: make([]time.Duration, 0, histogramSize)},
 	}
 }
 
 // Enqueue asks for a round. The outcome arrives later through the Sink, exactly once, unless the ticket is
 // cancelled first. It blocks only if the inbox is full (admission keeps it from growing without limit).
 func (m *Matchmaker) Enqueue(ctx context.Context, t Ticket) error {
-	return m.send(ctx, m.enqueue, request{t: t, queuedAt: time.Now()})
-}
-
-// Cancel removes a waiting ticket (cancel_search, or the socket closed). A ticket already matched is not affected:
-// the session layer treats a player who leaves before match_found like a closed tab and calls Requeue for the
-// partner (plan §3.2).
-func (m *Matchmaker) Cancel(id uint64) {
-	select {
-	case m.cancel <- id:
-	case <-m.done:
-	}
-}
-
-// Requeue puts a human-target ticket back at the head of the queue, keeping its original queue time (from the
-// Outcome), so its fallback deadline and reveal time count from when the player first asked. The session layer
-// calls it for the survivor of a ghost match, which never notices. If that deadline has passed, it falls back to
-// AI at once.
-func (m *Matchmaker) Requeue(ctx context.Context, t Ticket, queuedAt time.Time) error {
-	select {
-	case m.requeue <- request{t: t, queuedAt: queuedAt}:
-		return nil
-	case <-m.done:
+	if m.stopping.Load() {
 		return ErrStopped
-	case <-ctx.Done():
-		return ctx.Err()
 	}
+	return m.post(ctx, op{kind: opEnqueue, t: t, queuedAt: time.Now()})
 }
 
-// SetTargetShare changes the AI target share (the budget guard, BE-09, lowers it toward 0). The latest call wins.
-func (m *Matchmaker) SetTargetShare(share float64) {
-	share = clamp01(share)
-	for {
-		select {
-		case m.setShare <- share:
-			return
-		case <-m.done:
-			return
-		default:
-			select { // replace a value Run hasn't picked up yet
-			case <-m.setShare:
-			default:
-			}
-		}
-	}
+// Cancel removes a waiting ticket (cancel_search, or the socket closed). A Cancel after the same caller's Enqueue
+// is always handled after it. A ticket already matched is not affected: the session layer treats a player who
+// leaves before match_found like a closed tab and calls Requeue for the partner (plan §3.2).
+func (m *Matchmaker) Cancel(ctx context.Context, id uint64) error {
+	return m.post(ctx, op{kind: opCancel, t: Ticket{ID: id}})
+}
+
+// Requeue puts the survivor of a ghost match back at the head of the queue with the queue time and fallback
+// deadline from its Outcome, so it never notices (plan §3.2). A deadline that has passed falls back to AI at once.
+// It also takes back the pair's effect on the fallback estimate and the round counters.
+func (m *Matchmaker) Requeue(ctx context.Context, t Ticket, queuedAt, deadline time.Time) error {
+	return m.post(ctx, op{kind: opRequeue, t: t, queuedAt: queuedAt, deadline: deadline})
+}
+
+// SetTargetShare changes the AI target share (the budget guard, BE-09, lowers it toward 0).
+func (m *Matchmaker) SetTargetShare(ctx context.Context, share float64) error {
+	return m.post(ctx, op{kind: opSetShare, share: clamp01(share)})
 }
 
 // StopAdmitting makes Enqueue return ErrStopped (the player sees server.busy). Waiting tickets still get outcomes.
@@ -235,12 +230,14 @@ func (m *Matchmaker) Stats() Stats {
 	return s
 }
 
-func (m *Matchmaker) send(ctx context.Context, ch chan request, r request) error {
-	if m.stopping.Load() {
+func (m *Matchmaker) post(ctx context.Context, o op) error {
+	select {
+	case <-m.done: // checked first: after Run ended, a buffered send could otherwise win and be lost
 		return ErrStopped
+	default:
 	}
 	select {
-	case ch <- r:
+	case m.inbox <- o:
 		return nil
 	case <-m.done:
 		return ErrStopped
@@ -255,52 +252,60 @@ func (m *Matchmaker) Run(ctx context.Context) {
 	defer m.stopTimers()
 	for {
 		select {
-		case r := <-m.enqueue:
-			m.add(r)
-		case r := <-m.requeue:
-			m.readd(r)
-		case id := <-m.cancel:
-			m.remove(id)
-		case id := <-m.expire:
-			m.fallback(id)
-		case s := <-m.setShare:
-			m.cfg.TargetShare = s
+		case o := <-m.inbox:
+			switch o.kind {
+			case opEnqueue:
+				m.add(o)
+			case opRequeue:
+				m.readd(o)
+			case opCancel:
+				m.remove(o.t.ID)
+			case opSetShare:
+				m.cfg.TargetShare = o.share
+			}
+		case w := <-m.expire:
+			m.fallback(w)
 		case <-ctx.Done():
 			return
 		}
 	}
 }
 
-func (m *Matchmaker) add(r request) {
-	if _, dup := m.byID[r.t.ID]; dup {
+func (m *Matchmaker) add(o op) {
+	if _, dup := m.byID[o.t.ID]; dup {
 		return // a ticket is in the queue at most once
 	}
-	revealAt := r.queuedAt.Add(m.hist.sample(m.rng, m.cfg.RevealMin, m.cfg.RevealMax))
 	if m.rng.Float64() < m.pAI() {
-		m.emit(Outcome{Partner: TargetAI, A: r.t, Intended: TargetAI, RevealAt: revealAt, QueuedAtA: r.queuedAt})
+		d := m.shownWaits.sample(m.rng, m.cfg.RevealMin, m.cfg.RevealMax)
+		m.emit(Outcome{Partner: TargetAI, A: o.t, Intended: TargetAI, RevealAt: o.queuedAt.Add(d), QueuedAtA: o.queuedAt})
 		return
 	}
-	if m.pair(r.t, r.queuedAt, revealAt) {
-		return
-	}
-	deadline := r.queuedAt.Add(m.uniform(m.cfg.FallbackMin, m.cfg.FallbackMax))
-	m.wait(r.t, r.queuedAt, deadline, revealAt, false)
+	deadline := o.queuedAt.Add(m.uniform(m.cfg.FallbackMin, m.cfg.FallbackMax))
+	m.queueHuman(o.t, o.queuedAt, deadline, false)
 }
 
-func (m *Matchmaker) readd(r request) {
-	if _, dup := m.byID[r.t.ID]; dup {
+func (m *Matchmaker) readd(o op) {
+	if _, dup := m.byID[o.t.ID]; dup {
 		return
 	}
-	revealAt := r.queuedAt.Add(m.hist.sample(m.rng, m.cfg.RevealMin, m.cfg.RevealMax))
-	if m.pair(r.t, r.queuedAt, revealAt) {
+	// Undo the pair's accounting: two human player-rounds that didn't happen, and two "didn't fall back"
+	// observations in f (exact if nothing was observed since, close enough otherwise).
+	m.humanRds.Add(-2)
+	m.f = clamp01(m.f / ((1 - m.cfg.EWMAAlpha) * (1 - m.cfg.EWMAAlpha)))
+	m.queueHuman(o.t, o.queuedAt, o.deadline, true)
+}
+
+// queueHuman pairs a human-target ticket with the oldest compatible waiting one, or makes it wait.
+func (m *Matchmaker) queueHuman(t Ticket, queuedAt, deadline time.Time, front bool) {
+	revealAt := queuedAt.Add(m.pairWaits.sample(m.rng, m.cfg.RevealMin, m.cfg.RevealMax))
+	if m.pair(t, queuedAt, deadline, revealAt) {
 		return
 	}
-	deadline := r.queuedAt.Add(m.uniform(m.cfg.FallbackMin, m.cfg.FallbackMax))
-	m.wait(r.t, r.queuedAt, deadline, revealAt, true)
+	m.wait(t, queuedAt, deadline, revealAt, front)
 }
 
 // pair matches t with the oldest compatible waiting ticket within LookAhead, and reports whether it did.
-func (m *Matchmaker) pair(t Ticket, queuedAt, revealAt time.Time) bool {
+func (m *Matchmaker) pair(t Ticket, queuedAt, deadline, revealAt time.Time) bool {
 	i := 0
 	for e := m.queue.Front(); e != nil && i < m.cfg.LookAhead; e, i = e.Next(), i+1 {
 		w := e.Value.(*waiting)
@@ -308,22 +313,24 @@ func (m *Matchmaker) pair(t Ticket, queuedAt, revealAt time.Time) bool {
 			continue
 		}
 		m.unlink(e)
-		// Record the wait each player will see (pairing time or the reveal floor, whichever is later), so AI
-		// reveals are drawn from exactly what human matches look like.
-		shown := later(time.Now(), later(w.revealAt, revealAt))
-		m.hist.add(shown.Sub(w.queuedAt))
-		m.hist.add(shown.Sub(queuedAt))
+		now := time.Now()
+		m.pairWaits.add(now.Sub(w.queuedAt))
+		m.pairWaits.add(now.Sub(queuedAt))
+		shown := later(now, later(w.revealAt, revealAt))
+		m.shownWaits.add(shown.Sub(w.queuedAt))
+		m.shownWaits.add(shown.Sub(queuedAt))
 		m.observe(false)
 		m.observe(false)
 		m.emit(Outcome{Partner: TargetHuman, A: w.t, B: t, Intended: TargetHuman,
-			RevealAt: later(w.revealAt, revealAt), QueuedAtA: w.queuedAt, QueuedAtB: queuedAt})
+			RevealAt: later(w.revealAt, revealAt), QueuedAtA: w.queuedAt, QueuedAtB: queuedAt,
+			DeadlineA: w.deadline, DeadlineB: deadline})
 		return true
 	}
 	return false
 }
 
 func (m *Matchmaker) wait(t Ticket, queuedAt, deadline, revealAt time.Time, front bool) {
-	w := &waiting{t: t, queuedAt: queuedAt, revealAt: revealAt}
+	w := &waiting{t: t, queuedAt: queuedAt, revealAt: revealAt, deadline: deadline}
 	var e *list.Element
 	if front {
 		e = m.queue.PushFront(w)
@@ -332,10 +339,9 @@ func (m *Matchmaker) wait(t Ticket, queuedAt, deadline, revealAt time.Time, fron
 	}
 	m.byID[t.ID] = e
 	m.queueLen.Store(int64(m.queue.Len()))
-	id := t.ID
 	w.timer = time.AfterFunc(time.Until(deadline), func() {
 		select {
-		case m.expire <- id:
+		case m.expire <- w: // the entry itself, not the id: a requeued ticket reuses its id
 		case <-m.done:
 		}
 	})
@@ -347,17 +353,17 @@ func (m *Matchmaker) remove(id uint64) {
 	}
 }
 
-// fallback gives an expired human-target ticket an AI partner. A timer that fires after the ticket was paired or
-// cancelled finds nothing and does nothing.
-func (m *Matchmaker) fallback(id uint64) {
-	e, ok := m.byID[id]
-	if !ok {
+// fallback gives an expired human-target ticket an AI partner. A timer that fired after its entry was paired,
+// cancelled or replaced by a requeue finds a different entry (or none) and does nothing.
+func (m *Matchmaker) fallback(w *waiting) {
+	e, ok := m.byID[w.t.ID]
+	if !ok || e.Value != w {
 		return
 	}
-	w := e.Value.(*waiting)
 	m.unlink(e)
 	m.observe(true)
-	m.emit(Outcome{Partner: TargetAI, A: w.t, Intended: TargetHuman, RevealAt: w.revealAt, QueuedAtA: w.queuedAt})
+	m.emit(Outcome{Partner: TargetAI, A: w.t, Intended: TargetHuman, RevealAt: w.revealAt, QueuedAtA: w.queuedAt,
+		DeadlineA: w.deadline})
 }
 
 func (m *Matchmaker) unlink(e *list.Element) {
@@ -407,7 +413,7 @@ func (m *Matchmaker) uniform(lo, hi time.Duration) time.Duration {
 	return lo + time.Duration(m.rng.Int64N(int64(hi-lo)))
 }
 
-// histogram keeps the most recent real human match waits; sampling one at random reproduces their distribution.
+// histogram keeps the most recent waits; sampling one at random reproduces their distribution.
 type histogram struct {
 	samples []time.Duration
 	next    int
@@ -436,4 +442,10 @@ func later(a, b time.Time) time.Time {
 	return b
 }
 
-func clamp01(x float64) float64 { return min(1, max(0, x)) }
+// clamp01 limits x to [0, 1]; NaN becomes 0.
+func clamp01(x float64) float64 {
+	if x != x {
+		return 0
+	}
+	return min(1, max(0, x))
+}

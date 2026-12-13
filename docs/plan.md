@@ -241,6 +241,8 @@ Nothing else has state. A `Player` (per connection) is a small struct the read p
 
 ### 3.2 Matchmaker actor
 
+> Implemented in BE-04 (`internal/matchmaker`). Differences from this sketch: outcomes go to a `Sink` interface instead of a per-ticket `Result` chan; callers' operations share one ordered inbox so a Cancel never overtakes its Enqueue; `Requeue` puts a ghost-match survivor back at the head with its original queue time and deadline; reveal times come from two histograms (real pairing waits for human floors, shown human waits for AI reveals) so neither feeds on itself.
+
 ```go
 type Ticket struct {
     ID       uint64

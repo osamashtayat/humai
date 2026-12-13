@@ -60,6 +60,7 @@ func TestLoad(t *testing.T) {
 		{name: "target share", env: map[string]string{KeyAITargetShare: "0.35"},
 			check: func(t *testing.T, c Config) { eq(t, c.AITargetShare, 0.35) }},
 		{name: "target share out of range", env: map[string]string{KeyAITargetShare: "50"}, wantErr: []string{KeyAITargetShare}},
+		{name: "target share NaN", env: map[string]string{KeyAITargetShare: "NaN"}, wantErr: []string{KeyAITargetShare}},
 		{name: "target share not a number", env: map[string]string{KeyAITargetShare: "half"}, wantErr: []string{KeyAITargetShare}},
 		{name: "every problem reported", env: map[string]string{KeyHTTPAddr: "x", KeyLogLevel: "x", KeyShutdownGrace: "x", KeyAIProvider: "x"},
 			wantErr: []string{KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider}},

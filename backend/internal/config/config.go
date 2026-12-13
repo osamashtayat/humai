@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
 	"strconv"
 	"strings"
@@ -129,7 +130,7 @@ func Load(getenv func(string) string) (Config, error) {
 
 	if v := get(KeyAITargetShare); v != "" {
 		f, err := strconv.ParseFloat(v, 64)
-		if err != nil || f < 0 || f > 1 {
+		if err != nil || math.IsNaN(f) || f < 0 || f > 1 {
 			bad(KeyAITargetShare, "%q is not a number from 0 to 1", v)
 		} else {
 			cfg.AITargetShare = f
