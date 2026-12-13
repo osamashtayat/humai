@@ -59,7 +59,7 @@ close, the same as a network failure (issue #18). Only the last-resort 503 looks
 | type | payload | when |
 |---|---|---|
 | `find_session` | `{ ageConfirmed: true }` | landing or revealed phase. Missing or `false` → `age.not_confirmed` (D7) |
-| `cancel_search` | `{}` | while searching |
+| `cancel_search` | `{}` | while searching. If it crosses a pairing (the server matched you but `match_found` hasn't been sent yet), the server treats it like a closed tab: you are not matched, and your partner goes back to the head of the queue without noticing (plan §3.2). A `match_found` that still arrives after you cancelled may be ignored; closing the socket has the same effect |
 | `chat_message` | `{ clientMsgId, text }` | during the round. A retry with the same `clientMsgId` is acked again, never delivered twice |
 | `typing` | `{ state: "start" \| "stop" }` | client throttles; the server normalizes before relaying |
 | `request_vote` | `{}` | early guess: after `earliestGuessAt` (45 s) **and** 2 accepted messages from each side (D11), else `vote.too_early`. Locks only your chat (D2) |

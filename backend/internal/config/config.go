@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
 	"net/netip"
 	"strconv"
@@ -38,12 +39,15 @@ const (
 	KeyMaxConnsPerIP      = "MAX_CONNS_PER_IP"
 	KeyTrustedProxies     = "TRUSTED_PROXIES"
 	KeyAllowedOrigins     = "ALLOWED_ORIGINS"
+	// Matchmaker (BE-04).
+	KeyAITargetShare = "AI_TARGET_SHARE"
 )
 
 // Keys lists every key Load reads, in .env.example order.
 var Keys = []string{
 	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
 	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins,
+	KeyAITargetShare,
 }
 
 // Defaults.
@@ -53,6 +57,7 @@ const (
 
 	DefaultMaxConcurrentUsers = 12000 // plan §0.1: the launch target for one VPS
 	DefaultMaxConnsPerIP      = 3     // plan §5.2
+	DefaultAITargetShare      = 0.5   // D1: a real 50% mix
 )
 
 // Config is the validated server configuration.
@@ -65,16 +70,17 @@ type Config struct {
 	AnthropicAPIKey  string
 	OpenRouterAPIKey string
 
-	// MaxConcurrentUsers caps open WebSockets; over it the upgrade gets 503 + Retry-After (plan §5.2).
+	// MaxConcurrentUsers caps open WebSockets; over it a connection gets an in-band server.busy (plan §5.2).
 	MaxConcurrentUsers int
 	// MaxConnsPerIP caps open WebSockets per client IP hash.
 	MaxConnsPerIP int
-	// TrustedProxies are the ranges whose CF-Connecting-IP / X-Forwarded-For headers are believed. Empty: none, the
-	// TCP peer is the client.
+	// TrustedProxies are the ranges whose X-Forwarded-For is believed. Empty: none, the TCP peer is the client.
 	TrustedProxies []netip.Prefix
 	// AllowedOrigins are extra Origin host patterns allowed to open a WebSocket (coder/websocket OriginPatterns,
 	// e.g. "localhost:5173"). The server's own host is always allowed.
 	AllowedOrigins []string
+	// AITargetShare is the real share of rounds with an AI partner the matchmaker aims for (D1).
+	AITargetShare float64
 }
 
 // Load reads the configuration through getenv (os.Getenv in main, a map in tests) and validates it.
@@ -91,6 +97,7 @@ func Load(getenv func(string) string) (Config, error) {
 
 		MaxConcurrentUsers: DefaultMaxConcurrentUsers,
 		MaxConnsPerIP:      DefaultMaxConnsPerIP,
+		AITargetShare:      DefaultAITargetShare,
 	}
 	var errs []error
 	bad := func(key, format string, args ...any) {
@@ -178,6 +185,15 @@ func Load(getenv func(string) string) (Config, error) {
 		cfg.AllowedOrigins = append(cfg.AllowedOrigins, item)
 	}
 
+	if v := get(KeyAITargetShare); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(f) || f < 0 || f > 1 {
+			bad(KeyAITargetShare, "%q is not a number from 0 to 1", v)
+		} else {
+			cfg.AITargetShare = f
+		}
+	}
+
 	if err := errors.Join(errs...); err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
 	}
@@ -197,6 +213,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Int("maxConnsPerIP", c.MaxConnsPerIP),
 		slog.Any("trustedProxies", c.TrustedProxies),
 		slog.Any("allowedOrigins", c.AllowedOrigins),
+		slog.Float64("aiTargetShare", c.AITargetShare),
 	)
 }
 
