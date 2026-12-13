@@ -418,9 +418,9 @@ D1–D12, ADR-0001.
   decision 2); a failing model fails over once and opens its breaker; a cancelled context aborts the HTTP call.
 - **Tests:** adapters against `httptest` servers (golden request bodies, error mapping); router and breaker with the fake.
 
-### BE-10 — Persona, prompt rendering and message mechanics · `Todo`
+### BE-10 — Persona, prompt rendering and message mechanics · `In review`
 - **Objective:** who the bot is and what reaches the player (plan §4.3, §4.4; D5).
-- **Deps:** BE-02. **Modules:** `backend/internal/persona/`, `backend/internal/prompts/` (or wherever the task decides).
+- **Deps:** BE-02. **Modules:** `backend/internal/persona/`, `backend/prompts/` (ADR-0002).
 - **Scope:** in: **prompt files reach the binary**: `go:embed` can't read `../prompts`, so decide and record (an ADR) one
   of: move `prompts/` under `backend/`, or copy at build with `go generate`; `PromptID` with versions, `partner.v2` live,
   a test that renders every declared prompt; **curated persona generator** producing a typed `PersonaProfile` (vibe, age,
@@ -486,7 +486,7 @@ D1–D12, ADR-0001.
 ### BE-13 — Prompt v3 · `Todo`
 - **Objective:** fix the remaining M0 slips (ADR-0001: DeepSeek echoing "system prompt" on injections; naming Arabic)
   and anything BE-12's cases find.
-- **Deps:** BE-12. **Modules:** `prompts/partner.v3.md`, eval cases, the prompt id.
+- **Deps:** BE-12. **Modules:** `backend/prompts/partner.v3.md`, eval cases, the prompt id.
 - **Scope:** in: `partner.v3` (never edit v2); evals for v2 and v3 on both models; switch only if v3 is at least as good
   everywhere; record in an ADR; **weighted prompt versions** in config (`PROMPT_WEIGHTS`, e.g. v2 50 / v3 50), chosen once
   per room and recorded as `prompt_version`, so live A/B tests need no code change (the fooled rate per version comes

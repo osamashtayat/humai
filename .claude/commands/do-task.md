@@ -39,7 +39,7 @@ Everything you need is in the repository; don't rely on earlier conversations. F
 - Meet the **Acceptance** line and write at least the **Tests** the entry lists.
 - Rules that are easy to break (AGENTS.md §2, plan §1.2): explicit wiring in `main.go`; consumer-defined small interfaces;
   `context.Context` everywhere; errors as values wrapped with `%w`; `log/slog`; one owning goroutine per piece of state;
-  **never log or store player message text**; prompts are new `prompts/<name>.vN.md` files, never edits; secrets only in
+  **never log or store player message text**; prompts are new `backend/prompts/<name>.vN.md` files, never edits; secrets only in
   `.env` (never read it; `.env.example` lists the keys); state the rough cost **before** any live model run.
 - Update the docs the task changes (plan, `docs/protocol.md`, ADRs) in the same branch. A decision that wasn't specified
   and matters later gets an ADR in `docs/decisions/` (next number).

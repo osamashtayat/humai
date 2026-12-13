@@ -47,7 +47,7 @@ checks above on every PR and push to `main`.
 - Idiomatic Go (plan §1.2): explicit wiring in `main.go`, small consumer-defined interfaces, `context.Context`
   everywhere, errors as values, `log/slog`. No DI containers, no repository layers, no .NET-style class hierarchies.
 - **Never log or store player message text** (D6 is the only exception: an encrypted reported conversation).
-- Prompts are versioned files `prompts/<name>.vN.md`. Never edit a version that has been used for a recorded result
+- Prompts are versioned files `backend/prompts/<name>.vN.md`. Never edit a version that has been used for a recorded result
   or shipped: add `vN+1`. Player text is only ever a user message, never pasted into a prompt.
 - Secrets only in `.env` (git-ignored) or the environment; `.env.example` lists the keys with empty values. Never read,
   print or commit `.env`.

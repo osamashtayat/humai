@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/osamashtayat/humai/backend/prompts"
 )
 
 type Result struct {
@@ -43,13 +45,13 @@ func main() {
 		only       = flag.String("models", "", "comma-separated model ids to run (default all)")
 		workers    = flag.Int("workers", 3, "concurrent calls")
 		maxOut     = flag.Int("max-tokens", 120, "max output tokens per call")
-		root       = flag.String("root", "..", "repo root (prompts/, results/, .env)")
-		prompt     = flag.String("prompt", "partner.v2", "static prompt file in prompts/, without .md")
+		root       = flag.String("root", "..", "repo root (results/, .env)")
+		prompt     = flag.String("prompt", "partner.v2", "static prompt id in backend/prompts, e.g. partner.v2")
 	)
 	flag.Parse()
 	loadDotEnv(filepath.Join(*root, ".env"))
 
-	static, persona := renderPrompts(*root, *prompt)
+	static, persona := renderPrompts(*prompt)
 	specs := modelSpecs(*includeGLM)
 	if *only != "" {
 		keep := strings.Split(*only, ",")
@@ -153,27 +155,20 @@ func formatRule(f Format) string {
 		"no quotes, no notes."
 }
 
-// The probe uses one fixed persona so every model sees the same prompt.
-func renderPrompts(root, prompt string) (static, persona string) {
-	read := func(name string) string {
-		b, err := os.ReadFile(filepath.Join(root, "prompts", name))
-		must(err)
-		s := string(b)
-		if strings.HasPrefix(s, "<!--") { // drop the header comment
-			s = s[strings.Index(s, "-->")+3:]
-		}
-		return strings.TrimSpace(s)
-	}
-	static = read(prompt + ".md")
-	persona = read("persona.v1.md")
-	for k, v := range map[string]string{
+// The probe uses one fixed persona so every model sees the same prompt. Prompts come from the embedded
+// backend/prompts package, the same files the server uses.
+func renderPrompts(prompt string) (static, persona string) {
+	id, err := prompts.ParseID(prompt)
+	must(err)
+	static, err = prompts.Text(id) // {{output_format}} is filled per format by the caller
+	must(err)
+	persona, err = prompts.Render(prompts.Persona, map[string]string{
 		"vibe": "uni student (computer science, second year)", "age": "21", "city": "Manchester, UK",
 		"weekday": "Sunday", "local_time": "10:40pm", "activity": "in bed, should be doing coursework",
 		"mood": "a bit tired, playful", "typing": "all lowercase, almost no punctuation, uses rn idk tbh sometimes, no emojis",
 		"quirk": "reacts before answering, teases a little", "interests": "football (Man City), horror films",
-	} {
-		persona = strings.ReplaceAll(persona, "{{"+k+"}}", v)
-	}
+	})
+	must(err)
 	return static, persona
 }
 
