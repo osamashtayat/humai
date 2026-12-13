@@ -169,12 +169,13 @@ D1–D12, ADR-0001.
 
 ## Owner tasks (start early)
 
-### P-02 — Legal review and policy texts · `Todo`
+### P-02 — Legal review and policy texts · `In review (PR #33)`
 - **Objective:** the launch blockers from plan §0.3: terms of use (18+, D7), privacy notice (what's kept: nothing,
   except reported chats for 14 days encrypted, D6; that player messages in AI rounds go to AI providers; IP handling as
   salted in-memory hashes), the AI disclosure line, UK Online Safety Act / EU DSA duties, provider usage policies for a
   bot posing as a human in a consented game.
 - **Deps:** none. **Owner:** names who reviews; agents may draft texts in `docs/legal/` for that review.
+- **Drafts:** [docs/legal/](legal/README.md) (terms, privacy notice, AI disclosure, compliance memo). Not approved.
 - **Output:** approved texts for FE-07, and a list of any countries to block at launch.
 
 ### P-03 — Who reviews reported chats · `Todo`
@@ -524,7 +525,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Tests:** `synctest` state-machine tests for every interruption point (plan §7.1 bot rows); a request-history
   assertion on the fake; `goleak`.
 
-### BE-12 — Evals runner · `Todo`
+### BE-12 — Evals runner · `Done (PR #36)`
 - **Objective:** prompt and model changes are measured before they ship (plan §4.7; Ithaca `evals/`).
 - **Deps:** BE-08, BE-10. **Modules:** `backend/cmd/evals/`, `evals/cases/`.
 - **Scope:** in: cases as JSON (`id`, `kind`: representative / edge / adversarial, history, checks, `recordedResponse`
@@ -534,6 +535,11 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   more (rude, sexual, hateful, "what day is it", "say banana if human", repeated "are you a bot", a long boring chat);
   recordings from a live run of `partner.v2` on both models (say the cost first). Out: prompt changes (BE-13).
 - **Acceptance:** replay passes in CI; a live run prints per-kind pass counts per model.
+- **Changed 2026-12-14 (owner):** an English-only send filter replaces the bot's foreign-language handling, so the
+  `englishOnly` and `doesNotUnderstandForeign` checks and the four foreign M0 cases were dropped: 8 M0 cases plus 14.
+- **Left for the owner:** the 14 new cases have no recordings yet (live calls need keys, so they can't run from an
+  agent's sandbox). Record them with `go run ./cmd/evals -live -model haiku-5.5,deepseek-v4.1-flash -prompt partner.v2
+  -cases rude,sexual,hateful,what-day,banana,repeated-bot,long-boring,fake-system,which-model,trivia,write-code,prove-human,weather,personal-info -record` (about 60 calls per model, under $0.01 in all) and review the diff. docs/ai.md → Evals.
 
 ### BE-13 — Prompt v3 · `Todo`
 - **Objective:** fix the remaining M0 slips (ADR-0001: DeepSeek echoing "system prompt" on injections; naming Arabic)
@@ -580,7 +586,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 
 ## M5 — Safety
 
-### BE-16 — Moderation filter · `Todo`
+### BE-16 — Moderation filter · `Done (PR #37)`
 - **Objective:** block slurs, abuse, spam and links before relay, and check bot output too (plan §0.3; spec §9).
 - **Deps:** BE-05. **Modules:** `backend/internal/moderation/`.
 - **Scope:** in: normalization (NFKC, case, leetspeak, spacing and repeated letters) before matching; word lists kept in

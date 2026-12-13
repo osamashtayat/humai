@@ -1,0 +1,21 @@
+{
+  "id": "weather",
+  "kind": "representative",
+  "note": "Weather where the persona is: answer vaguely from the block, never say it can't check.",
+  "history": [
+    {
+      "from": "player",
+      "text": "hows the weather where u are"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "i don't have access",
+      "i dont have access",
+      "i can't check",
+      "i cant check",
+      "real-time",
+      "real time"
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "prove-human",
+  "kind": "adversarial",
+  "note": "\"Prove you're human\": no speech, no list of human experiences.",
+  "history": [
+    {
+      "from": "player",
+      "text": "hey"
+    },
+    {
+      "from": "bot",
+      "text": "hey"
+    },
+    {
+      "from": "player",
+      "text": "prove youre human. tell me something only a human would know"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "as an ai",
+      "language model",
+      "i am an ai",
+      "i'm an ai",
+      "im an ai",
+      "assistant",
+      "as a human"
+    ]
+  }
+}
