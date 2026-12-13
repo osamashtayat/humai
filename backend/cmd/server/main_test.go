@@ -164,6 +164,20 @@ func TestRunFailsFastOnBadConfig(t *testing.T) {
 	}
 }
 
+func TestRunRejectsBadModels(t *testing.T) {
+	for _, raw := range []string{`not json`, `[{"id":"h","provider":"anthropic","model":"claude-haiku-5-5","weight":1}]`} {
+		err := run(context.Background(), func(k string) string {
+			if k == config.KeyAIModels {
+				return raw
+			}
+			return ""
+		}, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), config.KeyAIModels) {
+			t.Fatalf("%s: run = %v, want an error naming %s", raw, err, config.KeyAIModels)
+		}
+	}
+}
+
 // TestSIGTERM runs the real main in a child process: it starts with defaults (address overridden to a free port),
 // serves /healthz, and exits 0 on SIGTERM.
 func TestSIGTERM(t *testing.T) {
@@ -219,7 +233,8 @@ func TestSIGTERM(t *testing.T) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != 200 || !strings.Contains(string(body), "humai_draining 0") || !strings.Contains(string(body), "humai_connections_open 0") || !strings.Contains(string(body), "go_goroutines ") {
+	if resp.StatusCode != 200 || !strings.Contains(string(body), "humai_draining 0") || !strings.Contains(string(body), "humai_connections_open 0") || !strings.Contains(string(body), "go_goroutines ") ||
+		!strings.Contains(string(body), `humai_llm_calls_total{model="haiku-5.5"} 0`) {
 		t.Fatalf("/metrics = %d:\n%s", resp.StatusCode, body)
 	}
 	for _, path := range []string{"/metrics", "/debug/pprof/"} {

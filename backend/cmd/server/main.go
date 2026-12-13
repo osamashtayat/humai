@@ -36,6 +36,11 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	}
 	logger := obs.NewLogger(logOut, cfg.LogLevel)
 
+	router, err := newRouter(cfg, logger) // BE-11's bot driver takes it; built now so a bad AI_MODELS fails at startup
+	if err != nil {
+		return err
+	}
+
 	srv := newServer(cfg, logger)
 
 	hasher := ratelimit.NewIPHasher() // fresh salt per process; hashes are never stored
@@ -54,8 +59,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 
 	// Metrics (BE-19). Each feature registers its own numbers here as it lands, from its Stats() or counters:
 	//   ws: humai_connections_open, humai_rejected_messages_total{code}   matchmaker: humai_queue_length,
-	//   humai_rounds_total{partner}, humai_ai_share_real   rooms: humai_rooms_open{kind}   ai: humai_llm_calls_total{model},
-	//   humai_llm_failovers_total{model}, humai_llm_breaker_open{model}   budget: humai_ai_spend_usd_today
+	//   humai_rounds_total{partner}, humai_ai_share_real   rooms: humai_rooms_open{kind}   budget: humai_ai_spend_usd_today
 	//   analytics: humai_analytics_dropped_total
 	metrics := obs.NewRegistry()
 	obs.RegisterRuntime(metrics, time.Now())
@@ -66,6 +70,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		}
 		return 0
 	})
+	registerAIMetrics(metrics, router)
 	// Later tasks register here, in this order of shutdown:
 	//   srv.onStopAdmitting("matchmaker", mm.StopAdmitting)  // BE-04: new find_session → server.busy
 	//   srv.onDrain("rooms", rooms.Wait)                      // BE-05: running rounds finish, up to SHUTDOWN_GRACE

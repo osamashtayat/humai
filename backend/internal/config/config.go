@@ -41,6 +41,7 @@ const (
 	KeyAllowedOrigins     = "ALLOWED_ORIGINS"
 	// Matchmaker (BE-04).
 	KeyAITargetShare = "AI_TARGET_SHARE"
+	KeyAIModels      = "AI_MODELS"
 	// Metrics and profiling (BE-19).
 	KeyMetricsAddr = "METRICS_ADDR"
 )
@@ -51,7 +52,7 @@ const (
 var Keys = []string{
 	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
 	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins,
-	KeyAITargetShare,
+	KeyAITargetShare, KeyAIModels,
 	KeyMetricsAddr,
 }
 
@@ -87,6 +88,9 @@ type Config struct {
 	AllowedOrigins []string
 	// AITargetShare is the real share of rounds with an AI partner the matchmaker aims for (D1).
 	AITargetShare float64
+	// AIModels is the raw JSON model list (BE-08). Empty means the built-in launch mix. cmd/server parses it with
+	// ai.ParseModels, because config is a leaf package and may not import ai.
+	AIModels string
 	// MetricsAddr is the admin listener for /metrics (and pprof when it is a loopback address). Empty: disabled.
 	MetricsAddr string
 }
@@ -102,6 +106,7 @@ func Load(getenv func(string) string) (Config, error) {
 		AIProvider:       AIProviderFake,
 		AnthropicAPIKey:  get(KeyAnthropicAPIKey),
 		OpenRouterAPIKey: get(KeyOpenRouterAPIKey),
+		AIModels:         get(KeyAIModels),
 
 		MaxConcurrentUsers: DefaultMaxConcurrentUsers,
 		MaxConnsPerIP:      DefaultMaxConnsPerIP,
@@ -236,6 +241,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("aiProvider", string(c.AIProvider)),
 		slog.Bool("anthropicKeySet", c.AnthropicAPIKey != ""),
 		slog.Bool("openRouterKeySet", c.OpenRouterAPIKey != ""),
+		slog.Bool("aiModelsSet", c.AIModels != ""),
 		slog.Int("maxConcurrentUsers", c.MaxConcurrentUsers),
 		slog.Int("maxConnsPerIP", c.MaxConnsPerIP),
 		slog.Any("trustedProxies", c.TrustedProxies),
