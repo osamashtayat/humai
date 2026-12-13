@@ -389,7 +389,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Acceptance:** with `AI_PROVIDER=fake`, a single player gets matched with the fake bot after the fallback and plays
   a full round; the event stream a player sees has the same shape for both partner kinds.
 
-### BE-06 — Resume after a dropped connection · `Todo`
+### BE-06 — Resume after a dropped connection · `Done (PR #39)`
 - **Objective:** phones switching apps don't lose the round (plan §0.2-11, §3.4).
 - **Deps:** BE-05. **Modules:** `backend/internal/session/`, `backend/internal/ws/`.
 - **Scope:** in: a random `resumeToken` per seat in `match_found`; a dropped seat is *detached* for 15 s; `resume { token, lastSeq }`
@@ -494,7 +494,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Tests:** mechanics table tests built from the M0 replies (across all typing presets); persona coherence,
   distribution and anti-repeat tests; render test.
 
-### BE-09 — Budget and AI capacity guard · `Todo`
+### BE-09 — Budget and AI capacity guard · `Done (PR #43)`
 - **Objective:** no unbounded bill (plan §5.3; D8: $20/day).
 - **Deps:** BE-08, BE-04. **Modules:** `backend/internal/ai/budget.go`, matchmaker hook.
 - **Scope:** in: in-memory USD counter per UTC hour and day from reply usage × configured prices (port of Ithaca's

@@ -35,7 +35,7 @@ func (f *fakeLimiter) CancelRound(uint64) {
 
 func TestFindSessionLimited(t *testing.T) {
 	lim := &fakeLimiter{left: 2}
-	l := NewLobby(Options{Limiter: lim})
+	l := newTestLobby(Options{Limiter: lim})
 	q := &queue{}
 	l.UseQueue(q)
 	a := newConn(1, l)

@@ -36,10 +36,8 @@ test('after a dropped socket the client reconnects and resumes', async ({ browse
   await expect.poll(() => sockets.length, { timeout: 20_000 }).toBeGreaterThan(1)
   await expect.poll(() => sockets[1]!.types[0]).toBe('resume')
 
-  // Until BE-06 the server answers every resume with session.expired, which the client shows as the end of the chat.
-  // Once BE-06 lands the round goes on. Either way the client must leave the reconnecting state for a real one.
-  const chatGoesOn = player.getByLabel('Message').and(player.locator('input:enabled'))
-  const chatEnded = player.getByRole('heading', { name: 'Your chat ended.' })
-  await expect(chatGoesOn.or(chatEnded)).toBeVisible()
+  // The server holds the seat for 15 s and replays what was missed (BE-06): the chat goes on.
+  await expect(player.getByLabel('Message').and(player.locator('input:enabled'))).toBeVisible()
+  await expect(player.getByRole('heading', { name: 'Your chat ended.' })).toBeHidden()
   await expect(player.getByText('Reconnecting…')).toBeHidden()
 })

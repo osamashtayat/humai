@@ -21,6 +21,8 @@ const (
 	DefaultEarliestGuess = 45 * time.Second
 	DefaultVoteWindow    = 20 * time.Second
 	DefaultRetryAfter    = 15 * time.Second
+	DefaultResumeGrace   = 15 * time.Second // a dropped seat is held this long for a resume (BE-06)
+	DefaultTimerSync     = 30 * time.Second // timer_sync interval while chatting
 )
 
 // Conn is the connection a seat talks to; *ws.Player implements it. Its methods are safe for concurrent use.
@@ -30,6 +32,10 @@ type Conn interface {
 	Context() context.Context
 	Send(protocol.ServerEvent) bool
 	SetOwner(ws.Owner)
+	Close(cause error)
+	// Sent and Continue carry a seat's event stream over to a resumed connection (BE-06); see ws.Player.
+	Sent(after uint64) (last uint64, frames []ws.Frame, ok bool)
+	Continue(after uint64, frames []ws.Frame) bool
 }
 
 // Queue is the part of the matchmaker the lobby uses.
@@ -48,6 +54,12 @@ type Moderator interface {
 type allowAll struct{}
 
 func (allowAll) Allow(string) bool { return true }
+
+// AIRooms admits AI rounds (BE-09: the budget and the AI room cap). Acquire must be quick: it runs on the matchmaker
+// goroutine under the lobby's lock. When it refuses, retryAfter is when to try again (0: Options.RetryAfter).
+type AIRooms interface {
+	Acquire() (release func(), retryAfter time.Duration, ok bool)
+}
 
 // Recorder takes one anonymous outcome per human seat when that seat's round ends (BE-14). It must not block: the
 // analytics writer drops rather than waits.
@@ -96,6 +108,7 @@ type Options struct {
 	Moderator Moderator
 	Limiter   Limiter  // nil: no per-client limits
 	Outcomes  Recorder // nil: outcomes are not recorded
+	AIRooms   AIRooms  // nil: no limit on AI rounds
 	// Reports stores reported conversations (D6). Nil: a report still blocks the partner and is acked, but nothing is
 	// kept (REPORTS_PUBLIC_KEY unset, for development).
 	Reports        ReportSink
@@ -106,6 +119,8 @@ type Options struct {
 	EarliestGuess  time.Duration
 	VoteWindow     time.Duration
 	RetryAfter     time.Duration // on server.busy and server.ai_capacity
+	ResumeGrace    time.Duration
+	TimerSync      time.Duration
 	// NewBot builds the bot for one AI round from a per-round seed (BE-07: the fake bot; BE-11: the LLM driver) and
 	// the player's key (the salted IP hash, for the persona's per-player anti-repeat).
 	// Nil means AI outcomes are refused with server.ai_capacity. It runs on the matchmaker goroutine under the lobby's
@@ -126,6 +141,7 @@ type Lobby struct {
 	mu        sync.Mutex // a routing table, not game state (ADR-0003); nothing slow happens under it
 	waiting   map[uint64]Conn
 	inRoom    map[uint64]*Room
+	tokens    map[string]*Room      // resume tokens of running rounds (BE-06)
 	recent    map[uint64]recentRoom // connections whose round ended less than ReportWindow ago (D6)
 	lastSweep time.Time
 	draining  bool          // shutdown: no new rooms, so the drain waits for a fixed set
@@ -170,9 +186,15 @@ func NewLobby(o Options) *Lobby {
 	if o.RetryAfter <= 0 {
 		o.RetryAfter = DefaultRetryAfter
 	}
+	if o.ResumeGrace <= 0 {
+		o.ResumeGrace = DefaultResumeGrace
+	}
+	if o.TimerSync <= 0 {
+		o.TimerSync = DefaultTimerSync
+	}
 	ctx, stop := context.WithCancel(context.Background())
 	return &Lobby{opts: o, ctx: ctx, stop: stop, waiting: map[uint64]Conn{}, inRoom: map[uint64]*Room{},
-		recent: map[uint64]recentRoom{}, drainc: make(chan struct{})}
+		tokens: map[string]*Room{}, recent: map[uint64]recentRoom{}, drainc: make(chan struct{})}
 }
 
 // UseQueue sets the matchmaker. It must be called once, before any event arrives.
@@ -267,8 +289,23 @@ func (l *Lobby) handle(c Conn, ev protocol.ClientEvent) {
 			c.Send(protocol.ErrorEvent{Code: protocol.ErrReportWindowClosed})
 		}
 	case protocol.Resume:
+		res := ev.(protocol.Resume)
+		r := l.tokens[res.Token]
+		if queued || r == nil {
+			l.mu.Unlock()
+			c.Continue(res.LastSeq, nil) // numbered after lastSeq, so the client reads it
+			c.Send(protocol.ErrorEvent{Code: protocol.ErrSessionExpired})
+			return
+		}
+		// The connection is routed to the room from now on, so what the client sends right after resume (retried
+		// chat messages, a vote) follows it there in order. The room gives it back to the lobby if it refuses.
+		l.inRoom[c.ID()] = r
 		l.mu.Unlock()
-		c.Send(protocol.ErrorEvent{Code: protocol.ErrSessionExpired}) // BE-06 adds resume
+		if !r.post(roomMsg{from: c.ID(), ev: ev, conn: c}) {
+			l.release(c, nil)
+			c.Continue(res.LastSeq, nil)
+			c.Send(protocol.ErrorEvent{Code: protocol.ErrSessionExpired})
+		}
 	default:
 		l.mu.Unlock() // round events outside a round: nothing to do
 	}
@@ -306,6 +343,7 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 	a := l.take(o.A.ID)
 	var b Conn
 	var bot Bot
+	releaseAI := func() {}
 	if o.Partner == matchmaker.TargetAI {
 		if a == nil { // left before the outcome: nothing to start
 			l.mu.Unlock()
@@ -321,6 +359,19 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 			// No bot available: worded like server.busy, so it never says "your partner would have been an AI".
 			a.Send(protocol.ErrorEvent{Code: protocol.ErrServerAICapacity, RetryAfterSec: l.retryAfter()})
 			return
+		}
+		if l.opts.AIRooms != nil {
+			rel, retry, ok := l.opts.AIRooms.Acquire()
+			if !ok {
+				l.mu.Unlock()
+				sec := l.retryAfter()
+				if retry > 0 {
+					sec = int((retry + time.Second - 1) / time.Second)
+				}
+				a.Send(protocol.ErrorEvent{Code: protocol.ErrServerAICapacity, RetryAfterSec: sec})
+				return
+			}
+			releaseAI = rel
 		}
 		id := ^l.botIDs.Add(1) + 1 // 2^64-1, 2^64-2, …
 		bot = l.opts.NewBot(id^a.ID(), a.IPHash())
@@ -350,8 +401,34 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 	go func() {
 		defer l.wg.Done()
 		defer l.roomsOpen.Add(-1)
+		defer releaseAI()
 		r.run(l.ctx)
 	}()
+}
+
+// addTokens registers a started round's resume tokens; forget drops them when the round ends.
+func (l *Lobby) addTokens(r *Room, tokens ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, t := range tokens {
+		l.tokens[t] = r
+	}
+}
+
+func (l *Lobby) forget(tokens ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, t := range tokens {
+		delete(l.tokens, t)
+	}
+}
+
+// moved records that a resumed seat's round now talks to c instead of old.
+func (l *Lobby) moved(r *Room, old, c Conn) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.inRoom, old.ID())
+	l.inRoom[c.ID()] = r
 }
 
 // take removes a waiting connection; nil if it left before its ticket was paired. The caller holds l.mu.

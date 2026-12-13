@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/osamashtayat/humai/backend/internal/ai"
 	"github.com/osamashtayat/humai/backend/internal/analytics"
 	"github.com/osamashtayat/humai/backend/internal/bot"
 	"github.com/osamashtayat/humai/backend/internal/config"
@@ -45,7 +46,11 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	}
 	logger := obs.NewLogger(logOut, cfg.LogLevel)
 
-	router, err := newRouter(cfg, logger)
+	// The AI spend and capacity guard (BE-09): the router reports every reply's cost to it, the lobby asks it before
+	// seating a bot, and steerShare below lowers the matchmaker's AI share as the hour's allowance runs out.
+	budget := ai.NewBudget(ai.BudgetOptions{DailyUSD: cfg.AIDailyBudgetUSD, MaxRooms: cfg.AIMaxConcurrentRooms, Logger: logger})
+
+	router, err := newRouter(cfg, budget.Spend, logger)
 	if err != nil {
 		return err
 	}
@@ -106,6 +111,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		Outcomes:  outcomes,
 		// reveal_result's globalAccuracy: the cached value, never a query on a room goroutine.
 		GlobalAccuracy: stats.GlobalAccuracy,
+		AIRooms:        budget,
 		// BE-11: the LLM driver plays every AI round through the router (fake providers unless AI_PROVIDER=live).
 		// The persona memory belongs to the matchmaker goroutine, which is where NewBot runs.
 		NewBot: bots.New,
@@ -115,6 +121,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	mmCtx, stopMM := context.WithCancel(context.Background()) // outlives SIGTERM: queued players still get outcomes
 	defer stopMM()
 	go mm.Run(mmCtx)
+	go steerShare(mmCtx, budget, mm.SetTargetShare, cfg.AITargetShare, shareEvery, logger)
 
 	hasher := ratelimit.NewIPHasher() // fresh salt per process; hashes are never stored
 	sockets := ws.NewHandler(ws.Options{
@@ -137,7 +144,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 
 	// Metrics (BE-19). Each feature registers its own numbers here as it lands, from its Stats() or counters:
 	//   ws: humai_connections_open, humai_rejected_messages_total{code}   matchmaker: humai_queue_length,
-	//   humai_rounds_total{partner}, humai_ai_share_real   rooms: humai_rooms_open   budget: humai_ai_spend_usd_today
+	//   humai_rounds_total{partner}, humai_ai_share_real   rooms: humai_rooms_open   budget: humai_ai_spend_usd_today and the rest in budget.go
 	//   analytics: humai_analytics_dropped_total
 	metrics := obs.NewRegistry()
 	obs.RegisterRuntime(metrics, time.Now())
@@ -160,6 +167,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		return mm.Stats().RealAIShare
 	})
 	registerAIMetrics(metrics, router)
+	registerBudgetMetrics(metrics, budget)
 	metrics.GaugeFunc("humai_ratelimit_tracked", "Client IP hashes with a round limit in use.", func() float64 {
 		tracked, _ := limits.Counts()
 		return float64(tracked)

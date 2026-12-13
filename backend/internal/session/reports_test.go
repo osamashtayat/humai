@@ -53,7 +53,7 @@ func (b *blocker) all() []uint64 {
 // startWith is start with options: two players, match_found 2 s after the pairing.
 func startWith(t *testing.T, o Options) (*Lobby, *conn, *conn) {
 	t.Helper()
-	l := NewLobby(o)
+	l := newTestLobby(o)
 	l.UseQueue(&queue{})
 	a, b := newConn(1, l), newConn(2, l)
 	a.do(protocol.FindSession{AgeConfirmed: true})
@@ -169,7 +169,7 @@ func TestReportDuringRoundAndRingBound(t *testing.T) {
 
 func TestReportBeforeMatchFound(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		l := NewLobby(Options{Reports: &reportSink{}})
+		l := newTestLobby(Options{Reports: &reportSink{}})
 		l.UseQueue(&queue{})
 		a := newConn(1, l)
 		t.Cleanup(a.cancel)
@@ -184,7 +184,7 @@ func TestReportAIPartner(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		sink, bl := &reportSink{}, &blocker{}
 		bot := reportingBot{newEchoBot()}
-		l := NewLobby(Options{Reports: sink, Blocker: bl, NewBot: func(uint64, uint64) Bot { return bot }})
+		l := newTestLobby(Options{Reports: sink, Blocker: bl, NewBot: func(uint64, uint64) Bot { return bot }})
 		l.UseQueue(&queue{})
 		a := newConn(1, l)
 		t.Cleanup(a.cancel)
