@@ -174,6 +174,8 @@ func TestSIGTERM(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestSIGTERM$")
 	cmd.Env = append(os.Environ(), "HUMAI_TEST_MAIN=1", "HTTP_ADDR=127.0.0.1:0", "SHUTDOWN_GRACE=1s",
 		"METRICS_ADDR=127.0.0.1:0")
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -221,12 +223,17 @@ func TestSIGTERM(t *testing.T) {
 		t.Fatalf("/metrics = %d:\n%s", resp.StatusCode, body)
 	}
 	for _, path := range []string{"/metrics", "/debug/pprof/"} {
-		if resp, err := http.Get("http://" + addr + path); err != nil || resp.StatusCode != 404 {
-			t.Fatalf("%s on the public port: %v %v, want 404", path, resp, err)
-		} else {
-			resp.Body.Close()
+		resp, err := http.Get("http://" + addr + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body) // read to the end so the connection goes idle, not half-used
+		resp.Body.Close()
+		if resp.StatusCode != 404 {
+			t.Fatalf("%s on the public port = %d, want 404", path, resp.StatusCode)
 		}
 	}
+	http.DefaultClient.CloseIdleConnections()
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +242,7 @@ func TestSIGTERM(t *testing.T) {
 	select {
 	case err := <-exited:
 		if err != nil {
-			t.Fatalf("server exited with %v, want 0", err)
+			t.Fatalf("server exited with %v, want 0; stderr: %s", err, stderr.String())
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("server did not exit after SIGTERM")
