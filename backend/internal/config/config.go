@@ -40,8 +40,10 @@ const (
 	KeyTrustedProxies     = "TRUSTED_PROXIES"
 	KeyAllowedOrigins     = "ALLOWED_ORIGINS"
 	// Matchmaker (BE-04).
-	KeyAITargetShare = "AI_TARGET_SHARE"
-	KeyAIModels      = "AI_MODELS"
+	KeyAITargetShare        = "AI_TARGET_SHARE"
+	KeyAIModels             = "AI_MODELS"
+	KeyAIDailyBudgetUSD     = "AI_DAILY_BUDGET_USD"
+	KeyAIMaxConcurrentRooms = "AI_MAX_CONCURRENT_ROOMS"
 	// Metrics and profiling (BE-19).
 	KeyMetricsAddr = "METRICS_ADDR"
 	// Analytics (BE-14).
@@ -54,7 +56,7 @@ const (
 var Keys = []string{
 	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
 	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins,
-	KeyAITargetShare, KeyAIModels,
+	KeyAITargetShare, KeyAIModels, KeyAIDailyBudgetUSD, KeyAIMaxConcurrentRooms,
 	KeyMetricsAddr,
 	KeyAnalyticsDB,
 }
@@ -67,6 +69,8 @@ const (
 	DefaultMaxConcurrentUsers = 12000            // plan §0.1: the launch target for one VPS
 	DefaultMaxConnsPerIP      = 3                // plan §5.2
 	DefaultAITargetShare      = 0.5              // D1: a real 50% mix
+	DefaultAIDailyBudgetUSD   = 20.0             // D8
+	DefaultAIMaxRooms         = 6000             // plan §0.1: provider rate limits, not memory; OPS-05 sets it
 	DefaultMetricsAddr        = "127.0.0.1:9090" // loopback: /metrics and pprof never face the internet by default
 	DefaultAnalyticsDB        = "humai.db"       // relative to the working directory; OPS-04 points it at the data volume
 )
@@ -95,6 +99,10 @@ type Config struct {
 	// AIModels is the raw JSON model list (BE-08). Empty means the built-in launch mix. cmd/server parses it with
 	// ai.ParseModels, because config is a leaf package and may not import ai.
 	AIModels string
+	// AIDailyBudgetUSD caps model spend per UTC day (D8, plan §5.3).
+	AIDailyBudgetUSD float64
+	// AIMaxConcurrentRooms caps running AI rounds (plan §4.6).
+	AIMaxConcurrentRooms int
 	// MetricsAddr is the admin listener for /metrics (and pprof when it is a loopback address). Empty: disabled.
 	MetricsAddr string
 	// AnalyticsDB is the SQLite file for anonymous round outcomes (plan §5.4). Empty: analytics off.
@@ -114,11 +122,13 @@ func Load(getenv func(string) string) (Config, error) {
 		OpenRouterAPIKey: get(KeyOpenRouterAPIKey),
 		AIModels:         get(KeyAIModels),
 
-		MaxConcurrentUsers: DefaultMaxConcurrentUsers,
-		MaxConnsPerIP:      DefaultMaxConnsPerIP,
-		AITargetShare:      DefaultAITargetShare,
-		MetricsAddr:        DefaultMetricsAddr,
-		AnalyticsDB:        DefaultAnalyticsDB,
+		MaxConcurrentUsers:   DefaultMaxConcurrentUsers,
+		MaxConnsPerIP:        DefaultMaxConnsPerIP,
+		AITargetShare:        DefaultAITargetShare,
+		AIDailyBudgetUSD:     DefaultAIDailyBudgetUSD,
+		AIMaxConcurrentRooms: DefaultAIMaxRooms,
+		MetricsAddr:          DefaultMetricsAddr,
+		AnalyticsDB:          DefaultAnalyticsDB,
 	}
 	var errs []error
 	bad := func(key, format string, args ...any) {
@@ -239,6 +249,23 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 
+	if v := get(KeyAIDailyBudgetUSD); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f <= 0 {
+			bad(KeyAIDailyBudgetUSD, "%q is not a number of dollars above 0 (use AI_TARGET_SHARE=0 for no AI)", v)
+		} else {
+			cfg.AIDailyBudgetUSD = f
+		}
+	}
+	if v := get(KeyAIMaxConcurrentRooms); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			bad(KeyAIMaxConcurrentRooms, "%q is not a whole number of at least 1", v)
+		} else {
+			cfg.AIMaxConcurrentRooms = n
+		}
+	}
+
 	if cfg.MetricsAddr != "" && cfg.MetricsAddr == cfg.HTTPAddr && !strings.HasSuffix(cfg.HTTPAddr, ":0") {
 		bad(KeyMetricsAddr, "must not be the public %s: /metrics and pprof would be on the internet", KeyHTTPAddr)
 	}
@@ -264,6 +291,8 @@ func (c Config) LogValue() slog.Value {
 		slog.Any("trustedProxies", c.TrustedProxies),
 		slog.Any("allowedOrigins", c.AllowedOrigins),
 		slog.Float64("aiTargetShare", c.AITargetShare),
+		slog.Float64("aiDailyBudgetUSD", c.AIDailyBudgetUSD),
+		slog.Int("aiMaxConcurrentRooms", c.AIMaxConcurrentRooms),
 		slog.String("metricsAddr", c.MetricsAddr),
 		slog.String("analyticsDB", c.AnalyticsDB),
 	)

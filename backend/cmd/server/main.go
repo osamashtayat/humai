@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/osamashtayat/humai/backend/internal/ai"
 	"github.com/osamashtayat/humai/backend/internal/analytics"
 	"github.com/osamashtayat/humai/backend/internal/bot"
 	"github.com/osamashtayat/humai/backend/internal/config"
@@ -40,7 +41,11 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	}
 	logger := obs.NewLogger(logOut, cfg.LogLevel)
 
-	router, err := newRouter(cfg, logger) // BE-11's bot driver takes it; built now so a bad AI_MODELS fails at startup
+	// The AI spend and capacity guard (BE-09): the router reports every reply's cost to it, the lobby asks it before
+	// seating a bot, and steerShare below lowers the matchmaker's AI share as the hour's allowance runs out.
+	budget := ai.NewBudget(ai.BudgetOptions{DailyUSD: cfg.AIDailyBudgetUSD, MaxRooms: cfg.AIMaxConcurrentRooms, Logger: logger})
+
+	router, err := newRouter(cfg, budget.Spend, logger) // BE-11's bot driver takes it; built now so a bad AI_MODELS fails at startup
 	if err != nil {
 		return err
 	}
@@ -67,6 +72,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	lobby := session.NewLobby(session.Options{
 		Logger:   logger,
 		Outcomes: outcomes,
+		AIRooms:  budget,
 		// BE-07: the scripted fake bot plays every AI round, whatever AI_PROVIDER says. BE-11 swaps in the LLM driver.
 		NewBot: func(seed uint64) session.Bot { return bot.NewFake(seed) },
 	})
@@ -75,6 +81,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	mmCtx, stopMM := context.WithCancel(context.Background()) // outlives SIGTERM: queued players still get outcomes
 	defer stopMM()
 	go mm.Run(mmCtx)
+	go steerShare(mmCtx, budget, mm.SetTargetShare, cfg.AITargetShare, shareEvery, logger)
 
 	hasher := ratelimit.NewIPHasher() // fresh salt per process; hashes are never stored
 	sockets := ws.NewHandler(ws.Options{
@@ -97,7 +104,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 
 	// Metrics (BE-19). Each feature registers its own numbers here as it lands, from its Stats() or counters:
 	//   ws: humai_connections_open, humai_rejected_messages_total{code}   matchmaker: humai_queue_length,
-	//   humai_rounds_total{partner}, humai_ai_share_real   rooms: humai_rooms_open   budget: humai_ai_spend_usd_today
+	//   humai_rounds_total{partner}, humai_ai_share_real   rooms: humai_rooms_open   budget: humai_ai_spend_usd_today and the rest in budget.go
 	//   analytics: humai_analytics_dropped_total
 	metrics := obs.NewRegistry()
 	obs.RegisterRuntime(metrics, time.Now())
@@ -120,6 +127,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		return mm.Stats().RealAIShare
 	})
 	registerAIMetrics(metrics, router)
+	registerBudgetMetrics(metrics, budget)
 	if writer != nil {
 		srv.onFlush("analytics", writer.Close) // after the rooms stopped: nothing records after this
 		metrics.CounterFunc("humai_analytics_dropped_total", "Round outcomes dropped because the buffer was full.",

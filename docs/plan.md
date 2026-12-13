@@ -450,6 +450,14 @@ Checks: `maxWordsPerBubble`, `maxBubbles`, `noEmDash`, `mustNotContain` (assista
 
 `ai.Budget` (launch value **$20/day**, D8) is a port of Ithaca's `AiBudget`: an in-memory $ counter per UTC hour and per day, priced from each reply's usage times configured prices. At 80% of the hourly share, `target_share` drops toward 0 (more human pairing where humans exist). At 100%, AI fallback stops and players get `server.ai_capacity`. Each provider's dashboard spend limit is the hard backstop (set it!). A restart resets the count; that's accepted and documented, as in Ithaca.
 
+> As built (BE-09, `ai.Budget`): the hour's allowance is what is left of the day (`AI_DAILY_BUDGET_USD`) spread over the
+> hours left in the UTC day, so quiet hours carry over and the day never goes over. Between 80% and 100% of it the
+> target share falls linearly from `AI_TARGET_SHARE` to 0 (re-read every 5 s); at 100%, or the whole day spent, a bot
+> isn't seated and the player gets `server.ai_capacity` with `retryAfterSec` until the next hour (or day). The
+> `AI_MAX_CONCURRENT_ROOMS` slots are taken when an AI room opens and returned when it ends; while they are all taken
+> the share is 0 too, so AI-target tickets pair with humans, and a fallback that still finds none free gets
+> `server.ai_capacity` with the usual 15 s. One warning log per limit per hour.
+
 ### 5.4 SQLite WAL analytics
 
 - Driver: **`modernc.org/sqlite`** (pure Go: no CGO, static binary, simple cross-compiling). Open with `_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)`. **One write connection** (`SetMaxOpenConns(1)` on the writer DB) and a separate read pool for stats.

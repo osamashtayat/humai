@@ -137,6 +137,9 @@ this table drift apart. The frontend copies the text into `src/shared/protocol/m
 
 `server.ai_capacity` deliberately reads like `server.busy`: telling players "no AI available" would tell them their next
 partner is human.
+It comes when no bot could be seated for a player who wasn't paired with a human (BE-09): every AI room slot is taken
+(`retryAfterSec` 15), or the AI budget for this hour or day is spent (`retryAfterSec` is the time until it resets, up
+to an hour, or until midnight UTC for the day).
 
 ## `GET /api/stats`
 

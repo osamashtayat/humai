@@ -47,6 +47,12 @@ type allowAll struct{}
 
 func (allowAll) Allow(string) bool { return true }
 
+// AIRooms admits AI rounds (BE-09: the budget and the AI room cap). Acquire must be quick: it runs on the matchmaker
+// goroutine under the lobby's lock. When it refuses, retryAfter is when to try again (0: Options.RetryAfter).
+type AIRooms interface {
+	Acquire() (release func(), retryAfter time.Duration, ok bool)
+}
+
 // Recorder takes one anonymous outcome per human seat when that seat's round ends (BE-14). It must not block: the
 // analytics writer drops rather than waits.
 type Recorder interface {
@@ -61,6 +67,7 @@ func (discard) Record(analytics.Outcome) {}
 type Options struct {
 	Moderator     Moderator
 	Outcomes      Recorder // nil: outcomes are not recorded
+	AIRooms       AIRooms  // nil: no limit
 	Logger        *slog.Logger
 	RoundLength   time.Duration
 	EarliestGuess time.Duration
@@ -235,6 +242,7 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 	a := l.take(o.A.ID)
 	var b Conn
 	var bot Bot
+	releaseAI := func() {}
 	if o.Partner == matchmaker.TargetAI {
 		if a == nil { // left before the outcome: nothing to start
 			l.mu.Unlock()
@@ -250,6 +258,19 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 			// No bot available: worded like server.busy, so it never says "your partner would have been an AI".
 			a.Send(protocol.ErrorEvent{Code: protocol.ErrServerAICapacity, RetryAfterSec: l.retryAfter()})
 			return
+		}
+		if l.opts.AIRooms != nil {
+			rel, retry, ok := l.opts.AIRooms.Acquire()
+			if !ok {
+				l.mu.Unlock()
+				sec := l.retryAfter()
+				if retry > 0 {
+					sec = int((retry + time.Second - 1) / time.Second)
+				}
+				a.Send(protocol.ErrorEvent{Code: protocol.ErrServerAICapacity, RetryAfterSec: sec})
+				return
+			}
+			releaseAI = rel
 		}
 		id := ^l.botIDs.Add(1) + 1 // 2^64-1, 2^64-2, …
 		bot = l.opts.NewBot(id ^ a.ID())
@@ -279,6 +300,7 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 	go func() {
 		defer l.wg.Done()
 		defer l.roomsOpen.Add(-1)
+		defer releaseAI()
 		r.run(l.ctx)
 	}()
 }
