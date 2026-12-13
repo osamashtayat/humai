@@ -86,12 +86,12 @@ D1–D12, ADR-0001.
 
 | Area | Topic | Decided in | Task |
 |---|---|---|---|
-| **WebSocket** | Library: coder/websocket, read + write pump per connection, 25 s pings + pong deadline, 1 KB frames, `permessage-deflate` off | plan §1, §5.1; ADR-0001 | BE-03, OPS-04 |
+| **WebSocket** | Library: coder/websocket, read + write pump per connection, 10 s pings + 5 s pong deadline, 1 KB frames, `permessage-deflate` off | plan §1, §5.1; ADR-0001 | BE-03, OPS-04 |
 | | Admission: `MAX_CONCURRENT_USERS` → 503 before upgrade; per-IP connection cap | plan §5.2 | BE-03 (limit set in OPS-05) |
 | | Client IP only from trusted proxies, salted hash, never stored | plan §5.2, §0.3 | BE-03, BE-17 |
 | | Origin check on upgrade | this backlog | BE-03 |
 | | Slow consumers closed, no goroutine leaks | plan §3.1, §7.1 | BE-03, every BE test (`goleak`) |
-| | Resume after a dropped phone connection (15 s grace, `lastSeq` replay, backoff + jitter, `visibilitychange`, `sessionStorage`, `timer_sync`) | plan §0.2-11, §3.4 | BE-01, BE-06, FE-01, FE-06 |
+| | Resume after a dropped phone connection (15 s grace, `lastSeq` replay, backoff + jitter, `visibilitychange`, 30 s hidden-tab AFK end, `sessionStorage`, `timer_sync`) | plan §0.2-11, §3.4 | BE-01, BE-06, FE-01, FE-06 |
 | | Capacity: ~36 KB per connection measured; TLS spike still to measure | ADR-0001 | OPS-05 |
 | **Protocol** | One schema, Go types, generated TS, error codes with user text | plan §2 | BE-01, FE-00 |
 | | Events for D2 (`partner_deciding`), D6 (`report`, `report_ack`), D7 (`ageConfirmed`) | D2, D6, D7 | BE-01 |
@@ -104,7 +104,7 @@ D1–D12, ADR-0001.
 | | 2-minute clock from the server, `endsAt` + clock offset | plan §2 | BE-05, FE-01, FE-03 |
 | | Typing indicators normalized so humans and bots look the same | plan §0.2-4 | BE-05, BE-11, FE-03 |
 | | Message limits (512 bytes UTF-8), text sanitization (no empty/control/BiDi/Zalgo), ack / reject, client retry without duplicates | plan §2 | BE-01, BE-05, FE-01, FE-03 |
-| | Early guess after 20 s and 2 messages each; locks only your chat; partner sees "deciding" | D2, D11 | BE-05, FE-03 |
+| | Early guess after 45 s and 2 messages each; Skip (`leave_session`) after 45 s (no reveal for skipper, `partner_left` for partner) | D2, D11, D13 | BE-01, BE-05, BE-11, FE-03 |
 | | Partner leaves → round ends for the other | D2 | BE-05, BE-06 |
 | | Vote window 20 s, no vote = no score; reveal without model or persona | D12, plan §2 | BE-05, FE-04 |
 | **AI partner** | Models: DeepSeek V4.1 Flash 55% via OpenRouter (DeepInfra fp8 → Fireworks), Haiku 5.5 45% direct; GLM dropped | D3, D4, ADR-0001 | BE-08 |
@@ -118,7 +118,7 @@ D1–D12, ADR-0001.
 | | Mechanics in code: case, punctuation, word and bubble caps, typos, banned words, tool-syntax guard | plan §4.4, ADR-0001 | BE-10 |
 | | Pacing: wait for the player to finish, reading delay hides the model call, typing speed, gaps | plan §4.5 | BE-11 |
 | | Interruption: cancel the call, drop unsent bubbles from history | plan §0.2-9, §4.5 | BE-11 |
-| | Who speaks first; not answering everything; bot "decides early" / "leaves" like people | plan §0.2-5, -6; D2 | BE-11 |
+| | Who speaks first; not answering everything; bot "decides early" / "skips" after 45 s via seeded RNG like people | plan §0.2-5, -6; D2, D13 | BE-11 |
 | | Caps per room (calls, history), behaviour when every model fails | plan §4.5 | BE-11 |
 | | Evals (replay in CI, live before shipping), prompt v3 for the M0 slips, A/B prompt weights, pre-launch blind playtest | plan §4.7, ADR-0001; this backlog | BE-12, BE-13, P-05 |
 | | Budget $20/day, AI room cap, lower AI share near the limit, honest "busy" | D8, plan §5.3 | BE-09 |
@@ -199,11 +199,12 @@ D1–D12, ADR-0001.
 - **Objective:** make plan §2 executable so the frontend can build on mocks before any server logic exists.
 - **Deps:** OPS-01. **Modules:** `contracts/protocol.schema.json`, `backend/internal/protocol/`, `docs/protocol.md`.
 - **Contract:** plan §2 **plus the D-decision events**: `find_session { ageConfirmed: true }` (D7), `report { reason }` and
-  `report_ack` (D6), `partner_deciding` (D2), `round_end.reason: "early_guess"` meaning *you* voted early, `resume { token, lastSeq }` (so reconnect replays only missed events); the
+  `report_ack` (D6), `partner_deciding` (D2), `round_end.reason: "early_guess"` meaning *you* voted early,
+  `leave_session` (skip after 45 s, or 30 s hidden-tab AFK; D13), `resume { token, lastSeq }` (so reconnect replays only missed events); the
   `GET /api/stats` response shape (accuracy, accuracy by partner type, `aiShare` (D1), per-model/prompt fooled rate with
   `n`); error codes (`server.busy`, `server.ai_capacity`, `rate.limited`, `protocol.invalid`, `session.expired`,
-  `chat.blocked_content`, `chat.too_fast`, `chat.too_long`, `vote.too_early`, `vote.already_cast`, `report.window_closed`,
-  `age.not_confirmed`).
+  `chat.blocked_content`, `chat.too_fast`, `chat.too_long`, `vote.too_early`, `vote.already_cast`, `leave.too_early`,
+  `report.window_closed`, `age.not_confirmed`).
 - **Scope:** in: JSON Schema with a `type` discriminator for `ClientEvent` and `ServerEvent` (+ envelope `seq` on server
   events); one Go struct per event; `Decode([]byte) (ClientEvent, error)` with strict fields (unknown fields and types
   rejected) and `Encode`; error codes as constants with the frontend text list in `docs/protocol.md`; byte limits (frame
@@ -232,8 +233,8 @@ D1–D12, ADR-0001.
 - **Scope:** in: `coder/websocket` accept at `/ws`; admission before upgrade (`MAX_CONCURRENT_USERS` → 503 + `Retry-After`,
   per-IP-hash connection cap); client IP from `CF-Connecting-IP`/`X-Forwarded-For` **only from trusted proxy ranges**
   (`TRUSTED_PROXIES`), hashed with a per-process random salt, never stored; read limit 1 KB; read pump decodes with
-  `protocol.Decode`; write pump is the only writer, bounded `send` chan (64), slow consumer → close; pings every 25 s
-  with a bounded pong/read deadline (e.g. ≤ 10 s) so silent mobile drops enter the resume grace promptly instead of
+  `protocol.Decode`; write pump is the only writer, bounded `send` chan (64), slow consumer → close; pings every 10 s
+  with a 5 s pong/read deadline so silent mobile drops enter the 15 s resume grace promptly instead of
   hanging; **`permessage-deflate` explicitly disabled** (`CompressionMode: CompressionDisabled`) to avoid per-connection
   flate buffer memory overhead;
   a per-connection token bucket for messages (`chat.too_fast`); a `Player` that forwards decoded events to whatever owns
@@ -273,7 +274,9 @@ D1–D12, ADR-0001.
   `src/features/game/useGame.ts`, `src/mocks/`.
 - **Scope:** in: `useGameSocket` (connect on find, typed send/receive from the generated types, reconnect with
   exponential backoff + jitter sending `resume { token, lastSeq }` inside the grace window, deduplicating by `seq`,
-  listening to `visibilitychange` / `online` and `timer_sync` staleness for silent mobile drops, persisting `resumeToken`
+  listening to `visibilitychange` / `online` and `timer_sync` staleness for silent mobile drops, **ending the session if
+  the tab stays hidden (`document.hidden`) for 30 s** during `chatting` (disconnects cleanly without telling the partner
+  why), persisting `resumeToken`
   + `lastSeq` in `sessionStorage` so an accidental page refresh resumes, clean re-search or landing fallback if the
   socket drops during `searching`, retrying un-acked outbound `clientMsgId` messages on reconnect, close on unmount);
   `gameReducer` (pure) with phases `landing → searching → chatting → voting →
@@ -311,8 +314,11 @@ D1–D12, ADR-0001.
   already rejected by `protocol.Decode`); `message_ack`; a repeated `clientMsgId`
   (a client retry) is acked again but never relayed twice; **typing normalization**
   (debounce, minimum duration, stop after idle, so both partner kinds produce the same stream; plan §0.2-4);
-  early vote **per seat** (D2): `request_vote` only after 20 s **and** 2 accepted messages from each side (D11; rejected
-  messages do not count, else `vote.too_early`), locks that seat and sends the partner `partner_deciding`; voting window 20 s, no vote = no score (D12);
+  early vote **per seat** (D2): `request_vote` only after 45 s **and** 2 accepted messages from each side (D11; rejected
+  messages do not count, else `vote.too_early`), locks that seat and sends the partner `partner_deciding`; **skip
+  (`leave_session`, D13)** allowed after 45 s (no message-count requirement so a player can skip an AFK partner; before
+  45 s → `leave.too_early`): ends the round immediately for the skipper with no reveal and no score (logged as
+  `abandoned`) and sends the partner `round_end{reason:"partner_left"}` at once; voting window 20 s, no vote = no score (D12);
   `reveal_result` without model or persona; if a seat is dead before `match_found`, the survivor is re-queued at the
   head with its deadline; disconnect after the grace (BE-06; until then, at once) ends the round for the other player
   with `partner_left`. Out: resume, bot seats, analytics, reports.
@@ -359,7 +365,8 @@ D1–D12, ADR-0001.
   and a live counter near the limit; pending / sent (`message_ack`) / failed-after-timeout / rejected (`message_rejected`
   with its text) states (aligning with `FE-01`'s un-acked `clientMsgId` retry on reconnect);
   typing events (start on first key, stop after 2 s idle or on send, throttled); partner typing dots; countdown from
-  `endsAt` with the clock offset; early-guess button disabled with a hint until 20 s **and** 2 messages each (D11);
+  `endsAt` with the clock offset; early-guess button disabled with a hint until 45 s **and** 2 messages each (D11);
+  **Skip button** (`leave_session`, D13) unlocked after 45 s (ends round with no reveal and returns to landing);
   "partner is deciding…" state (D2), chat still usable; `partner_left` notice; mobile keyboard handling
   (`visualViewport`), autoscroll that respects reading up. Out: voting (FE-04).
 - **Acceptance:** with mocks: send/receive, a rejected message shows why and keeps the text, the countdown matches the
@@ -454,8 +461,10 @@ D1–D12, ADR-0001.
   context (aborting the HTTP call), sends `typing stop`, and **undelivered bubbles never enter history**; opener policy
   (~45% open after 2–6 s, else one nudge after 8–15 s of silence), using the bracketed system note that M0 tested
   (`[chat connected. your partner hasn't typed anything yet. you can open.]`) as the first user turn, never a fake player
-  message, and never shown to the player; **D2 behaviours**: ~15% of rounds "decide early" in the
-  second half, ~3% "leave" in the last 20 s; occasional slow or one-word replies; caps (20 LLM calls, 40 × 512 B
+  message, and never shown to the player; **D2/D13 symmetric behaviours** (driven by the driver's seeded `rand.Source`
+  so tests stay deterministic): after 45 s (never before), the bot probabilistically "decides early" (~15% of rounds) or
+  "skips / leaves" (~5% of rounds, emitting `partner_left`), matching the human options so neither action is a tell;
+  occasional slow or one-word replies; caps (20 LLM calls, 40 × 512 B
   history); on AI failure after failover, at most one scripted line per room, else silence; history dropped with the
   room. Out: evals.
 - **Acceptance:** with the fake provider: no bubble arrives after `typing stop`; an interrupted turn's bubbles are absent
@@ -532,7 +541,8 @@ D1–D12, ADR-0001.
 ### BE-17 — Rate limits, blocks and the age gate · `Todo`
 - **Objective:** abuse limits keyed by IP hash (plan §5.2; D7).
 - **Deps:** BE-03. **Modules:** `backend/internal/ratelimit/`, matchmaker entry.
-- **Scope:** in: token buckets per IP hash: rounds per hour on `find_session` (start 30), messages per second, connections
+- **Scope:** in: token buckets per IP hash: rounds per hour on `find_session` (start 30; skipped/abandoned rounds still
+  count so players can't spam Skip to drain AI budget), messages per second, connections
   (BE-03 cap); `rate.limited` with `retryAfter`; a temporary block list (default 24 h, RAM) used by BE-18; `find_session`
   without `ageConfirmed: true` → `age.not_confirmed`. Out: persistent bans; bot protection against scripted players
   draining the AI budget from many IPs (P-04 decides).
