@@ -195,7 +195,7 @@ D1–D12, ADR-0001.
 
 ## M1 — Contract, skeletons, transport
 
-### BE-01 — Protocol contract: schema, Go types, error codes · `Todo`
+### BE-01 — Protocol contract: schema, Go types, error codes · `Done (PR #9)`
 - **Objective:** make plan §2 executable so the frontend can build on mocks before any server logic exists.
 - **Deps:** OPS-01. **Modules:** `contracts/protocol.schema.json`, `backend/internal/protocol/`, `docs/protocol.md`.
 - **Contract:** plan §2 **plus the D-decision events**: `find_session { ageConfirmed: true }` (D7), `report { reason }` and

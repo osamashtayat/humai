@@ -151,6 +151,11 @@ Go rules (idiomatic, not a .NET translation):
 ## 2. WebSocket protocol contract
 
 **One source of truth: `contracts/protocol.schema.json`** (JSON Schema, discriminated on `type`).
+
+> Implemented in BE-01. The current reference is [protocol.md](protocol.md); where it and this section differ, it wins.
+> Changes since this sketch: times are Unix epoch milliseconds; `reveal_result.yourGuess`/`correct` are `null` when
+> the player didn't vote (D12) and `globalAccuracy` is `null` before there is data; `report.reason` is a fixed enum.
+
 - Frontend: `npm run protocol:types` generates `src/shared/protocol/types.ts` with `json-schema-to-typescript`. A CI drift check confirms it matches the schema (Ithaca `api:types` pattern).
 - Backend: a contract test marshals one example of every Go event and validates it against the schema (`santhosh-tekuri/jsonschema`). Every `type` in the schema needs a Go type, and every Go type needs a schema entry (Ithaca `RealtimeContractTests` pattern).
 - Error codes are `area.snake_case`, defined once in Go (`protocol.Err*`), with user-facing text in `frontend/src/shared/protocol/messages.ts`. A test fails if a code has no text.
