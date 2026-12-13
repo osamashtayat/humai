@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { type GameAction, type GameState, type LocalErrorCode, gameReducer, initialGameState } from '../features/game/gameReducer'
-import { localErrorMessages } from '../features/game/errorText'
+import { SEARCH_LOST_TEXT, localErrorMessages } from '../features/game/errorText'
 import type { GameActions } from '../features/game/useGame'
 import { statsStore } from '../features/stats/useStats'
 import { server as mockServer } from '../mocks/node'
@@ -80,6 +80,13 @@ describe('every error code has a UI state, in words', () => {
       expect(container.textContent).not.toContain(code)
     })
   }
+})
+
+describe('a search cut off by the connection', () => {
+  it('says no chat was lost', () => {
+    show(run(searching, { type: 'connection_lost' }))
+    expect(screen.getByText(SEARCH_LOST_TEXT)).toBeInTheDocument()
+  })
 })
 
 describe('error screens', () => {

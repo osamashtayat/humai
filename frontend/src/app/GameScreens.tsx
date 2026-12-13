@@ -1,7 +1,7 @@
 import { ChatRoom, RoundEndNotice } from '../features/chat'
 import { ConnectionNotice } from '../features/game/ConnectionNotice'
 import { ErrorScreen } from '../features/game/ErrorScreen'
-import { gameErrorText } from '../features/game/errorText'
+import { gameErrorText, landingNoticeText } from '../features/game/errorText'
 import type { GameState } from '../features/game/gameReducer'
 import type { GameActions } from '../features/game/useGame'
 import { Landing } from '../features/landing'
@@ -27,7 +27,7 @@ export function GameScreens({ state, actions, ageConfirmed, onAgeConfirmedChange
           onFind={actions.find}
           ageConfirmed={ageConfirmed}
           onAgeConfirmedChange={onAgeConfirmedChange}
-          notice={notice}
+          notice={state.notice ? landingNoticeText(state.notice.code) : null}
           onDismissNotice={actions.dismiss}
         />
       )

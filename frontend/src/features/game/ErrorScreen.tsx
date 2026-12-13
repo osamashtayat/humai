@@ -32,7 +32,7 @@ const copy: Record<string, Copy> = {
   'rate.limited': { title: 'A bit too fast.', kind: 'wait' },
   'session.expired': { title: 'Your chat ended.', kind: 'again' },
   'connection.lost': { title: 'Connection lost.', kind: 'again' },
-  'protocol.invalid': { title: 'Something went wrong.', kind: 'reload' },
+  'protocol.invalid': { title: "That didn't work.", kind: 'reload' },
   'age.not_confirmed': { title: '18+ only.', kind: 'back' },
 }
 const fallback: Copy = { title: 'Something went wrong.', kind: 'again' }

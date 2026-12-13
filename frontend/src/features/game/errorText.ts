@@ -11,3 +11,11 @@ export const localErrorMessages: Record<LocalErrorCode, string> = {
 export function gameErrorText(code: GameErrorCode): string {
   return Object.hasOwn(localErrorMessages, code) ? localErrorMessages[code as LocalErrorCode] : errorMessage(code)
 }
+
+/** A lost connection while searching means no chat was lost, so the landing page says so. */
+export const SEARCH_LOST_TEXT = "The connection dropped before we found someone. Try again."
+
+/** Text for a notice on the landing page, where `connection.lost` can only mean a search was cut off. */
+export function landingNoticeText(code: GameErrorCode): string {
+  return code === 'connection.lost' ? SEARCH_LOST_TEXT : gameErrorText(code)
+}
