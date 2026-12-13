@@ -42,6 +42,8 @@ const (
 	// Matchmaker (BE-04).
 	KeyAITargetShare = "AI_TARGET_SHARE"
 	KeyAIModels      = "AI_MODELS"
+	// Prompt A/B (BE-13).
+	KeyPromptWeights = "PROMPT_WEIGHTS"
 	// Metrics and profiling (BE-19).
 	KeyMetricsAddr = "METRICS_ADDR"
 	// Analytics (BE-14).
@@ -54,7 +56,7 @@ const (
 var Keys = []string{
 	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
 	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins,
-	KeyAITargetShare, KeyAIModels,
+	KeyAITargetShare, KeyAIModels, KeyPromptWeights,
 	KeyMetricsAddr,
 	KeyAnalyticsDB,
 }
@@ -95,6 +97,9 @@ type Config struct {
 	// AIModels is the raw JSON model list (BE-08). Empty means the built-in launch mix. cmd/server parses it with
 	// ai.ParseModels, because config is a leaf package and may not import ai.
 	AIModels string
+	// PromptWeights is the raw partner prompt mix, e.g. "partner.v2=50,partner.v3=50" (BE-13). Empty means the live
+	// version for every room. cmd/server parses it with prompts.ParseWeights.
+	PromptWeights string
 	// MetricsAddr is the admin listener for /metrics (and pprof when it is a loopback address). Empty: disabled.
 	MetricsAddr string
 	// AnalyticsDB is the SQLite file for anonymous round outcomes (plan §5.4). Empty: analytics off.
@@ -113,6 +118,7 @@ func Load(getenv func(string) string) (Config, error) {
 		AnthropicAPIKey:  get(KeyAnthropicAPIKey),
 		OpenRouterAPIKey: get(KeyOpenRouterAPIKey),
 		AIModels:         get(KeyAIModels),
+		PromptWeights:    get(KeyPromptWeights),
 
 		MaxConcurrentUsers: DefaultMaxConcurrentUsers,
 		MaxConnsPerIP:      DefaultMaxConnsPerIP,
@@ -259,6 +265,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Bool("anthropicKeySet", c.AnthropicAPIKey != ""),
 		slog.Bool("openRouterKeySet", c.OpenRouterAPIKey != ""),
 		slog.Bool("aiModelsSet", c.AIModels != ""),
+		slog.String("promptWeights", c.PromptWeights),
 		slog.Int("maxConcurrentUsers", c.MaxConcurrentUsers),
 		slog.Int("maxConnsPerIP", c.MaxConnsPerIP),
 		slog.Any("trustedProxies", c.TrustedProxies),

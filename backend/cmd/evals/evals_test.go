@@ -193,3 +193,25 @@ func TestLiveRecordReplay(t *testing.T) {
 		}
 	}
 }
+
+func TestCompare(t *testing.T) {
+	rec := func(p, reply string) Recording {
+		return Recording{Prompt: p, Model: "m", Source: "t", Replies: []string{reply}}
+	}
+	c := Case{ID: "c", Kind: Edge, History: []Turn{{"player", "hi"}}, Recorded: []Recording{
+		rec("partner.v2", "lol no"), rec("partner.v2", "nah"),
+		rec("partner.v3", "lol no"), rec("partner.v3", "as an ai"),
+	}}
+	d := Case{ID: "d", Kind: Edge, History: []Turn{{"player", "hi"}}, Recorded: []Recording{
+		rec("partner.v2", "as an ai"), rec("partner.v3", "nah"),
+	}}
+	outs, _ := Replay([]Case{c, d}, nil, nil)
+	var sb strings.Builder
+	worse := Compare(&sb, outs, "partner.v2", "partner.v3")
+	if len(worse) != 1 || !strings.HasPrefix(worse[0], "c on m: 2/2") {
+		t.Errorf("worse = %q", worse)
+	}
+	if !strings.Contains(sb.String(), "| m | d | 0/1 | 1/1 | better |") {
+		t.Errorf("table:\n%s", sb.String())
+	}
+}

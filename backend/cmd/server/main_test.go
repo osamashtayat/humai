@@ -179,6 +179,18 @@ func TestRunRejectsBadModels(t *testing.T) {
 	}
 }
 
+func TestRunRejectsBadPromptWeights(t *testing.T) {
+	err := run(context.Background(), func(k string) string {
+		if k == config.KeyPromptWeights {
+			return "partner.v99=1"
+		}
+		return ""
+	}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), config.KeyPromptWeights) {
+		t.Fatalf("run = %v, want an error naming %s", err, config.KeyPromptWeights)
+	}
+}
+
 // TestSIGTERM runs the real main in a child process: it starts with defaults (address overridden to a free port),
 // serves /healthz, and exits 0 on SIGTERM.
 func TestSIGTERM(t *testing.T) {

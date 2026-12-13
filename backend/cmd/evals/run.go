@@ -279,3 +279,50 @@ func Report(w io.Writer, title string, outs []Outcome, cases []Case, live bool) 
 			strings.ReplaceAll(strings.Join(o.Replies, " ┃ "), "\n", " ⏎ "))
 	}
 }
+
+// Compare prints, per model and case, the pass rate of two prompt versions' recorded runs, and returns the cases
+// where the new version does worse than the old one or wasn't recorded (BE-13: switch only if the new one is at
+// least as good everywhere). Known slips count as failures here: a slip is accepted in CI, not in a comparison.
+func Compare(w io.Writer, outs []Outcome, oldP, newP string) []string {
+	type key struct{ model, id string }
+	type rate struct{ passed, runs int }
+	rates := map[key]map[string]*rate{}
+	var keys []key
+	for _, o := range outs {
+		if o.Prompt != oldP && o.Prompt != newP {
+			continue
+		}
+		k := key{o.Model, o.Case.ID}
+		if rates[k] == nil {
+			rates[k] = map[string]*rate{oldP: {}, newP: {}}
+			keys = append(keys, k)
+		}
+		r := rates[k][o.Prompt]
+		r.runs++
+		if o.pass() {
+			r.passed++
+		}
+	}
+	slices.SortFunc(keys, func(a, b key) int { return cmp.Or(strings.Compare(a.model, b.model), strings.Compare(a.id, b.id)) })
+	fmt.Fprintf(w, "\n## %s vs %s\n\n| model | case | %s | %s | |\n|---|---|---:|---:|---|\n", oldP, newP, oldP, newP)
+	var worse []string
+	for _, k := range keys {
+		o, n := rates[k][oldP], rates[k][newP]
+		verdict := ""
+		switch {
+		case n.runs == 0:
+			verdict = "no " + newP + " recording"
+			worse = append(worse, fmt.Sprintf("%s on %s has no %s recording to compare", k.id, k.model, newP))
+		case o.runs == 0:
+			verdict = "new case"
+		case n.passed*o.runs < o.passed*n.runs: // new pass rate < old pass rate
+			verdict = "worse"
+			worse = append(worse, fmt.Sprintf("%s on %s: %d/%d with %s, %d/%d with %s", k.id, k.model,
+				o.passed, o.runs, oldP, n.passed, n.runs, newP))
+		case n.passed*o.runs > o.passed*n.runs:
+			verdict = "better"
+		}
+		fmt.Fprintf(w, "| %s | %s | %d/%d | %d/%d | %s |\n", k.model, k.id, o.passed, o.runs, n.passed, n.runs, verdict)
+	}
+	return worse
+}

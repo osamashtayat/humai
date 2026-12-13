@@ -21,6 +21,7 @@ import (
 	"github.com/osamashtayat/humai/backend/internal/ratelimit"
 	"github.com/osamashtayat/humai/backend/internal/session"
 	"github.com/osamashtayat/humai/backend/internal/ws"
+	"github.com/osamashtayat/humai/backend/prompts"
 )
 
 func main() {
@@ -43,6 +44,14 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	router, err := newRouter(cfg, logger) // BE-11's bot driver takes it; built now so a bad AI_MODELS fails at startup
 	if err != nil {
 		return err
+	}
+	// BE-11's bot driver picks one per room with prompts.Pick; parsed now so a bad PROMPT_WEIGHTS fails at startup.
+	promptWeights, err := prompts.ParseWeights(cfg.PromptWeights)
+	if err != nil {
+		return fmt.Errorf("config: %s: %w", config.KeyPromptWeights, err)
+	}
+	for _, w := range promptWeights {
+		logger.Info("partner prompt", "version", w.ID.String(), "weight", w.Weight)
 	}
 
 	srv := newServer(cfg, logger)

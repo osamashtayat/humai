@@ -3,6 +3,7 @@
 //
 //	go run ./cmd/evals                                   # replay: score the recorded replies, no network (CI)
 //	go run ./cmd/evals -prompt partner.v3                # replay one prompt version only
+//	go run ./cmd/evals -compare partner.v2,partner.v3    # per case and model, is v3 at least as good as v2
 //	go run ./cmd/evals -live -model haiku-5.5            # live: call the model through the router (costs money)
 //	go run ./cmd/evals -live -model haiku-5.5 -record    # live, and store the replies as the case recordings
 //	go run ./cmd/evals -live -fake -model haiku-5.5      # the live path against ai/fake, no network
@@ -43,6 +44,7 @@ func main() {
 		workers = flag.Int("workers", 4, "live: concurrent runs")
 		timeout = flag.Duration("timeout", 10*time.Second, "live: per-call timeout (the server uses 2.5s; evals measure the prompt, not latency)")
 		record  = flag.Bool("record", false, "live: store the replies in the case files as the recordings for this prompt and model")
+		compare = flag.String("compare", "", "replay: <old>,<new> prompt versions, e.g. partner.v2,partner.v3; exits 1 if new is worse on any case")
 	)
 	flag.Parse()
 	log.SetFlags(0)
@@ -58,6 +60,15 @@ func main() {
 	if !*live {
 		outs, problems := Replay(cases, split(*prompt), split(*models))
 		Report(os.Stdout, "Evals replay", outs, cases, false)
+		if *compare != "" {
+			pair := split(*compare)
+			if len(pair) != 2 {
+				log.Fatal("-compare needs two prompt versions: <old>,<new>")
+			}
+			for _, wv := range Compare(os.Stdout, outs, pair[0], pair[1]) {
+				problems = append(problems, "compare: "+wv)
+			}
+		}
 		if len(problems) > 0 {
 			fmt.Println("\n## Problems")
 			for _, p := range problems {
