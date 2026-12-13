@@ -517,7 +517,7 @@ D1–D12, ADR-0001.
   from the writer.
 - **Acceptance:** matches the schema; small cells are hidden; concurrent requests during a refresh cause one query.
 
-### FE-05 — Stats panel · `Todo`
+### FE-05 — Stats panel · `Done (PR #14)`
 - **Objective:** show the numbers on landing (teaser) and reveal (plan §5.4).
 - **Deps:** BE-01, FE-00. **Modules:** `src/features/stats/`.
 - **Scope:** in: `useStats` (the only `fetch` for it, in `src/shared/` or the feature's `api/`), refresh at most every 30 s;

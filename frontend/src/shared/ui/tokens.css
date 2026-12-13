@@ -73,3 +73,43 @@ body {
     transition: none !important;
   }
 }
+
+/* Stats (FE-05). Layout only; FE-08 styles it to docs/design.md. */
+.stats-teaser {
+  margin: var(--space-4) 0 0;
+}
+
+.stats-panel dl {
+  margin: 0;
+}
+
+.stats-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--track);
+}
+
+.stats-row dt,
+.stats-row dd {
+  margin: 0;
+}
+
+.stats-models {
+  width: 100%;
+  margin-top: var(--space-5);
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-models caption {
+  text-align: left;
+  padding-bottom: var(--space-2);
+}
+
+.stats-models th,
+.stats-models td {
+  text-align: left;
+  padding: var(--space-1) var(--space-2) var(--space-1) 0;
+}

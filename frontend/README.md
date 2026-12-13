@@ -42,6 +42,12 @@ scripts/              protocol type generator, production build check
 - **Mock partners in dev:** `npm run dev` then open `/?mock=<scenario>` (remembered): `human` (default, chatty), `bot`
   (quick), `partner_leaves`, `partner_decides`, `busy`, `rejects`. The mock plays real timings (45 s, 2 min, 20 s).
 
+## Stats (FE-05)
+
+`src/features/stats/`: `useStats` is the only request to `GET /api/stats`. It keeps one shared cache, refreshes at
+most every 30 s, and keeps the last numbers if a refresh fails. `StatsTeaser` (landing) and `StatsPanel` (reachable
+from the reveal) use it. In dev, `?stats=empty` or `?stats=error` switches the mock response.
+
 ## Rules the tooling enforces
 
 - **WebSocket only in `src/shared/socket/`** (and `src/mocks/`): ESLint `no-restricted-globals` / `-properties`.
