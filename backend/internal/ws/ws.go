@@ -53,6 +53,7 @@ type Options struct {
 // Handler serves /ws.
 type Handler struct {
 	opts     Options
+	refusing atomic.Int64 // sockets open only to say "busy"; bounded by refuseCap
 	adm      *admission
 	nextID   atomic.Uint64
 	stopping atomic.Bool
@@ -96,7 +97,7 @@ func NewHandler(o Options) *Handler {
 	return &Handler{opts: o, adm: newAdmission(o.MaxConns, o.MaxConnsPerIP), base: base, closeAll: closeAll}
 }
 
-// StopAdmitting refuses new upgrades with 503 from now on; open sockets stay so running rounds can finish and
+// StopAdmitting refuses new connections (in-band server.busy) from now on; open sockets stay so running rounds can finish and
 // dropped players can still resume. main registers it as a shutdown hook.
 func (h *Handler) StopAdmitting(context.Context) error {
 	h.stopping.Store(true)
@@ -123,27 +124,24 @@ func (h *Handler) Open() int { return h.adm.open() }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.stopping.Load() {
-		h.refuse(w, http.StatusServiceUnavailable, "server restarting")
+		h.refuse(w, r, protocol.ErrServerBusy)
 		return
 	}
 	ipHash := h.opts.HashIP(h.opts.ClientIP(r))
 
-	// Admission before the upgrade: a refused client costs one small HTTP response, not a WebSocket.
+	// Admission comes first. A refused client still gets a WebSocket, because a browser can't read the status or
+	// headers of a refused upgrade (issue #18): it is upgraded, told why in-band, and closed at once.
 	switch h.adm.acquire(ipHash) {
 	case refusedFull:
-		h.refuse(w, http.StatusServiceUnavailable, "server busy")
+		h.refuse(w, r, protocol.ErrServerBusy)
 		return
 	case refusedPerIP:
-		h.refuse(w, http.StatusTooManyRequests, "too many connections")
+		h.refuse(w, r, protocol.ErrRateLimited)
 		return
 	}
 	defer h.adm.release(ipHash)
 
-	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		OriginPatterns: h.opts.AllowedOrigins,
-		// permessage-deflate keeps flate state per connection; chat frames are tiny, so it costs memory for nothing.
-		CompressionMode: websocket.CompressionDisabled,
-	})
+	c, err := h.accept(w, r)
 	if err != nil {
 		return // Accept already wrote the response (403 for a foreign Origin, 400/426 for a bad upgrade)
 	}
@@ -172,11 +170,46 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *Handler) refuse(w http.ResponseWriter, code int, msg string) {
-	w.Header().Set("Retry-After", strconv.Itoa(int(h.opts.RetryAfter/time.Second)))
-	w.Header().Set("Cache-Control", "no-store")
-	http.Error(w, msg, code)
+func (h *Handler) accept(w http.ResponseWriter, r *http.Request) (*websocket.Conn, error) {
+	return websocket.Accept(w, r, &websocket.AcceptOptions{
+		OriginPatterns: h.opts.AllowedOrigins,
+		// permessage-deflate keeps flate state per connection; chat frames are tiny, so it costs memory for nothing.
+		CompressionMode: websocket.CompressionDisabled,
+	})
 }
+
+// refuse upgrades, sends `error{code, retryAfterSec}` and closes with 1013 (try again later), so the client can
+// show the busy screen with its countdown. These sockets live for one write; refuseCap bounds how many exist at
+// once, and past it the server answers a plain 503 to protect itself (the client then sees a failed connect).
+func (h *Handler) refuse(w http.ResponseWriter, r *http.Request, code protocol.ErrorCode) {
+	retry := int(h.opts.RetryAfter / time.Second)
+	if h.refusing.Add(1) > h.refuseCap() {
+		h.refusing.Add(-1)
+		w.Header().Set("Retry-After", strconv.Itoa(retry))
+		w.Header().Set("Cache-Control", "no-store")
+		http.Error(w, "server busy", http.StatusServiceUnavailable)
+		return
+	}
+	defer h.refusing.Add(-1)
+
+	c, err := h.accept(w, r)
+	if err != nil {
+		return
+	}
+	defer c.CloseNow()
+	frame, err := protocol.Encode(1, protocol.ErrorEvent{Code: code, RetryAfterSec: retry})
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), h.opts.WriteTimeout)
+	defer cancel()
+	if c.Write(ctx, websocket.MessageText, frame) == nil {
+		c.Close(websocket.StatusTryAgainLater, string(code))
+	}
+}
+
+// refuseCap is how many refusal sockets may be open at once: a tenth of the user cap, at least 100.
+func (h *Handler) refuseCap() int64 { return int64(max(h.opts.MaxConns/10, 100)) }
 
 // readPump runs on the handler goroutine until the socket fails or the player's context ends.
 func (h *Handler) readPump(p *Player, c *websocket.Conn) {

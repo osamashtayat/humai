@@ -41,8 +41,9 @@ The socket is `GET /ws` on the site's own origin.
 
 | Situation | What the client sees |
 |---|---|
-| Server full (`MAX_CONCURRENT_USERS`) | HTTP 503 with `Retry-After` (seconds) instead of the upgrade |
-| Too many sockets from one IP (`MAX_CONNS_PER_IP`; IPv6 per /64) | HTTP 429 with `Retry-After` |
+| Server full (`MAX_CONCURRENT_USERS`) or restarting | the socket opens, gets `error{server.busy, retryAfterSec}` as its only frame (`seq` 1) and is closed with 1013 (try again later) |
+| Too many sockets from one IP (`MAX_CONNS_PER_IP`; IPv6 per /64) | the same, with `error{rate.limited, retryAfterSec}` |
+| Overloaded past that (more than max(10% of the cap, 100) refusals in flight) | HTTP 503 with `Retry-After`; the browser only sees a failed connect |
 | `Origin` not the site's own host or in `ALLOWED_ORIGINS` | HTTP 403 |
 | Binary frame | `error{protocol.invalid}`, socket stays open |
 | Frame over 1 KB | socket closed with 1009 |
@@ -50,9 +51,8 @@ The socket is `GET /ws` on the site's own origin.
 | Client stops answering pings (sent every 10 s, 5 s to answer) | socket closed; the seat waits out the 15 s resume grace (BE-06) |
 | Client reads too slowly (64 queued frames) | socket closed |
 
-A browser can't read the status or headers of a refused upgrade, so the client treats any failed connect as
-"try again shortly" (FE-06). The server never sends `server.busy` as a frame for admission; it does for a draining
-server's `find_session` (BE-04).
+Refusals are in-band because a browser can't read the status or headers of a refused upgrade: it would see a 1006
+close, the same as a network failure (issue #18). Only the last-resort 503 looks like that.
 
 ## Client → server
 

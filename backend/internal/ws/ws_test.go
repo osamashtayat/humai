@@ -205,28 +205,52 @@ func TestChatTooFast(t *testing.T) {
 	}
 }
 
-func TestAdmissionRefusesBeforeUpgrade(t *testing.T) {
+// refused dials a socket that the server refuses in-band and returns the error event and close status.
+func refused(t *testing.T, url string) (protocol.ServerEvent, websocket.StatusCode) {
+	t.Helper()
+	c := dial(t, url, nil)
+	_, ev := read(t, c)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_, _, err := c.Read(ctx)
+	return ev, websocket.CloseStatus(err)
+}
+
+func TestAdmissionRefusesInBand(t *testing.T) {
 	f := start(t, func(o *Options) { o.MaxConns = 1 })
 	dial(t, f.url, nil)
 
-	_, resp, err := websocket.Dial(context.Background(), f.url, nil)
-	if err == nil {
-		t.Fatal("second connection was accepted over MAX_CONCURRENT_USERS")
-	}
-	if resp == nil || resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Retry-After") != "15" {
-		t.Fatalf("refusal = %v, want 503 with Retry-After: 15", resp)
+	ev, status := refused(t, f.url)
+	if ev != (protocol.ErrorEvent{Code: protocol.ErrServerBusy, RetryAfterSec: 15}) || status != websocket.StatusTryAgainLater {
+		t.Fatalf("over the cap: %#v, close %v; want server.busy with retryAfterSec 15 and 1013", ev, status)
 	}
 	if f.h.Open() != 1 {
-		t.Fatalf("open = %d, want 1", f.h.Open())
+		t.Fatalf("open = %d, want 1 (a refusal isn't counted)", f.h.Open())
 	}
+	select {
+	case <-f.owner.disconnected:
+		t.Fatal("a refused socket reached the owner")
+	default:
+	}
+}
+
+func TestRefusalsPastTheirCapGet503(t *testing.T) {
+	f := start(t, func(o *Options) { o.MaxConns = 1 })
+	dial(t, f.url, nil)
+	f.h.refusing.Store(f.h.refuseCap()) // pretend the refusal budget is in use
+	_, resp, err := websocket.Dial(context.Background(), f.url, nil)
+	if err == nil || resp == nil || resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Retry-After") != "15" {
+		t.Fatalf("err %v resp %v, want a plain 503 with Retry-After", err, resp)
+	}
+	f.h.refusing.Store(0)
 }
 
 func TestPerIPCap(t *testing.T) {
 	f := start(t, func(o *Options) { o.MaxConnsPerIP = 1 })
 	c := dial(t, f.url, nil)
-	_, resp, err := websocket.Dial(context.Background(), f.url, nil)
-	if err == nil || resp == nil || resp.StatusCode != http.StatusTooManyRequests {
-		t.Fatalf("second connection from one IP: err %v resp %v, want 429", err, resp)
+	ev, status := refused(t, f.url)
+	if ev != (protocol.ErrorEvent{Code: protocol.ErrRateLimited, RetryAfterSec: 15}) || status != websocket.StatusTryAgainLater {
+		t.Fatalf("second connection from one IP: %#v, close %v", ev, status)
 	}
 	c.Close(websocket.StatusNormalClosure, "")
 	waitDisconnected(t, f.owner)
@@ -395,9 +419,8 @@ func TestShutdown(t *testing.T) {
 	if err := f.h.StopAdmitting(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	_, resp, err := websocket.Dial(context.Background(), f.url, nil)
-	if err == nil || resp == nil || resp.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("upgrade while stopping: err %v resp %v, want 503", err, resp)
+	if ev, _ := refused(t, f.url); ev != (protocol.ErrorEvent{Code: protocol.ErrServerBusy, RetryAfterSec: 15}) {
+		t.Fatalf("upgrade while stopping: %#v, want server.busy", ev)
 	}
 	if f.h.Open() != 1 {
 		t.Fatal("StopAdmitting closed an open socket")
