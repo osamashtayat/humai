@@ -11,9 +11,10 @@ describe('App', () => {
     server.use(statsHandler('full'))
   })
 
-  it('renders the shell with the stats teaser', async () => {
+  it('opens on the landing page with the stats teaser', async () => {
     render(<App />)
-    expect(screen.getByRole('heading', { name: 'HUMAI' })).toBeInTheDocument()
+    expect(screen.getByText('HUMAI', { selector: '.visually-hidden' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Find my session' })).toBeInTheDocument()
     expect(await screen.findByText(/fooled players/)).toBeInTheDocument()
   })
 })
