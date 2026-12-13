@@ -26,6 +26,7 @@ const (
 
 type seat struct {
 	conn     Conn // nil when the player was already gone when the pair arrived
+	bot      bool // a bot seat: its Conn is a botConn, it is never requeued or handed to the lobby
 	ticket   matchmaker.Ticket
 	queuedAt time.Time
 	deadline time.Time
@@ -59,6 +60,8 @@ type Room struct {
 	seats    [2]*seat
 	inbox    chan roomMsg
 	done     chan struct{}
+	bot      Bot      // nil in a human round
+	botConn  *botConn // the bot seat's connection
 
 	started         bool
 	endsAt          time.Time
@@ -68,7 +71,7 @@ type Room struct {
 
 var _ ws.Owner = (*Room)(nil)
 
-func newRoom(l *Lobby, o matchmaker.Outcome, a, b Conn) *Room {
+func newRoom(l *Lobby, o matchmaker.Outcome, a, b Conn, bot Bot) *Room {
 	r := &Room{
 		lobby:    l,
 		id:       rand.Text(),
@@ -80,6 +83,11 @@ func newRoom(l *Lobby, o matchmaker.Outcome, a, b Conn) *Room {
 		acks: map[string]protocol.MessageAck{}}
 	r.seats[1] = &seat{conn: b, ticket: o.B, queuedAt: o.QueuedAtB, deadline: o.DeadlineB, gone: b == nil,
 		acks: map[string]protocol.MessageAck{}}
+	if bot != nil {
+		r.bot = bot
+		r.botConn = b.(*botConn)
+		r.seats[1].bot = true
+	}
 	for _, s := range r.seats {
 		if s.conn != nil {
 			id := s.conn.ID()
@@ -107,6 +115,17 @@ func (r *Room) post(m roomMsg) {
 
 func (r *Room) run(ctx context.Context) {
 	defer close(r.done)
+	if r.bot != nil {
+		botCtx, stopBot := context.WithCancel(ctx)
+		r.botConn.ctx = botCtx
+		botDone := make(chan struct{})
+		go func() {
+			defer close(botDone)
+			id := r.botConn.id
+			r.bot.Run(botCtx, r.botConn.events, func(ev protocol.ClientEvent) { r.post(roomMsg{from: id, ev: ev}) })
+		}()
+		defer func() { stopBot(); <-botDone }() // runs before close(r.done): the bot's last post can't block
+	}
 	defer func() {
 		for _, s := range r.seats {
 			if s.stopWatch != nil {
@@ -141,8 +160,14 @@ func (r *Room) run(ctx context.Context) {
 	}
 }
 
+// finished: every human seat is done. A bot seat never keeps a room alive on its own.
 func (r *Room) finished() bool {
-	return r.seats[0].phase == phaseDone && r.seats[1].phase == phaseDone
+	for _, s := range r.seats {
+		if !s.bot && s.phase != phaseDone {
+			return false
+		}
+	}
+	return true
 }
 
 // next is the earliest time the room has something to do on its own.
@@ -192,9 +217,10 @@ func (r *Room) settleGhosts(ctx context.Context) {
 		}
 		s.phase = phaseDone
 		if s.gone {
-			if s.conn != nil {
-				r.lobby.release(s.conn)
-			}
+			r.release(s)
+			continue
+		}
+		if s.bot { // an AI round whose player left before match_found: nobody to requeue
 			continue
 		}
 		r.lobby.requeue(ctx, s.conn, s.ticket, s.queuedAt, s.deadline)
@@ -209,7 +235,7 @@ func (r *Room) handle(ctx context.Context, m roomMsg, now time.Time) {
 	if s.phase == phaseDone {
 		// The seat is back with the lobby, but this event crossed the hand-back (find_session right after the
 		// reveal, say): the lobby answers it.
-		if m.ev != nil && s.conn != nil {
+		if m.ev != nil && s.conn != nil && !s.bot {
 			r.lobby.handle(s.conn, m.ev)
 		}
 		return
@@ -321,7 +347,7 @@ func (r *Room) abandon(s, o *seat, now time.Time) {
 	r.relayTyping(s, o, s.typing.message())
 	s.typing.reset()
 	s.phase = phaseDone
-	r.lobby.release(s.conn)
+	r.release(s)
 	if o.phase == phaseChatting {
 		r.closeChat(o, s, protocol.RoundEndPartnerLeft, now)
 	}
@@ -330,14 +356,32 @@ func (r *Room) abandon(s, o *seat, now time.Time) {
 // reveal tells s who the partner was. YourGuess and Correct are null without a vote (D12); the model and persona are
 // never named.
 func (r *Room) reveal(s *seat) {
-	res := protocol.RevealResult{Partner: protocol.PartnerHuman, YourGuess: s.guess}
+	partner, truth := protocol.PartnerHuman, protocol.GuessHuman
+	if r.partnerOf(s).bot {
+		partner, truth = protocol.PartnerAI, protocol.GuessAI
+	}
+	res := protocol.RevealResult{Partner: partner, YourGuess: s.guess}
 	if s.guess != nil {
-		correct := *s.guess == protocol.GuessHuman
+		correct := *s.guess == truth
 		res.Correct = &correct
 	}
 	s.phase = phaseDone
-	r.lobby.release(s.conn) // first, so a find_session sent on seeing the reveal reaches the lobby
+	r.release(s) // first, so a find_session sent on seeing the reveal reaches the lobby
 	s.send(res)
+}
+
+func (r *Room) partnerOf(s *seat) *seat {
+	if r.seats[0] == s {
+		return r.seats[1]
+	}
+	return r.seats[0]
+}
+
+// release hands a human seat's connection back to the lobby. A bot seat has nowhere to go.
+func (r *Room) release(s *seat) {
+	if !s.bot && s.conn != nil {
+		r.lobby.release(s.conn)
+	}
 }
 
 func (r *Room) tick(ctx context.Context, now time.Time) {

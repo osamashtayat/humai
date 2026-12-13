@@ -378,7 +378,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Tests:** room tests with fake seats and `synctest`; the room rows of the race checklist; an end-to-end test with two
   websocket clients through `cmd/server`.
 
-### BE-07 — Bot seat and fake bot (end to end without an LLM) · `Todo`
+### BE-07 — Bot seat and fake bot (end to end without an LLM) · `In review`
 - **Objective:** AI-target and fallback outcomes produce a playable round before any model is wired.
 - **Deps:** BE-05. **Modules:** `backend/internal/session/` (bot seat), `backend/internal/bot/` (interface + fake).
 - **Scope:** in: `session` declares the `Bot` it needs (receive player messages and typing, send bubbles and typing,

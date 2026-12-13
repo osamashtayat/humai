@@ -407,7 +407,7 @@ func TestLobby(t *testing.T) {
 			t.Fatalf("enqueued %v cancelled %v", q.enqueued, q.cancelled)
 		}
 
-		// AI outcomes wait for BE-07: the player is asked to retry, worded like server.busy.
+		// Without a bot (NewBot nil) an AI outcome asks the player to retry, worded like server.busy.
 		a.do(protocol.FindSession{AgeConfirmed: true})
 		a.take()
 		l.Matched(matchmaker.Outcome{Partner: matchmaker.TargetAI, A: matchmaker.Ticket{ID: 1}})
@@ -613,5 +613,125 @@ func TestFindSessionCrossingRevealReachesLobby(t *testing.T) {
 		a.cancel()
 		synctest.Wait()
 		finish(t, l)
+	})
+}
+
+// echoBot answers every partner message with "beep" and can be told to act.
+type echoBot struct {
+	acts chan protocol.ClientEvent
+	seen chan protocol.ServerEvent
+}
+
+func newEchoBot() *echoBot {
+	return &echoBot{acts: make(chan protocol.ClientEvent, 8), seen: make(chan protocol.ServerEvent, 64)}
+}
+
+func (b *echoBot) Run(ctx context.Context, events <-chan protocol.ServerEvent, act func(protocol.ClientEvent)) {
+	n := 0
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev := <-events:
+			b.seen <- ev
+			if _, ok := ev.(protocol.PartnerChatMessage); ok {
+				n++
+				act(protocol.ChatMessage{ClientMsgID: "b" + string(rune('0'+n)), Text: "beep"})
+			}
+		case a := <-b.acts:
+			act(a)
+		}
+	}
+}
+
+func aiRound(t *testing.T) (*Lobby, *conn, *echoBot) {
+	t.Helper()
+	b := newEchoBot()
+	l := NewLobby(Options{NewBot: func(uint64) Bot { return b }})
+	l.UseQueue(&queue{})
+	a := newConn(1, l)
+	a.do(protocol.FindSession{AgeConfirmed: true})
+	a.take()
+	l.Matched(matchmaker.Outcome{Partner: matchmaker.TargetAI, Intended: matchmaker.TargetAI,
+		A: matchmaker.Ticket{ID: 1}, RevealAt: time.Now().Add(3 * time.Second)})
+	time.Sleep(3 * time.Second)
+	synctest.Wait()
+	only[protocol.MatchFound](t, a.take())
+	if _, ok := (<-b.seen).(protocol.MatchFound); !ok {
+		t.Fatal("bot didn't get match_found")
+	}
+	t.Cleanup(a.cancel)
+	return l, a, b
+}
+
+// An AI round looks like a human round to the player: same events, same rules, and the reveal says ai (BE-07).
+func TestAIRound(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, a, b := aiRound(t)
+		a.do(protocol.ChatMessage{ClientMsgID: "c1", Text: "hi"})
+		synctest.Wait()
+		evs := a.take()
+		if len(evs) != 2 || evs[0].EventType() != "message_ack" || evs[1].(protocol.PartnerChatMessage).Text != "beep" {
+			t.Fatalf("events %v", types(evs))
+		}
+		// The bot is held to the same gates: no early vote before 45 s.
+		b.acts <- protocol.RequestVote{}
+		synctest.Wait()
+		for len(b.seen) > 0 {
+			if e, ok := (<-b.seen).(protocol.ErrorEvent); ok && e.Code != protocol.ErrVoteTooEarly {
+				t.Fatalf("bot got %+v", e)
+			}
+		}
+		if evs := a.take(); len(evs) != 0 {
+			t.Fatalf("player saw %v", types(evs))
+		}
+
+		time.Sleep(120 * time.Second)
+		synctest.Wait()
+		only[protocol.RoundEnd](t, a.take())
+		a.do(protocol.SubmitGuess{Guess: protocol.GuessAI})
+		synctest.Wait()
+		r := only[protocol.RevealResult](t, a.take())
+		if r.Partner != protocol.PartnerAI || r.Correct == nil || !*r.Correct {
+			t.Fatalf("reveal %+v", r)
+		}
+		finish(t, l)
+	})
+}
+
+func TestBotLeaving(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, a, b := aiRound(t)
+		time.Sleep(50 * time.Second)
+		b.acts <- protocol.LeaveSession{}
+		synctest.Wait()
+		if e := only[protocol.RoundEnd](t, a.take()); e.Reason != protocol.RoundEndPartnerLeft {
+			t.Fatalf("round_end %+v", e)
+		}
+		time.Sleep(20 * time.Second)
+		synctest.Wait()
+		if r := only[protocol.RevealResult](t, a.take()); r.Partner != protocol.PartnerAI {
+			t.Fatalf("reveal %+v", r)
+		}
+		finish(t, l)
+	})
+}
+
+// A player who leaves before match_found ends an AI round with nothing requeued.
+func TestAIRoundGhost(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		q := &queue{}
+		l := NewLobby(Options{NewBot: func(uint64) Bot { return newEchoBot() }})
+		l.UseQueue(q)
+		a := newConn(1, l)
+		a.do(protocol.FindSession{AgeConfirmed: true})
+		l.Matched(matchmaker.Outcome{Partner: matchmaker.TargetAI, A: matchmaker.Ticket{ID: 1},
+			RevealAt: time.Now().Add(3 * time.Second)})
+		a.cancel()
+		synctest.Wait()
+		finish(t, l)
+		if len(q.requeued) != 0 {
+			t.Fatalf("requeued %v", q.requeued)
+		}
 	})
 }

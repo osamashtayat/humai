@@ -54,6 +54,9 @@ type Options struct {
 	EarliestGuess time.Duration
 	VoteWindow    time.Duration
 	RetryAfter    time.Duration // on server.busy and server.ai_capacity
+	// NewBot builds the bot for one AI round from a per-round seed (BE-07: the fake bot; BE-11: the LLM driver).
+	// Nil means AI outcomes are refused with server.ai_capacity.
+	NewBot func(seed uint64) Bot
 }
 
 // Lobby owns every connection that is not in a round, turns find_session into matchmaker tickets and starts a Room
@@ -72,6 +75,7 @@ type Lobby struct {
 	draining bool // shutdown: no new rooms, so the drain waits for a fixed set
 
 	roomsOpen atomic.Int64
+	botIDs    atomic.Uint64 // bot seat ids count down from the top, far from ws player ids
 }
 
 var (
@@ -213,15 +217,25 @@ func (l *Lobby) cancel(id uint64) {
 func (l *Lobby) Matched(o matchmaker.Outcome) {
 	l.mu.Lock()
 	a := l.take(o.A.ID)
+	var b Conn
+	var bot Bot
 	if o.Partner == matchmaker.TargetAI {
-		l.mu.Unlock()
-		if a != nil {
-			// Placeholder until BE-07 seats a bot: the player is told to try again, worded like server.busy.
-			a.Send(protocol.ErrorEvent{Code: protocol.ErrServerAICapacity, RetryAfterSec: l.retryAfter()})
+		if a == nil { // left before the outcome: nothing to start
+			l.mu.Unlock()
+			return
 		}
-		return
+		if l.opts.NewBot == nil || l.draining {
+			l.mu.Unlock()
+			// No bot available: worded like server.busy, so it never says "your partner would have been an AI".
+			a.Send(protocol.ErrorEvent{Code: protocol.ErrServerAICapacity, RetryAfterSec: l.retryAfter()})
+			return
+		}
+		id := ^l.botIDs.Add(1) + 1 // 2^64-1, 2^64-2, …
+		bot = l.opts.NewBot(id ^ a.ID())
+		b = newBotConn(id)
+	} else {
+		b = l.take(o.B.ID)
 	}
-	b := l.take(o.B.ID)
 	if l.draining {
 		l.mu.Unlock()
 		for _, c := range []Conn{a, b} {
@@ -231,9 +245,9 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 		}
 		return
 	}
-	r := newRoom(l, o, a, b)
+	r := newRoom(l, o, a, b, bot)
 	for _, c := range []Conn{a, b} {
-		if c != nil {
+		if _, isBot := c.(*botConn); c != nil && !isBot {
 			l.inRoom[c.ID()] = r
 			c.SetOwner(r)
 		}

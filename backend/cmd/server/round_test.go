@@ -16,26 +16,18 @@ import (
 	"github.com/osamashtayat/humai/backend/internal/protocol"
 )
 
-// TestTwoClientsPlayARound runs the real server and two WebSocket clients from different addresses: they are paired,
-// chat both ways, one closes its tab, and the other gets partner_left, votes and sees the reveal (BE-05).
-func TestTwoClientsPlayARound(t *testing.T) {
-	env := map[string]string{
-		config.KeyHTTPAddr:       "127.0.0.1:0",
-		config.KeyMetricsAddr:    "off",
-		config.KeyAITargetShare:  "0", // only human pairs
-		config.KeyTrustedProxies: "127.0.0.1",
-	}
+func startRun(t *testing.T, env map[string]string) string {
+	t.Helper()
 	logR, logW := io.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- run(ctx, func(k string) string { return env[k] }, logW); logW.Close() }()
-	defer func() {
+	t.Cleanup(func() {
 		cancel()
 		if err := <-done; err != nil {
 			t.Errorf("run: %v", err)
 		}
-	}()
-
+	})
 	addr := make(chan string, 1)
 	go func() {
 		sc := bufio.NewScanner(logR)
@@ -46,13 +38,42 @@ func TestTwoClientsPlayARound(t *testing.T) {
 			}
 		}
 	}()
-	var url string
 	select {
 	case a := <-addr:
-		url = "ws://" + a + "/ws"
+		return "ws://" + a + "/ws"
 	case <-time.After(10 * time.Second):
 		t.Fatal("server didn't start")
+		return ""
 	}
+}
+
+// TestPlayerAgainstFakeBot: with AI_PROVIDER=fake a single player gets an AI round with the fake bot, which answers
+// (BE-07).
+func TestPlayerAgainstFakeBot(t *testing.T) {
+	url := startRun(t, map[string]string{
+		config.KeyHTTPAddr: "127.0.0.1:0", config.KeyMetricsAddr: "off", config.KeyAITargetShare: "1",
+	})
+	p := dial(t, url, "")
+	p.send(t, protocol.FindSession{AgeConfirmed: true})
+	p.expect(t, "searching")
+	p.expect(t, "match_found")
+	p.send(t, protocol.ChatMessage{ClientMsgID: "p1", Text: "hey who are you"})
+	p.expect(t, "message_ack")
+	if m := p.expect(t, "chat_message").(protocol.PartnerChatMessage); m.Text == "" {
+		t.Fatal("empty bot message")
+	}
+	p.c.Close(websocket.StatusNormalClosure, "")
+}
+
+// TestTwoClientsPlayARound runs the real server and two WebSocket clients from different addresses: they are paired,
+// chat both ways, one closes its tab, and the other gets partner_left, votes and sees the reveal (BE-05).
+func TestTwoClientsPlayARound(t *testing.T) {
+	url := startRun(t, map[string]string{
+		config.KeyHTTPAddr:       "127.0.0.1:0",
+		config.KeyMetricsAddr:    "off",
+		config.KeyAITargetShare:  "0", // only human pairs
+		config.KeyTrustedProxies: "127.0.0.1",
+	})
 
 	a := dial(t, url, "203.0.113.1")
 	b := dial(t, url, "198.51.100.7")
@@ -94,7 +115,9 @@ type client struct{ c *websocket.Conn }
 func dial(t *testing.T, url, ip string) *client {
 	t.Helper()
 	h := http.Header{}
-	h.Set("X-Forwarded-For", ip)
+	if ip != "" {
+		h.Set("X-Forwarded-For", ip)
+	}
 	c, resp, err := websocket.Dial(context.Background(), url, &websocket.DialOptions{HTTPHeader: h})
 	if err != nil {
 		t.Fatal(err)
