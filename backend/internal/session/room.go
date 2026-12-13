@@ -10,6 +10,7 @@ import (
 
 	"github.com/osamashtayat/humai/backend/internal/analytics"
 	"github.com/osamashtayat/humai/backend/internal/matchmaker"
+	"github.com/osamashtayat/humai/backend/internal/moderation"
 	"github.com/osamashtayat/humai/backend/internal/protocol"
 	"github.com/osamashtayat/humai/backend/internal/ws"
 )
@@ -44,6 +45,8 @@ type seat struct {
 	voteEndsAt time.Time
 	guess      *protocol.Guess
 	typing     typingNormalizer // this seat's typing, as its partner sees it
+	doneAt     time.Time        // when this seat's round ended (reveal or skip), for its report window
+	reported   bool             // one report per seat per round
 	lastText   uint64           // hash of the seat's last message, case and spacing folded (never the text)
 	repeats    int              // how many times in a row it was sent
 	stopWatch  func() bool
@@ -79,6 +82,12 @@ type Room struct {
 	intended matchmaker.Target // what the matchmaker aimed for, for analytics
 	fellBack bool
 	opener   *seat // the seat whose message was accepted first; nil while nobody has spoken
+	stopBot  func()
+
+	// ring holds the last ringSize accepted messages, only so a report can capture them (D6). Nothing else reads
+	// it, it is never logged, and it is dropped when the room ends: ReportWindow after the last seat is done.
+	ring     []ringMsg
+	ringNext int
 
 	started         bool
 	startedAt       time.Time
@@ -126,15 +135,19 @@ func (r *Room) HandleEvent(p *ws.Player, ev protocol.ClientEvent) {
 // Disconnected implements ws.Owner.
 func (r *Room) Disconnected(p *ws.Player) { r.post(roomMsg{from: p.ID()}) }
 
-func (r *Room) post(m roomMsg) {
+// post delivers m to the room; false once the room has ended.
+func (r *Room) post(m roomMsg) bool {
 	select {
 	case r.inbox <- m:
+		return true
 	case <-r.done:
+		return false
 	}
 }
 
 func (r *Room) run(ctx context.Context) {
 	defer close(r.done)
+	defer func() { clear(r.ring); r.ring = nil }() // the report buffer goes with the room (D6)
 	if r.bot != nil {
 		botCtx, stopBot := context.WithCancel(ctx)
 		botDone := make(chan struct{})
@@ -149,6 +162,7 @@ func (r *Room) run(ctx context.Context) {
 			defer close(botDone)
 			r.bot.Run(botCtx, r.botConn.events, act)
 		}()
+		r.stopBot = stopBot // called once the player is done: the bot doesn't play into the report window
 		defer func() { stopBot(); <-botDone }()
 	}
 	defer func() {
@@ -164,7 +178,8 @@ func (r *Room) run(ctx context.Context) {
 		<-timer.C
 	}
 	r.settleGhosts(ctx)
-	for !r.finished() {
+	drain := r.lobby.drainc
+	for !r.finished(drain == nil) {
 		if next := r.next(); !next.IsZero() {
 			timer.Reset(time.Until(next))
 		}
@@ -175,6 +190,12 @@ func (r *Room) run(ctx context.Context) {
 			r.handle(ctx, m, time.Now())
 		case <-timer.C:
 			r.tick(ctx, time.Now())
+		case <-drain: // shutdown: the report window ends now
+			drain = nil
+		}
+		if r.stopBot != nil && r.humansDone() {
+			r.stopBot()
+			r.stopBot = nil
 		}
 		if !timer.Stop() {
 			select {
@@ -185,8 +206,8 @@ func (r *Room) run(ctx context.Context) {
 	}
 }
 
-// finished: every human seat is done. A bot seat never keeps a room alive on its own.
-func (r *Room) finished() bool {
+// humansDone: every human seat is done. A bot seat never keeps a room alive on its own.
+func (r *Room) humansDone() bool {
 	for _, s := range r.seats {
 		if !s.bot && s.phase != phaseDone {
 			return false
@@ -195,10 +216,37 @@ func (r *Room) finished() bool {
 	return true
 }
 
+// finished: every human seat is done and, for a round that started, its report window (D6) has passed or the
+// server is shutting down.
+func (r *Room) finished(draining bool) bool {
+	if !r.humansDone() {
+		return false
+	}
+	return !r.started || draining || !time.Now().Before(r.reportUntil()) // a zero time is always before now
+}
+
+// reportUntil is when the last human seat's report window closes. A seat whose socket is closed can't report, so
+// it keeps nothing alive: with both gone the room (and its ring) ends at once.
+func (r *Room) reportUntil() time.Time {
+	var t time.Time
+	for _, s := range r.seats {
+		if !s.bot && s.conn != nil && s.conn.Context().Err() == nil && s.doneAt.After(t) {
+			t = s.doneAt
+		}
+	}
+	if t.IsZero() {
+		return t
+	}
+	return t.Add(ReportWindow)
+}
+
 // next is the earliest time the room has something to do on its own.
 func (r *Room) next() time.Time {
 	if !r.started {
 		return r.revealAt
+	}
+	if r.humansDone() {
+		return r.reportUntil() // never zero here: finished would have ended the loop
 	}
 	var n time.Time
 	for _, s := range r.seats {
@@ -255,6 +303,10 @@ func (r *Room) settleGhosts(ctx context.Context) {
 func (r *Room) handle(ctx context.Context, m roomMsg, now time.Time) {
 	s, o := r.seatOf(m.from)
 	if s == nil {
+		return
+	}
+	if ev, ok := m.ev.(protocol.Report); ok { // during the round or up to ReportWindow after it (D6)
+		r.report(s, o, ev, now)
 		return
 	}
 	if s.phase == phaseDone {
@@ -344,6 +396,7 @@ func (r *Room) chat(s, o *seat, ev protocol.ChatMessage, now time.Time) {
 		s.acks[ev.ClientMsgID] = ack
 	}
 	s.accepted++
+	r.remember(s, ev.Text, now)
 	if r.opener == nil {
 		r.opener = s
 	}
@@ -384,7 +437,7 @@ func (r *Room) abandon(s, o *seat, now time.Time) {
 		s.endReason, s.closedAt, s.seen = analytics.EndAbandoned, now, int(r.nextMsg)
 	}
 	r.record(s)
-	s.phase = phaseDone
+	s.phase, s.doneAt = phaseDone, now
 	r.release(s)
 	if o.phase == phaseChatting {
 		r.closeChat(o, s, protocol.RoundEndPartnerLeft, now)
@@ -404,7 +457,7 @@ func (r *Room) reveal(s *seat) {
 		res.Correct = &correct
 	}
 	r.record(s)
-	s.phase = phaseDone
+	s.phase, s.doneAt = phaseDone, time.Now()
 	r.release(s) // first, so a find_session sent on seeing the reveal reaches the lobby
 	s.send(res)
 }
@@ -419,7 +472,11 @@ func (r *Room) partnerOf(s *seat) *seat {
 // release hands a human seat's connection back to the lobby. A bot seat has nowhere to go.
 func (r *Room) release(s *seat) {
 	if !s.bot && s.conn != nil {
-		r.lobby.release(s.conn)
+		var from *Room
+		if r.started {
+			from = r // a report may still come for ReportWindow
+		}
+		r.lobby.release(s.conn, from)
 	}
 }
 
@@ -429,7 +486,7 @@ func (r *Room) tick(ctx context.Context, now time.Time) {
 			return
 		}
 		r.settleGhosts(ctx)
-		if r.finished() {
+		if r.humansDone() {
 			return
 		}
 		r.start(now)
@@ -529,4 +586,70 @@ func endReasonOf(r protocol.RoundEndReason) analytics.EndReason {
 	default:
 		return analytics.EndTimeout
 	}
+}
+
+// ringSize is how many messages a room keeps for a report (plan §5.5: 40 × 512 B).
+const ringSize = 40
+
+type ringMsg struct {
+	seat *seat
+	at   time.Duration // since the round started
+	text string
+}
+
+// remember keeps an accepted message for a possible report, dropping the oldest past ringSize.
+func (r *Room) remember(s *seat, text string, now time.Time) {
+	m := ringMsg{seat: s, at: now.Sub(r.startedAt), text: text}
+	if len(r.ring) < ringSize {
+		r.ring = append(r.ring, m)
+		return
+	}
+	r.ring[r.ringNext] = m
+	r.ringNext = (r.ringNext + 1) % ringSize
+}
+
+// report handles a report from s about its partner o (D6): the partner's IP hash goes on the block list at once, and
+// the conversation, if a store is configured, is queued for encryption. The reporter gets report_ack, also on a
+// repeat; a report before the round started or after the window gets report.window_closed.
+func (r *Room) report(s, o *seat, ev protocol.Report, now time.Time) {
+	if s.bot {
+		return
+	}
+	if !r.started || (s.phase == phaseDone && !now.Before(s.doneAt.Add(ReportWindow))) {
+		s.send(protocol.ErrorEvent{Code: protocol.ErrReportWindowClosed})
+		return
+	}
+	if s.reported {
+		s.send(protocol.ReportAck{})
+		return
+	}
+	s.reported = true
+	rep := moderation.Report{At: now.UTC(), Reason: string(ev.Reason), Partner: string(analytics.Human)}
+	if o.bot {
+		rep.Partner = string(analytics.AI)
+		if br, ok := r.bot.(BotReporter); ok {
+			st := br.RoundStats()
+			rep.ModelID, rep.PromptVersion, rep.PersonaVibe = st.ModelID, st.PromptVersion, st.PersonaVibe
+		}
+	} else if o.conn != nil {
+		hash := o.conn.IPHash()
+		r.lobby.opts.Blocker.Block(hash)
+		rep.ReportedIPHash = strconv.FormatUint(hash, 16)
+	}
+	if r.lobby.opts.Reports != nil {
+		n := len(r.ring)
+		rep.Messages = make([]moderation.ReportMessage, 0, n)
+		for i := range n {
+			m := r.ring[(r.ringNext+i)%n]
+			from := moderation.FromReported
+			if m.seat == s {
+				from = moderation.FromReporter
+			}
+			rep.Messages = append(rep.Messages, moderation.ReportMessage{From: from, AtMs: m.at.Milliseconds(), Text: m.text})
+		}
+		if !r.lobby.opts.Reports.Submit(rep) {
+			r.lobby.opts.Logger.Error("report dropped: the report queue is full")
+		}
+	}
+	s.send(protocol.ReportAck{})
 }

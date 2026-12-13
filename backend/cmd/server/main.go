@@ -56,8 +56,9 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	// Anonymous round outcomes (BE-14): rooms record, the writer batches into SQLite on its own goroutine.
 	var outcomes session.Recorder // nil with ANALYTICS_DB=off: nothing is recorded
 	var writer *analytics.Writer
+	var db *analytics.DB // nil with ANALYTICS_DB=off
 	if cfg.AnalyticsDB != "" {
-		db, err := analytics.Open(ctx, cfg.AnalyticsDB)
+		db, err = analytics.Open(ctx, cfg.AnalyticsDB)
 		if err != nil {
 			return err
 		}
@@ -68,11 +69,29 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		outcomes = writer
 	}
 
+	// Reported conversations (BE-18): encrypted on their own goroutine, purged after 14 days.
+	var reports session.ReportSink // nil without REPORTS_PUBLIC_KEY: reports block but keep nothing
+	var reportStore *moderation.ReportStore
+	if cfg.ReportsPublicKey != "" {
+		reportStore, err = moderation.NewReportStore(db.WriteConn(), moderation.ReportStoreOptions{
+			Recipient: cfg.ReportsPublicKey, Logger: logger})
+		if err != nil {
+			return fmt.Errorf("config: %s: %w", config.KeyReportsPublicKey, err)
+		}
+		go reportStore.Run()
+		defer reportStore.Close(context.Background())
+		reports = reportStore
+	} else {
+		logger.Warn("REPORTS_PUBLIC_KEY is not set: reports block the reported player but keep no conversation")
+	}
+
 	// Lobby → matchmaker → rooms (BE-04, BE-05). The lobby is the matchmaker's sink and the matchmaker is the lobby's
 	// queue, so one is built first and handed the other.
 	limits := ratelimit.NewLimits(ratelimit.LimitsOptions{RoundsPerHour: cfg.RoundsPerHour}) // BE-17, RAM only
 	lobby := session.NewLobby(session.Options{
 		Limiter:   limits,
+		Blocker:   limits,
+		Reports:   reports,
 		Logger:    logger,
 		Moderator: filter,
 		Outcomes:  outcomes,
@@ -145,6 +164,15 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 			}
 			return out
 		})
+	if reportStore != nil {
+		srv.onFlush("reports", reportStore.Close) // after the rooms stopped, like analytics
+		metrics.CounterVecFunc("humai_reports_total", "Reports by what happened to them.", "result",
+			func() map[string]float64 {
+				st := reportStore.Stats()
+				return map[string]float64{"stored": float64(st.Stored), "dropped": float64(st.Dropped),
+					"failed": float64(st.Failed), "purged": float64(st.Purged)}
+			})
+	}
 	if writer != nil {
 		srv.onFlush("analytics", writer.Close) // after the rooms stopped: nothing records after this
 		metrics.CounterFunc("humai_analytics_dropped_total", "Round outcomes dropped because the buffer was full.",
