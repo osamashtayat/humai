@@ -220,10 +220,12 @@ func TestSIGTERM(t *testing.T) {
 	if resp.StatusCode != 200 || !strings.Contains(string(body), "humai_draining 0") || !strings.Contains(string(body), "go_goroutines ") {
 		t.Fatalf("/metrics = %d:\n%s", resp.StatusCode, body)
 	}
-	if resp, err := http.Get("http://" + addr + "/metrics"); err != nil || resp.StatusCode != 404 {
-		t.Fatalf("/metrics on the public port: %v %v, want 404", resp, err)
-	} else {
-		resp.Body.Close()
+	for _, path := range []string{"/metrics", "/debug/pprof/"} {
+		if resp, err := http.Get("http://" + addr + path); err != nil || resp.StatusCode != 404 {
+			t.Fatalf("%s on the public port: %v %v, want 404", path, resp, err)
+		} else {
+			resp.Body.Close()
+		}
 	}
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)

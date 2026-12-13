@@ -141,6 +141,10 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 
+	if cfg.MetricsAddr != "" && cfg.MetricsAddr == cfg.HTTPAddr && !strings.HasSuffix(cfg.HTTPAddr, ":0") {
+		bad(KeyMetricsAddr, "must not be the public %s: /metrics and pprof would be on the internet", KeyHTTPAddr)
+	}
+
 	if err := errors.Join(errs...); err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
 	}

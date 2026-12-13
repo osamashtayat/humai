@@ -49,13 +49,6 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		}
 		return 0
 	})
-	if cfg.MetricsAddr != "" {
-		stopAdmin, err := serveAdmin(cfg.MetricsAddr, metrics, logger)
-		if err != nil {
-			return err
-		}
-		srv.onFlush("admin", stopAdmin) // last: /metrics stays up to watch the drain
-	}
 	// Later tasks register here, in this order of shutdown:
 	//   srv.onStopAdmitting("matchmaker", mm.StopAdmitting)  // BE-04: new find_session → server.busy
 	//   srv.onDrain("rooms", rooms.Wait)                      // BE-05: running rounds finish, up to SHUTDOWN_GRACE
@@ -64,6 +57,15 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	ln, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.HTTPAddr, err)
+	}
+	if cfg.MetricsAddr != "" { // after the public listener, so a failed listen leaves nothing running
+		stopAdmin, err := serveAdmin(cfg.MetricsAddr, metrics, logger)
+		if err != nil {
+			ln.Close()
+			return err
+		}
+		// Registered after every other flush hook (they're added above), so /metrics watches the whole drain.
+		srv.onFlush("admin", stopAdmin)
 	}
 	logger.Info("server starting", "config", cfg, "addr", ln.Addr().String())
 	return srv.serve(ctx, ln)

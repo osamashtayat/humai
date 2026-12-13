@@ -61,6 +61,7 @@ func TestLoad(t *testing.T) {
 			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "10.0.0.2:9100") }},
 		{name: "metrics off", env: map[string]string{KeyMetricsAddr: "OFF"},
 			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "") }},
+		{name: "metrics on the public port", env: map[string]string{KeyMetricsAddr: ":8080"}, wantErr: []string{KeyMetricsAddr}},
 		{name: "metrics addr bad", env: map[string]string{KeyMetricsAddr: "9090"}, wantErr: []string{KeyMetricsAddr}},
 		{name: "every problem reported", env: map[string]string{KeyHTTPAddr: "x", KeyLogLevel: "x", KeyShutdownGrace: "x", KeyAIProvider: "x"},
 			wantErr: []string{KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider}},

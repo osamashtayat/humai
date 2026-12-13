@@ -586,6 +586,10 @@ D1–D12, ADR-0001.
 - **Scope:** in: `/metrics` in Prometheus text format on a non-public port: connections, queue length, real AI share,
   rooms by kind, LLM calls / failovers / breaker state per model, budget spent, analytics drops, rejected messages;
   `net/http/pprof` on localhost only.
+- **Done in BE-19:** the registry, the admin listener, pprof on loopback, runtime metrics. **Each feature wires its own
+  metric in `cmd/server/main.go` in its own PR** (names listed there): connections and rejected messages (BE-03),
+  queue length and real AI share (BE-04), rooms by kind (BE-05), LLM calls / failovers / breaker (BE-08), budget
+  (BE-09), analytics drops (BE-14).
 
 ### BE-20 — Load generator · `Todo`
 - **Objective:** realistic synthetic players for OPS-05 (plan §7.2).

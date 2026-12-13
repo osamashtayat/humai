@@ -13,7 +13,7 @@ import (
 func exposition(r *Registry) string {
 	var sb strings.Builder
 	bw := bufio.NewWriter(&sb)
-	r.WriteTo(bw)
+	r.WriteText(bw)
 	bw.Flush()
 	return sb.String()
 }

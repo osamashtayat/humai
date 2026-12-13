@@ -54,8 +54,10 @@ func (r *Registry) add(name, help, typ string, collect func() []sample) {
 	r.metrics[name] = &family{name: name, help: help, typ: typ, collect: collect}
 }
 
-// GaugeFunc registers a gauge read from f at scrape time. f runs on the scrape goroutine and must be cheap and
-// safe for concurrent use (an atomic load, a Stats() snapshot).
+// GaugeFunc registers a gauge read from f at scrape time. f runs on the scrape goroutine and must be cheap, safe
+// for concurrent use and never block: it reads atomics the owner publishes (as matchmaker.Stats does). It must not
+// ask an actor over a channel, which would hang the scrape once the actor has stopped. The same holds for every
+// *Func form.
 func (r *Registry) GaugeFunc(name, help string, f func() float64) {
 	r.add(name, help, "gauge", func() []sample { return []sample{{v: f()}} })
 }
@@ -142,12 +144,12 @@ func (r *Registry) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	bw := bufio.NewWriter(w)
-	r.WriteTo(bw)
+	r.WriteText(bw)
 	_ = bw.Flush()
 }
 
-// WriteTo writes the exposition text (for tests and ServeHTTP).
-func (r *Registry) WriteTo(w *bufio.Writer) {
+// WriteText writes the exposition text (for tests and ServeHTTP).
+func (r *Registry) WriteText(w *bufio.Writer) {
 	r.mu.Lock()
 	fams := make([]*family, 0, len(r.metrics))
 	for _, f := range r.metrics {
@@ -163,7 +165,7 @@ func (r *Registry) WriteTo(w *bufio.Writer) {
 		for _, s := range samples {
 			w.WriteString(f.name)
 			if s.label != "" {
-				fmt.Fprintf(w, `{%s="%s"}`, s.label, escapeLabel(s.value))
+				fmt.Fprintf(w, `{%s="%s"}`, s.label, escapeLabel(strings.ToValidUTF8(s.value, "\uFFFD")))
 			}
 			w.WriteByte(' ')
 			w.WriteString(formatValue(s.v))
