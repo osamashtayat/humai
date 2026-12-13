@@ -27,7 +27,8 @@ export interface UseGameOptions {
 }
 
 export interface GameActions {
-  find: () => void
+  /** Join the queue. Refused (false) unless the player confirmed they're 18+ (D7) or a round is in progress. */
+  find: (ageConfirmed: boolean) => boolean
   cancelSearch: () => void
   /** Returns why the text can't be sent, or null once it's on its way. */
   sendMessage: (text: string) => TextProblem | null
@@ -140,12 +141,17 @@ export function useGame(options: UseGameOptions = {}): { state: GameState; actio
   }, [phase, socket, hiddenLimit])
 
   const { phase: currentPhase } = state
-  const find = useCallback(() => {
-    // Only where the reducer accepts it: a find mid-round would make the socket drop the round.
-    if (currentPhase !== 'landing' && currentPhase !== 'revealed' && currentPhase !== 'error') return
-    dispatch({ type: 'find' })
-    socket.send({ type: 'find_session', ageConfirmed: true })
-  }, [socket, currentPhase])
+  const find = useCallback(
+    (ageConfirmed: boolean) => {
+      if (!ageConfirmed) return false
+      // Only where the reducer accepts it: a find mid-round would make the socket drop the round.
+      if (currentPhase !== 'landing' && currentPhase !== 'revealed' && currentPhase !== 'error') return false
+      dispatch({ type: 'find' })
+      socket.send({ type: 'find_session', ageConfirmed: true })
+      return true
+    },
+    [socket, currentPhase],
+  )
 
   const actions = useMemo<GameActions>(
     () => ({

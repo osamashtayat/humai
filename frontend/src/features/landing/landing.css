@@ -1,0 +1,40 @@
+/* Landing and searching (design.md §4.1–2). Layout only; FE-08 sets the final look. */
+.headline {
+  font: 64px/0.95 var(--font-display);
+  letter-spacing: -1px;
+  margin: var(--space-4) 0 0;
+}
+
+.disclosure {
+  margin: 0;
+  color: var(--muted);
+}
+
+.age-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.age-check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.age-hint {
+  margin: 0;
+}
+
+.legal {
+  display: flex;
+  gap: var(--space-4);
+  justify-content: center;
+}
+
+.legal a {
+  color: var(--muted);
+}

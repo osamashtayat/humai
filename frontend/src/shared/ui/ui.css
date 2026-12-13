@@ -1,0 +1,91 @@
+/* Shared pieces (design.md §3), on the neutral tokens until FE-08. */
+.wordmark {
+  font: 28px/1 var(--font-display);
+  margin: 0;
+}
+
+.wordmark-slash {
+  font-style: italic;
+}
+
+.wordmark-slash.blinking {
+  animation: wordmark-blink 1s steps(1, end) infinite;
+}
+
+@keyframes wordmark-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-height: 100dvh;
+  padding: var(--space-6);
+}
+
+.screen-title {
+  font: 44px/1 var(--font-display);
+  margin: 0;
+}
+
+.screen-title em,
+.headline em {
+  font-style: italic;
+}
+
+.screen-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.primary-button {
+  min-height: 56px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  font: 500 17px/1 var(--font-body);
+  cursor: pointer;
+}
+
+.primary-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.text-button {
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 15px/1 var(--font-body);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.text-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background: var(--white);
+  border-top: var(--rule);
+  border-bottom: var(--rule);
+  font-size: 14px;
+}
+
+.small {
+  font-size: 13px;
+}
