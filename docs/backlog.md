@@ -133,7 +133,7 @@ D1–D12, ADR-0001.
 | | `/api/stats` with real AI share and fooled rate per model/prompt (n ≥ 50) | D1, plan §5.4 | BE-15, FE-05 |
 | **Frontend** | One socket hook, pure state machine, phases | plan §1.3 | FE-01 |
 | | Screens: landing, searching, chat, vote, reveal, errors | spec §2 | FE-02, FE-03, FE-04, FE-06 |
-| | Design, accessibility, mobile polish | — | P-01, FE-08 |
+| | Design, accessibility, mobile polish | P-01 ([design.md](design.md), "Ink & Paper") | FE-08 |
 | **Ops** | Agent tooling, CI, end-to-end browser test | D10 | OPS-02, OPS-03 |
 | | VPS 8 GB, `GOMEMLIMIT=5600MiB`, TLS, drain deploys, backups, security headers | D8, plan §5.1 | OPS-04 |
 | | Load test on the VPS, metrics, monitoring, spend limits, launch checklist | plan §7.2 | BE-19, BE-20, OPS-05–07 |
