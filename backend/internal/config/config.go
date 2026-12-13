@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -31,15 +32,27 @@ const (
 	KeyAIProvider       = "AI_PROVIDER"
 	KeyAnthropicAPIKey  = "ANTHROPIC_API_KEY"
 	KeyOpenRouterAPIKey = "OPENROUTER_API_KEY"
+
+	// WebSocket transport and admission (BE-03).
+	KeyMaxConcurrentUsers = "MAX_CONCURRENT_USERS"
+	KeyMaxConnsPerIP      = "MAX_CONNS_PER_IP"
+	KeyTrustedProxies     = "TRUSTED_PROXIES"
+	KeyAllowedOrigins     = "ALLOWED_ORIGINS"
 )
 
 // Keys lists every key Load reads, in .env.example order.
-var Keys = []string{KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey}
+var Keys = []string{
+	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
+	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins,
+}
 
 // Defaults.
 const (
 	DefaultHTTPAddr      = ":8080"
 	DefaultShutdownGrace = 150 * time.Second // plan §3.5: running rooms get up to 150 s to finish
+
+	DefaultMaxConcurrentUsers = 12000 // plan §0.1: the launch target for one VPS
+	DefaultMaxConnsPerIP      = 3     // plan §5.2
 )
 
 // Config is the validated server configuration.
@@ -51,6 +64,17 @@ type Config struct {
 
 	AnthropicAPIKey  string
 	OpenRouterAPIKey string
+
+	// MaxConcurrentUsers caps open WebSockets; over it the upgrade gets 503 + Retry-After (plan §5.2).
+	MaxConcurrentUsers int
+	// MaxConnsPerIP caps open WebSockets per client IP hash.
+	MaxConnsPerIP int
+	// TrustedProxies are the ranges whose CF-Connecting-IP / X-Forwarded-For headers are believed. Empty: none, the
+	// TCP peer is the client.
+	TrustedProxies []netip.Prefix
+	// AllowedOrigins are extra Origin host patterns allowed to open a WebSocket (coder/websocket OriginPatterns,
+	// e.g. "localhost:5173"). The server's own host is always allowed.
+	AllowedOrigins []string
 }
 
 // Load reads the configuration through getenv (os.Getenv in main, a map in tests) and validates it.
@@ -64,6 +88,9 @@ func Load(getenv func(string) string) (Config, error) {
 		AIProvider:       AIProviderFake,
 		AnthropicAPIKey:  get(KeyAnthropicAPIKey),
 		OpenRouterAPIKey: get(KeyOpenRouterAPIKey),
+
+		MaxConcurrentUsers: DefaultMaxConcurrentUsers,
+		MaxConnsPerIP:      DefaultMaxConnsPerIP,
 	}
 	var errs []error
 	bad := func(key, format string, args ...any) {
@@ -116,6 +143,41 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 
+	positive := func(key string, max int, dst *int) {
+		v := get(key)
+		if v == "" {
+			return
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > max {
+			bad(key, "%q is not a whole number from 1 to %d", v, max)
+			return
+		}
+		*dst = n
+	}
+	positive(KeyMaxConcurrentUsers, 1_000_000, &cfg.MaxConcurrentUsers)
+	positive(KeyMaxConnsPerIP, 1000, &cfg.MaxConnsPerIP)
+
+	for _, item := range list(get(KeyTrustedProxies)) {
+		p, err := netip.ParsePrefix(item)
+		if err != nil {
+			a, aerr := netip.ParseAddr(item) // a bare address means just that address
+			if aerr != nil {
+				bad(KeyTrustedProxies, "%q is not a CIDR range or an IP address", item)
+				continue
+			}
+			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
+		}
+		cfg.TrustedProxies = append(cfg.TrustedProxies, p.Masked())
+	}
+	for _, item := range list(get(KeyAllowedOrigins)) {
+		if strings.Contains(item, "://") || strings.Contains(item, "/") {
+			bad(KeyAllowedOrigins, "%q must be a host pattern like example.com or localhost:5173, without scheme or path", item)
+			continue
+		}
+		cfg.AllowedOrigins = append(cfg.AllowedOrigins, item)
+	}
+
 	if err := errors.Join(errs...); err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
 	}
@@ -131,5 +193,20 @@ func (c Config) LogValue() slog.Value {
 		slog.String("aiProvider", string(c.AIProvider)),
 		slog.Bool("anthropicKeySet", c.AnthropicAPIKey != ""),
 		slog.Bool("openRouterKeySet", c.OpenRouterAPIKey != ""),
+		slog.Int("maxConcurrentUsers", c.MaxConcurrentUsers),
+		slog.Int("maxConnsPerIP", c.MaxConnsPerIP),
+		slog.Any("trustedProxies", c.TrustedProxies),
+		slog.Any("allowedOrigins", c.AllowedOrigins),
 	)
+}
+
+// list splits a comma-separated value, dropping empty items.
+func list(v string) []string {
+	var out []string
+	for item := range strings.SplitSeq(v, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
 }

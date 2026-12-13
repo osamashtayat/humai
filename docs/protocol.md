@@ -21,7 +21,7 @@ what the schema can't say. Background and reasons: [plan.md §2](plan.md), owner
 
 | Rule | Value | On violation |
 |---|---|---|
-| Inbound frame size | ≤ 1024 bytes (`MaxFrameBytes`) | `error{protocol.invalid}` |
+| Inbound frame size | ≤ 1024 bytes (`MaxFrameBytes`) | the server closes the socket with 1009 (message too big); the transport's read limit, BE-03 |
 | Chat text size | ≤ 512 bytes of UTF-8 **after NFC normalization** (`MaxTextBytes`) | `message_rejected{chat.too_long}` |
 | Chat text content | not empty/whitespace-only; no control chars, BiDi override/isolate chars, or > 3 consecutive combining marks (Zalgo) | `message_rejected{protocol.invalid}` |
 | JSON | valid UTF-8, one value, no duplicate keys, keys match case exactly | `error{protocol.invalid}` |
@@ -34,6 +34,25 @@ encoded frame too. The server normalizes to NFC before relaying: what the partne
 `Decode` rejects unknown `type`s, unknown or mis-cased fields, wrong value types and trailing data. When a
 `chat_message` parses but breaks a text rule, the server answers `message_rejected` with its `clientMsgId`; any other
 refusal is `error`.
+
+## Connection (BE-03)
+
+The socket is `GET /ws` on the site's own origin.
+
+| Situation | What the client sees |
+|---|---|
+| Server full (`MAX_CONCURRENT_USERS`) | HTTP 503 with `Retry-After` (seconds) instead of the upgrade |
+| Too many sockets from one IP (`MAX_CONNS_PER_IP`; IPv6 per /64) | HTTP 429 with `Retry-After` |
+| `Origin` not the site's own host or in `ALLOWED_ORIGINS` | HTTP 403 |
+| Binary frame | `error{protocol.invalid}`, socket stays open |
+| Frame over 1 KB | socket closed with 1009 |
+| More than 6 chat messages in a burst, refilling at 2 per second | `message_rejected{chat.too_fast}` for each extra message |
+| Client stops answering pings (sent every 10 s, 5 s to answer) | socket closed; the seat waits out the 15 s resume grace (BE-06) |
+| Client reads too slowly (64 queued frames) | socket closed |
+
+A browser can't read the status or headers of a refused upgrade, so the client treats any failed connect as
+"try again shortly" (FE-06). The server never sends `server.busy` as a frame for admission; it does for a draining
+server's `find_session` (BE-04).
 
 ## Client → server
 
