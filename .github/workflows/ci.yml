@@ -1,0 +1,42 @@
+# Every push to main and every pull request. Mirrors the local commands in AGENTS.md §1.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Backend (format, vet, tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Format
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && echo "run gofmt -w ." && exit 1)
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Tests (race detector)
+        run: go test -race ./...
+
+      - name: Probe dry run (no network)
+        run: go run ./cmd/m0probe -fake -repeats 1 -workers 8 -root ..
