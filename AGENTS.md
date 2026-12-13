@@ -7,9 +7,10 @@ This file is the single source of truth for every agent (Claude, Codex, Cursor�
 | Read | When |
 |---|---|
 | [docs/plan.md](docs/plan.md) | Always, once: architecture, protocol, matchmaking, AI design, owner decisions D1–D12 (§8) |
-| [docs/decisions/](docs/decisions/) | Why things are the way they are (ADRs) |
+| [docs/backlog.md](docs/backlog.md) | Before any task: your task's entry (scope, deps, acceptance) and the lane order |
+| [docs/decisions/](docs/decisions/) | Why things are the way they are (ADRs); ADR-0001 = M0 results |
 
-Status: **M0 (spikes) done, M1 not started.** The backlog (`docs/backlog.md`) is written at the start of M1.
+Status: **M0 (spikes) done; M1 next.** Every remaining task is in [docs/backlog.md](docs/backlog.md).
 
 ## 1. Commands
 
@@ -39,11 +40,12 @@ CI (`.github/workflows/ci.yml`) runs format, vet, race tests and a fake probe ru
 
 ## 3. Process: every change is a pull request the owner reviews
 
-1. **One task = one branch** `task/<ID>-short-name` from the latest `origin/main` (IDs come from the backlog once it
-   exists; before that, the milestone, e.g. `task/M0-spikes`). Never commit to `main` directly.
-2. Do the work, run §1, commit with a clear message, push the branch.
+1. **Pick a task** as [docs/backlog.md](docs/backlog.md) → How to use says (lowest in your lane, deps `Done`, not taken).
+   **One task = one branch** `task/<ID>-short-name` from the latest `origin/main`. Never commit to `main` directly.
+2. Do the work, run §1, set the task's status line in the backlog in the same change, commit, push the branch.
 3. **Open the PR only when the work is pushed** (no claim-only commits or empty draft PRs). Title `[<ID>] <what>`.
    The body describes the problem and how it was solved; it doesn't list changed files.
+   No tool-generated footer (such as "Generated with Claude Code") at the end of the body.
 4. **The owner reviews and merges.** Agents don't merge their own PRs. Fix review comments on the same branch.
 5. CI must be green before review. Never force-push `main`.
 6. Problems outside the task (bugs, decisions the owner must make) become GitHub issues, linked from the PR.
