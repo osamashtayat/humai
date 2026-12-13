@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/osamashtayat/humai/backend/internal/analytics"
 	"github.com/osamashtayat/humai/backend/internal/matchmaker"
 	"github.com/osamashtayat/humai/backend/internal/protocol"
 	"github.com/osamashtayat/humai/backend/internal/ws"
@@ -52,9 +53,20 @@ type allowAll struct{}
 
 func (allowAll) Allow(string) bool { return true }
 
+// Recorder takes one anonymous outcome per human seat when that seat's round ends (BE-14). It must not block: the
+// analytics writer drops rather than waits.
+type Recorder interface {
+	Record(analytics.Outcome)
+}
+
+type discard struct{}
+
+func (discard) Record(analytics.Outcome) {}
+
 // Options configures a Lobby. Zero values take the defaults.
 type Options struct {
 	Moderator     Moderator
+	Outcomes      Recorder // nil: outcomes are not recorded
 	Logger        *slog.Logger
 	RoundLength   time.Duration
 	EarliestGuess time.Duration
@@ -98,6 +110,9 @@ var (
 func NewLobby(o Options) *Lobby {
 	if o.Moderator == nil {
 		o.Moderator = allowAll{}
+	}
+	if o.Outcomes == nil {
+		o.Outcomes = discard{}
 	}
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.DiscardHandler)

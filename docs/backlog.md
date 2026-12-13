@@ -399,6 +399,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   15 s the partner gets `partner_left`.
 - **Tests:** resume within / after grace, `lastSeq` partial replay and ring-overflow gap, wrong token, resume during
   voting; `synctest`.
+  Once OPS-03 is `Done`, narrow `e2e/tests/resume.spec.ts` to "the chat goes on" (it accepts `session.expired` until then).
 
 ### FE-02 — Landing and searching · `Done (PR #15)`
 - **Objective:** the first two phases (spec §2 steps 1–2; D5, D7).
@@ -431,7 +432,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   (D6): a sheet with reasons, `report` → `report_ack`, `report.window_closed` handled. Out: stats page.
 - **Acceptance:** with mocks: vote, timeout, reveal and report paths; play again starts a new search.
 
-### OPS-03 — End-to-end smoke test in CI · `Todo`
+### OPS-03 — End-to-end smoke test in CI · `Done (PR #34)`
 - **Objective:** prove the whole game works in a real browser on every PR, as Ithaca's Docker stack smoke does.
 - **Deps:** BE-07, FE-04. **Modules:** `e2e/` (Playwright), `.github/workflows/ci.yml`.
 - **Scope:** in: build the SPA and start the server with `AI_PROVIDER=fake`; two browsers play a human↔human round (chat,
@@ -548,7 +549,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 
 ## M4 — Analytics and stats
 
-### BE-14 — Analytics writer (SQLite WAL) · `Todo`
+### BE-14 — Analytics writer (SQLite WAL) · `Done (PR #35)`
 - **Objective:** anonymous round outcomes, never blocking chat (plan §5.4; D12).
 - **Deps:** BE-05. **Modules:** `backend/internal/analytics/`, migrations.
 - **Scope:** in: `modernc.org/sqlite` in WAL with one writer connection; numbered embedded migrations (`PRAGMA
