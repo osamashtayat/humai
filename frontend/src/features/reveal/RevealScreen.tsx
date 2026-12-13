@@ -1,14 +1,11 @@
 import { useState } from 'react'
 import { Notice } from '../../shared/ui/Notice'
 import { gameErrorText } from '../game/errorText'
-import type { GameState } from '../game/gameReducer'
+import { type GameState, canReport as reportOpen } from '../game/gameReducer'
 import type { GameActions } from '../game/useGame'
 import { useNow } from '../game/useNow'
 import { StatsPanel } from '../stats'
 import './reveal.css'
-
-/** A report is accepted up to 60 s after the reveal (D6). */
-export const REPORT_WINDOW_MS = 60_000
 
 export interface RevealScreenProps {
   state: GameState
@@ -27,8 +24,6 @@ function verdict(reveal: NonNullable<GameState['reveal']>): string | null {
 
 /** Step 5 (spec §2): the answer in black and white. An AI turns the screen ink, a human turns it white. */
 export function RevealScreen({ state, actions, ageConfirmed, onReport, now = Date.now }: RevealScreenProps) {
-  // The reveal arrived as this screen mounted; the report window counts from then.
-  const [shownAt] = useState(now)
   const clientNow = useNow(1_000, now)
   const [showStats, setShowStats] = useState(false)
   const reveal = state.reveal
@@ -36,7 +31,7 @@ export function RevealScreen({ state, actions, ageConfirmed, onReport, now = Dat
 
   const ai = reveal.partner === 'ai'
   const line = verdict(reveal)
-  const canReport = !state.reported && clientNow - shownAt < REPORT_WINDOW_MS
+  const canReport = reportOpen(state, clientNow)
   const accuracy = reveal.globalAccuracy === null ? null : Math.round(reveal.globalAccuracy * 100)
 
   return (

@@ -11,16 +11,20 @@ const reasons: { value: ReportReason; label: string }[] = [
 ]
 
 export interface ReportSheetProps {
-  onReport: (reason: ReportReason) => void
+  /** False when the report couldn't go out; the sheet lets the player try again. */
+  onReport: (reason: ReportReason) => boolean
   onClose: () => void
   /** The server stored the report (`report_ack`). */
   reported: boolean
+  /** Why the last attempt failed, already in words (e.g. report.window_closed). */
+  problem?: string | null | undefined
 }
 
 /** Report this chat (D6): a fixed reason, no free text. The reported round is kept 14 days for human review. */
-export function ReportSheet({ onReport, onClose, reported }: ReportSheetProps) {
+export function ReportSheet({ onReport, onClose, reported, problem }: ReportSheetProps) {
   const [reason, setReason] = useState<ReportReason | null>(null)
   const [sent, setSent] = useState(false)
+  const [notSent, setNotSent] = useState(false)
   const titleId = useId()
 
   if (reported) {
@@ -43,8 +47,9 @@ export function ReportSheet({ onReport, onClose, reported }: ReportSheetProps) {
         onSubmit={(e) => {
           e.preventDefault()
           if (!reason || sent) return
-          setSent(true)
-          onReport(reason)
+          const ok = onReport(reason)
+          setSent(ok)
+          setNotSent(!ok)
         }}
       >
         <fieldset>
@@ -64,10 +69,15 @@ export function ReportSheet({ onReport, onClose, reported }: ReportSheetProps) {
             </label>
           ))}
         </fieldset>
+        {problem || notSent ? (
+          <p className="small" role="alert">
+            {problem ?? "The report didn't go out. Check your connection and try again."}
+          </p>
+        ) : null}
         <p className="small muted">This chat is kept for 14 days so a person can review it, then deleted.</p>
         <div className="report-actions">
-          <button type="submit" className="primary-button" disabled={!reason || sent}>
-            {sent ? 'Sending…' : 'Send report'}
+          <button type="submit" className="primary-button" disabled={!reason || (sent && !problem)}>
+            {sent && !problem ? 'Sending…' : 'Send report'}
           </button>
           <button type="button" className="text-button" onClick={onClose}>
             Cancel

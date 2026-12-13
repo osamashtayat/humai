@@ -59,6 +59,8 @@ export interface GameState {
   roundEnd: { reason: RoundEndReason; voteEndsAt: number } | null
   myGuess: Guess | null
   reveal: Reveal | null
+  /** Client clock when the reveal arrived; the 60 s report window (D6) counts from it. */
+  revealedAt: number | null
   reported: boolean
   /** Accepted message counts from before a reload (the texts aren't kept), for the early-guess rule. */
   carried: { mine: number; partner: number }
@@ -94,6 +96,7 @@ export const initialGameState: GameState = {
   roundEnd: null,
   myGuess: null,
   reveal: null,
+  revealedAt: null,
   reported: false,
   carried: { mine: 0, partner: 0 },
   error: null,
@@ -192,6 +195,7 @@ function onServer(state: GameState, event: ServerEvent, receivedAt: number): Gam
         ...state,
         phase: 'revealed',
         partnerTyping: false,
+        revealedAt: receivedAt,
         reveal: {
           partner: event.partner,
           yourGuess: event.yourGuess,
@@ -316,6 +320,16 @@ export function canRequestVote(state: GameState, now: number): boolean {
 /** An own message still waiting for its ack `timeoutMs` after it was (re)sent. */
 export function isUndelivered(entry: ChatEntry, now: number, timeoutMs: number): boolean {
   return entry.from === 'me' && entry.status === 'pending' && entry.sentAt !== undefined && now - entry.sentAt >= timeoutMs
+}
+
+/** A report is accepted during the round and up to this long after the reveal (D6). */
+export const REPORT_WINDOW_MS = 60_000
+
+/** Whether the player can still report this round (D6). */
+export function canReport(state: GameState, now: number): boolean {
+  if (state.reported) return false
+  if (state.phase === 'chatting' || state.phase === 'voting') return true
+  return state.phase === 'revealed' && state.revealedAt !== null && now - state.revealedAt < REPORT_WINDOW_MS
 }
 
 /** Skip (D13): after `earliestGuessAt` (45 s), no message-count gate. */

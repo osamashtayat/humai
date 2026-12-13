@@ -3,7 +3,8 @@ import { ChatRoom } from '../features/chat'
 import { ConnectionNotice } from '../features/game/ConnectionNotice'
 import { ErrorScreen } from '../features/game/ErrorScreen'
 import { gameErrorText, landingNoticeText } from '../features/game/errorText'
-import type { GameState } from '../features/game/gameReducer'
+import { type GameState, canReport } from '../features/game/gameReducer'
+import { useNow } from '../features/game/useNow'
 import type { GameActions } from '../features/game/useGame'
 import { Landing } from '../features/landing'
 import { ReportSheet } from '../features/report'
@@ -27,13 +28,21 @@ export function GameScreens(props: GameScreensProps) {
   // Kept per round, so a sheet left open never reappears in the next one.
   const [reportFor, setReportFor] = useState<string | null>(null)
   const roundId = state.round?.roundId ?? null
-  const inRound = state.phase === 'chatting' || state.phase === 'voting' || state.phase === 'revealed'
+  const clientNow = useNow(1_000, props.now)
+  // Open while a report is still accepted (D6), or to say thanks once it was.
+  const sheetAllowed = canReport(state, clientNow) || (state.reported && state.phase !== 'landing' && state.phase !== 'searching')
+  const windowClosed = state.notice?.code === 'report.window_closed'
   return (
     <>
       <PhaseScreen {...props} onReport={() => setReportFor(roundId)} />
-      {inRound && roundId !== null && reportFor === roundId ? (
+      {(sheetAllowed || windowClosed) && roundId !== null && reportFor === roundId ? (
         <div className="report-overlay">
-          <ReportSheet onReport={actions.report} onClose={() => setReportFor(null)} reported={state.reported} />
+          <ReportSheet
+            onReport={actions.report}
+            onClose={() => setReportFor(null)}
+            reported={state.reported}
+            problem={windowClosed ? gameErrorText('report.window_closed') : null}
+          />
         </div>
       ) : null}
     </>

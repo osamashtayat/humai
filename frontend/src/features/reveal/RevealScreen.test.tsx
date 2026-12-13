@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ServerEvent } from '../../shared/protocol/types'
 import { server as mockServer } from '../../mocks/node'
 import { statsHandler } from '../../mocks/stats'
-import { type GameAction, type GameState, gameReducer, initialGameState } from '../game/gameReducer'
+import { type GameAction, type GameState, REPORT_WINDOW_MS, gameReducer, initialGameState } from '../game/gameReducer'
 import type { GameActions } from '../game/useGame'
 import { statsStore } from '../stats/useStats'
-import { REPORT_WINDOW_MS, RevealScreen } from './RevealScreen'
+import { RevealScreen } from './RevealScreen'
 
 const T0 = 1_800_000_000_000
 const ev = (event: ServerEvent): GameAction => ({ type: 'server', event, receivedAt: T0 })
@@ -45,7 +45,7 @@ function stubActions(): GameActions {
     requestVote: vi.fn(() => true),
     leave: vi.fn(() => true),
     guess: vi.fn(),
-    report: vi.fn(),
+    report: vi.fn(() => true),
     dismiss: vi.fn(),
   }
 }
