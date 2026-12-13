@@ -186,3 +186,21 @@ func (cl *client) expect(t *testing.T, typ string) protocol.ServerEvent {
 		return ev
 	}
 }
+
+// TestStatsEndpoint: GET /api/stats answers JSON from the analytics database (BE-15), empty on a fresh one.
+func TestStatsEndpoint(t *testing.T) {
+	url := startRun(t, map[string]string{config.KeyHTTPAddr: "127.0.0.1:0", config.KeyMetricsAddr: "off"})
+	resp, err := http.Get("http://" + strings.TrimSuffix(strings.TrimPrefix(url, "ws://"), "/ws") + "/api/stats")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var body protocol.StatsResponse
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || resp.StatusCode != 200 {
+		t.Fatalf("GET /api/stats = %d, %v", resp.StatusCode, err)
+	}
+	if body.Accuracy.N != 0 || body.UpdatedAt == 0 {
+		t.Fatalf("stats %+v", body)
+	}
+	http.DefaultClient.CloseIdleConnections()
+}

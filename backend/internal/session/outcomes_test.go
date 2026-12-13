@@ -193,3 +193,24 @@ func TestOutcomesGhost(t *testing.T) {
 		}
 	})
 }
+
+func TestRevealCarriesGlobalAccuracy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		acc := 0.61
+		l := NewLobby(Options{GlobalAccuracy: func() *float64 { return &acc }, NewBot: func(uint64) Bot { return newEchoBot() }})
+		l.UseQueue(&queue{})
+		a := newConn(1, l)
+		t.Cleanup(a.cancel)
+		a.do(protocol.FindSession{AgeConfirmed: true})
+		l.Matched(matchmaker.Outcome{Partner: matchmaker.TargetAI, Intended: matchmaker.TargetAI,
+			A: matchmaker.Ticket{ID: 1}, RevealAt: time.Now()})
+		time.Sleep(140 * time.Second)
+		synctest.Wait()
+		evs := a.take()
+		r, ok := evs[len(evs)-1].(protocol.RevealResult)
+		if !ok || r.Stats.GlobalAccuracy == nil || *r.Stats.GlobalAccuracy != 0.61 {
+			t.Fatalf("last event %+v", evs[len(evs)-1])
+		}
+		finish(t, l)
+	})
+}

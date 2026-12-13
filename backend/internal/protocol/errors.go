@@ -18,6 +18,7 @@ const (
 	ErrChatBlockedContent ErrorCode = "chat.blocked_content"
 	ErrChatTooFast        ErrorCode = "chat.too_fast"
 	ErrChatTooLong        ErrorCode = "chat.too_long"
+	ErrChatNotEnglish     ErrorCode = "chat.not_english"
 	ErrVoteTooEarly       ErrorCode = "vote.too_early"
 	ErrVoteAlreadyCast    ErrorCode = "vote.already_cast"
 	ErrLeaveTooEarly      ErrorCode = "leave.too_early"
@@ -30,8 +31,8 @@ const (
 //archcheck:allow package-state: read-only list of codes in schema order
 var errorCodes = []ErrorCode{
 	ErrServerBusy, ErrServerAICapacity, ErrRateLimited, ErrProtocolInvalid, ErrSessionExpired,
-	ErrChatBlockedContent, ErrChatTooFast, ErrChatTooLong, ErrVoteTooEarly, ErrVoteAlreadyCast,
-	ErrLeaveTooEarly, ErrReportWindowClosed, ErrAgeNotConfirmed,
+	ErrChatBlockedContent, ErrChatTooFast, ErrChatTooLong, ErrChatNotEnglish, ErrVoteTooEarly,
+	ErrVoteAlreadyCast, ErrLeaveTooEarly, ErrReportWindowClosed, ErrAgeNotConfirmed,
 }
 
 // AllErrorCodes returns a fresh copy of every error code, in schema order.

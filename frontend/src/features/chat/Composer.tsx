@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import type { TypingState } from '../../shared/protocol/types'
 import { errorMessages } from '../../shared/protocol/messages'
-import { MAX_TEXT_BYTES, type TextProblem, textBytes } from '../game/limits'
+import { MAX_TEXT_BYTES, type TextProblem, hasNonLatinLetters, textBytes } from '../game/limits'
 
 /** Typing stops this long after the last key (plan §2). */
 export const TYPING_IDLE_MS = 2_000
@@ -14,7 +14,10 @@ export interface ComposerProps {
   disabled?: boolean
 }
 
-/** Text box and send button: the 512-byte limit counted in UTF-8 after NFC, and throttled typing events. */
+/**
+ * Text box and send button: the 512-byte limit counted in UTF-8 after NFC, the English-only note (BE-21) as soon as a
+ * non-Latin letter is typed, and throttled typing events.
+ */
 export function Composer({ onSend, onTyping, disabled = false }: ComposerProps) {
   const [text, setText] = useState('')
   const [problem, setProblem] = useState<TextProblem | null>(null)
@@ -45,6 +48,7 @@ export function Composer({ onSend, onTyping, disabled = false }: ComposerProps) 
 
   const bytes = textBytes(text)
   const over = bytes > MAX_TEXT_BYTES
+  const notEnglish = problem === 'not_english' || hasNonLatinLetters(text)
 
   const change = (value: string) => {
     setText(value)
@@ -88,7 +92,7 @@ export function Composer({ onSend, onTyping, disabled = false }: ComposerProps) 
           enterKeyHint="send"
           value={text}
           disabled={disabled}
-          aria-invalid={over || problem === 'too_long'}
+          aria-invalid={over || problem === 'too_long' || notEnglish}
           onChange={(e) => change(e.target.value)}
         />
         <button type="submit" className="send-button" aria-label="Send" disabled={disabled || text.trim() === ''}>
@@ -105,6 +109,10 @@ export function Composer({ onSend, onTyping, disabled = false }: ComposerProps) 
       {problem === 'too_long' || over ? (
         <p className="small composer-problem" role="alert">
           {errorMessages['chat.too_long']}
+        </p>
+      ) : notEnglish ? (
+        <p className="small composer-problem" role="alert">
+          {errorMessages['chat.not_english']}
         </p>
       ) : null}
     </form>
