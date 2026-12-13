@@ -1,4 +1,5 @@
-// Package obs holds the server's observability setup: the JSON logger and, later, /metrics and pprof (BE-19).
+// Package obs holds the server's observability setup: the JSON logger (log.go), the Prometheus /metrics registry
+// (metrics.go) and the admin listener that serves /metrics and, on loopback only, pprof (admin.go).
 package obs
 
 import (
