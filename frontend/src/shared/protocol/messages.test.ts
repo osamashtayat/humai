@@ -1,6 +1,11 @@
+/// <reference types="node" />
+// Read with node:fs rather than `?raw`: Vite's dev-server file rules can deny a file outside frontend/.
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import protocolDoc from '../../../../docs/protocol.md?raw'
 import { errorMessage, errorMessages } from './messages'
+
+const protocolDoc = readFileSync(path.resolve(process.cwd(), '../docs/protocol.md'), 'utf8') // vitest runs in frontend/
 
 /** Rows of the "Error codes" table: | `code` | text | sent as | */
 function docTable(): Record<string, string> {

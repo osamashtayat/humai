@@ -439,7 +439,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   the run takes under ~2 min (short round and timers via test config). Out: load (OPS-05).
 - **Acceptance:** the job runs on every PR and fails on any broken phase.
 
-### FE-06 — Errors, busy and reconnect UX · `Todo`
+### FE-06 — Errors, busy and reconnect UX · `Done (PR #19)`
 - **Objective:** every failure has a calm, specific screen (plan §5.2).
 - **Deps:** FE-01. **Modules:** `src/features/game/`, `src/shared/ui/`.
 - **Scope:** in: `server.busy` and `server.ai_capacity` with a `retryAfter` countdown and retry; `rate.limited`; connection
