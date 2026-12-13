@@ -1,5 +1,9 @@
 import { setupWorker } from 'msw/browser'
-import { handlers } from './handlers'
+import { scenarioFromLocation, scenarioInfo } from './game'
+import { createHandlers } from './handlers'
 
 // Dev only: imported dynamically from main.tsx behind import.meta.env.DEV.
-export const worker = setupWorker(...handlers)
+const scenario = scenarioFromLocation()
+console.info(`[mocks] partner scenario "${scenario}": ${scenarioInfo[scenario]}. Switch with ?mock=<name>.`)
+
+export const worker = setupWorker(...createHandlers(scenario))
