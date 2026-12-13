@@ -349,7 +349,7 @@ D1–D12, ADR-0001.
 - **Tests:** resume within / after grace, `lastSeq` partial replay and ring-overflow gap, wrong token, resume during
   voting; `synctest`.
 
-### FE-02 — Landing and searching · `Todo`
+### FE-02 — Landing and searching · `Done (PR #15)`
 - **Objective:** the first two phases (spec §2 steps 1–2; D5, D7).
 - **Deps:** FE-01. **Modules:** `src/features/landing/`, `src/features/searching/`.
 - **Scope:** in: "Find My Session" CTA; **18+ confirmation** required before finding (D7; sent as `ageConfirmed`);
