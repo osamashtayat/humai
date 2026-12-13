@@ -19,6 +19,7 @@ import (
 	"github.com/osamashtayat/humai/backend/internal/matchmaker"
 	"github.com/osamashtayat/humai/backend/internal/moderation"
 	"github.com/osamashtayat/humai/backend/internal/obs"
+	"github.com/osamashtayat/humai/backend/internal/persona"
 	"github.com/osamashtayat/humai/backend/internal/ratelimit"
 	"github.com/osamashtayat/humai/backend/internal/session"
 	"github.com/osamashtayat/humai/backend/internal/ws"
@@ -33,6 +34,9 @@ func main() {
 	}
 }
 
+// personaMemory is how many players the persona anti-repeat remembers (a few hundred bytes each, RAM only).
+const personaMemory = 50_000
+
 // run starts the server and blocks until ctx is cancelled (SIGTERM / SIGINT) and shutdown has finished.
 func run(ctx context.Context, getenv func(string) string, logOut io.Writer) error {
 	cfg, err := config.Load(getenv)
@@ -41,7 +45,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	}
 	logger := obs.NewLogger(logOut, cfg.LogLevel)
 
-	router, err := newRouter(cfg, logger) // BE-11's bot driver takes it; built now so a bad AI_MODELS fails at startup
+	router, err := newRouter(cfg, logger)
 	if err != nil {
 		return err
 	}
@@ -68,14 +72,17 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		outcomes = writer
 	}
 
+	bots := bot.NewFactory(bot.FactoryOptions{Router: router, Memory: persona.NewMemory(personaMemory)})
+
 	// Lobby → matchmaker → rooms (BE-04, BE-05). The lobby is the matchmaker's sink and the matchmaker is the lobby's
 	// queue, so one is built first and handed the other.
 	lobby := session.NewLobby(session.Options{
 		Logger:    logger,
 		Moderator: filter,
 		Outcomes:  outcomes,
-		// BE-07: the scripted fake bot plays every AI round, whatever AI_PROVIDER says. BE-11 swaps in the LLM driver.
-		NewBot: func(seed uint64) session.Bot { return bot.NewFake(seed) },
+		// BE-11: the LLM driver plays every AI round through the router (fake providers unless AI_PROVIDER=live).
+		// The persona memory belongs to the matchmaker goroutine, which is where NewBot runs.
+		NewBot: bots.New,
 	})
 	mm := matchmaker.New(matchmaker.Config{TargetShare: cfg.AITargetShare}, lobby)
 	lobby.UseQueue(mm)

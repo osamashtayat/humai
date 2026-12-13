@@ -504,7 +504,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   resets.
 - **Tests:** budget arithmetic and rollover with a fake clock; capacity semaphore under concurrency.
 
-### BE-11 — Bot driver: pacing, interruption, opener, leaving · `Todo`
+### BE-11 — Bot driver: pacing, interruption, opener, leaving · `In review`
 - **Objective:** the bot behaves like a person in time, not just in text (plan §4.5; §0.2-5…9; D2).
 - **Deps:** BE-07, BE-08, BE-10. **Modules:** `backend/internal/bot/`.
 - **Scope:** in: one goroutine per AI room; driven by the `PersonaProfile` pacing knobs from `BE-10` (so a fast chaotic

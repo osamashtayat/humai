@@ -138,7 +138,7 @@ func TestOutcomesAIRound(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		rec := &recorder{}
 		bot := reportingBot{newEchoBot()}
-		l := NewLobby(Options{Outcomes: rec, NewBot: func(uint64) Bot { return bot }})
+		l := NewLobby(Options{Outcomes: rec, NewBot: func(uint64, uint64) Bot { return bot }})
 		l.UseQueue(&queue{})
 		a := newConn(1, l)
 		t.Cleanup(a.cancel)

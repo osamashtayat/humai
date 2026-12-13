@@ -67,10 +67,11 @@ type Options struct {
 	EarliestGuess time.Duration
 	VoteWindow    time.Duration
 	RetryAfter    time.Duration // on server.busy and server.ai_capacity
-	// NewBot builds the bot for one AI round from a per-round seed (BE-07: the fake bot; BE-11: the LLM driver).
+	// NewBot builds the bot for one AI round from a per-round seed (BE-07: the fake bot; BE-11: the LLM driver) and
+	// the player's key (the salted IP hash, for the persona's per-player anti-repeat).
 	// Nil means AI outcomes are refused with server.ai_capacity. It runs on the matchmaker goroutine under the lobby's
 	// lock, so it must be cheap: no I/O, no waiting (BE-11 starts its work in Run).
-	NewBot func(seed uint64) Bot
+	NewBot func(seed, playerKey uint64) Bot
 }
 
 // Lobby owns every connection that is not in a round, turns find_session into matchmaker tickets and starts a Room
@@ -253,7 +254,7 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 			return
 		}
 		id := ^l.botIDs.Add(1) + 1 // 2^64-1, 2^64-2, …
-		bot = l.opts.NewBot(id ^ a.ID())
+		bot = l.opts.NewBot(id^a.ID(), a.IPHash())
 		b = newBotConn(id)
 	} else {
 		b = l.take(o.B.ID)
