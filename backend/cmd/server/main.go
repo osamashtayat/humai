@@ -72,9 +72,29 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	defer stats.Wait()                                                      // before db.Close: no query left running
 	srv.handleTimed("GET /api/stats", stats)
 
+	// Reported conversations (BE-18): encrypted on their own goroutine, purged after 14 days.
+	var reports session.ReportSink // nil without REPORTS_PUBLIC_KEY: reports block but keep nothing
+	var reportStore *moderation.ReportStore
+	if cfg.ReportsPublicKey != "" {
+		reportStore, err = moderation.NewReportStore(db.WriteConn(), moderation.ReportStoreOptions{
+			Recipient: cfg.ReportsPublicKey, Logger: logger})
+		if err != nil {
+			return fmt.Errorf("config: %s: %w", config.KeyReportsPublicKey, err)
+		}
+		go reportStore.Run()
+		defer reportStore.Close(context.Background())
+		reports = reportStore
+	} else {
+		logger.Warn("REPORTS_PUBLIC_KEY is not set: reports block the reported player but keep no conversation")
+	}
+
 	// Lobby → matchmaker → rooms (BE-04, BE-05). The lobby is the matchmaker's sink and the matchmaker is the lobby's
 	// queue, so one is built first and handed the other.
+	limits := ratelimit.NewLimits(ratelimit.LimitsOptions{RoundsPerHour: cfg.RoundsPerHour}) // BE-17, RAM only
 	lobby := session.NewLobby(session.Options{
+		Limiter:   limits,
+		Blocker:   limits,
+		Reports:   reports,
 		Logger:    logger,
 		Moderator: filter,
 		Outcomes:  outcomes,
@@ -133,6 +153,14 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		return mm.Stats().RealAIShare
 	})
 	registerAIMetrics(metrics, router)
+	metrics.GaugeFunc("humai_ratelimit_tracked", "Client IP hashes with a round limit in use.", func() float64 {
+		tracked, _ := limits.Counts()
+		return float64(tracked)
+	})
+	metrics.GaugeFunc("humai_ratelimit_blocked", "Client IP hashes on the temporary block list.", func() float64 {
+		_, blocked := limits.Counts()
+		return float64(blocked)
+	})
 	metrics.CounterVecFunc("humai_moderation_blocked_total", "Chat messages blocked by the moderation filter, by rule.",
 		"rule", func() map[string]float64 {
 			out := map[string]float64{}
@@ -141,6 +169,15 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 			}
 			return out
 		})
+	if reportStore != nil {
+		srv.onFlush("reports", reportStore.Close) // after the rooms stopped, like analytics
+		metrics.CounterVecFunc("humai_reports_total", "Reports by what happened to them.", "result",
+			func() map[string]float64 {
+				st := reportStore.Stats()
+				return map[string]float64{"stored": float64(st.Stored), "dropped": float64(st.Dropped),
+					"failed": float64(st.Failed), "purged": float64(st.Purged)}
+			})
+	}
 	if writer != nil {
 		srv.onFlush("analytics", writer.Close) // after the rooms stopped: nothing records after this
 		metrics.CounterFunc("humai_analytics_dropped_total", "Round outcomes dropped because the buffer was full.",

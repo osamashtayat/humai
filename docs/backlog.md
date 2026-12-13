@@ -597,7 +597,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Acceptance:** common evasions of listed words are caught; normal chat has a low false-positive rate on a sample.
 - **Tests:** table tests of evasions and of normal messages that must pass.
 
-### BE-17 — Rate limits, blocks and the age gate · `Todo`
+### BE-17 — Rate limits, blocks and the age gate · `Done (PR #42)`
 - **Objective:** abuse limits keyed by IP hash (plan §5.2; D7).
 - **Deps:** BE-03. **Modules:** `backend/internal/ratelimit/`, matchmaker entry.
 - **Scope:** in: token buckets per IP hash: rounds per hour on `find_session` (start 30; skipped/abandoned rounds still
@@ -608,7 +608,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Acceptance:** limits trip and recover with time; a blocked IP hash can't queue; nothing about the IP is written
   anywhere.
 
-### BE-18 — Reported conversations (D6) · `Todo`
+### BE-18 — Reported conversations (D6) · `Done (PR #44)`
 - **Objective:** a report keeps that one conversation, encrypted, for 14 days; nothing else is ever kept (plan §5.5).
 - **Deps:** BE-14, BE-17. **Modules:** `backend/internal/moderation/reports.go`, `backend/cmd/reports/`, migration.
 - **Scope:** in: human rooms keep a bounded RAM ring (40 × 512 B) **only** for reports, freed at round end + 60 s; AI rooms
