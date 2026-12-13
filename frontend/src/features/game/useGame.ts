@@ -38,7 +38,8 @@ export interface GameActions {
   requestVote: () => boolean
   leave: () => boolean
   guess: (guess: Guess) => void
-  report: (reason: ReportReason) => void
+  /** False when it couldn't go out now (socket down). */
+  report: (reason: ReportReason) => boolean
   dismiss: () => void
 }
 
@@ -195,9 +196,7 @@ export function useGame(options: UseGameOptions = {}): { state: GameState; actio
         dispatch({ type: 'submit_guess', guess })
         socket.send({ type: 'submit_guess', guess })
       },
-      report: (reason) => {
-        socket.send({ type: 'report', reason })
-      },
+      report: (reason) => socket.send({ type: 'report', reason }),
       dismiss: () => dispatch({ type: 'dismiss' }),
     }),
     // newId and now are only read when an action runs; tests pass stable functions.

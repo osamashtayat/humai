@@ -40,7 +40,7 @@ function stubActions(): GameActions {
     requestVote: vi.fn(() => true),
     leave: vi.fn(() => true),
     guess: vi.fn(),
-    report: vi.fn(),
+    report: vi.fn(() => true),
     dismiss: vi.fn(),
   }
 }
@@ -168,5 +168,32 @@ describe('ErrorBoundary', () => {
     expect(container.textContent).not.toContain('secret internal detail')
     await userEvent.setup().click(screen.getByRole('button', { name: 'Refresh' }))
     expect(reload).toHaveBeenCalled()
+  })
+})
+
+describe('report sheet window (D6)', () => {
+  const revealed = run(
+    chatting,
+    server({ type: 'round_end', seq: 2, reason: 'timeout', voteEndsAt: T0 + 20_000 }),
+    { type: 'server', event: { type: 'reveal_result', seq: 3, partner: 'ai', yourGuess: null, correct: null, stats: { globalAccuracy: null } }, receivedAt: T0 },
+  )
+
+  it('closes an open sheet once the 60 s after the reveal have passed', async () => {
+    const user = userEvent.setup()
+    let clock = T0
+    show(revealed, stubActions(), () => clock)
+    await user.click(screen.getByRole('button', { name: 'Report this chat' }))
+    expect(screen.getByRole('dialog', { name: 'Report this chat' })).toBeInTheDocument()
+    clock = T0 + 60_000
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), { timeout: 2_000 })
+  })
+
+  it('shows report.window_closed inside the open sheet', async () => {
+    const user = userEvent.setup()
+    const { rerender } = show(revealed)
+    await user.click(screen.getByRole('button', { name: 'Report this chat' }))
+    const refused = run(revealed, server({ type: 'error', seq: 4, code: 'report.window_closed' }))
+    rerender(<GameScreens state={refused} actions={stubActions()} ageConfirmed onAgeConfirmedChange={() => {}} now={() => T0} />)
+    expect(screen.getByRole('dialog', { name: 'Report this chat' })).toHaveTextContent("It's too late to report this chat.")
   })
 })

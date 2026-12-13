@@ -1,13 +1,17 @@
-import { ChatRoom, RoundEndNotice } from '../features/chat'
+import { useState } from 'react'
+import { ChatRoom } from '../features/chat'
 import { ConnectionNotice } from '../features/game/ConnectionNotice'
 import { ErrorScreen } from '../features/game/ErrorScreen'
 import { gameErrorText, landingNoticeText } from '../features/game/errorText'
-import type { GameState } from '../features/game/gameReducer'
+import { type GameState, canReport } from '../features/game/gameReducer'
+import { useNow } from '../features/game/useNow'
 import type { GameActions } from '../features/game/useGame'
 import { Landing } from '../features/landing'
+import { ReportSheet } from '../features/report'
+import { RevealScreen } from '../features/reveal'
 import { Searching } from '../features/searching'
+import { VoteScreen } from '../features/vote'
 import { Notice } from '../shared/ui/Notice'
-import { Wordmark } from '../shared/ui/Wordmark'
 
 export interface GameScreensProps {
   state: GameState
@@ -18,7 +22,41 @@ export interface GameScreensProps {
 }
 
 /** One screen per phase (plan §1.3), from the reducer's state alone. */
-export function GameScreens({ state, actions, ageConfirmed, onAgeConfirmedChange, now }: GameScreensProps) {
+export function GameScreens(props: GameScreensProps) {
+  const { state, actions } = props
+  // The report sheet (D6) sits over the chat, vote or reveal screen; it goes away with the round.
+  // Kept per round, so a sheet left open never reappears in the next one.
+  const [reportFor, setReportFor] = useState<string | null>(null)
+  const roundId = state.round?.roundId ?? null
+  const clientNow = useNow(1_000, props.now)
+  // Open while a report is still accepted (D6), or to say thanks once it was.
+  const sheetAllowed = canReport(state, clientNow) || (state.reported && state.phase !== 'landing' && state.phase !== 'searching')
+  const windowClosed = state.notice?.code === 'report.window_closed'
+  return (
+    <>
+      <PhaseScreen {...props} onReport={() => setReportFor(roundId)} />
+      {(sheetAllowed || windowClosed) && roundId !== null && reportFor === roundId ? (
+        <div className="report-overlay">
+          <ReportSheet
+            onReport={actions.report}
+            onClose={() => setReportFor(null)}
+            reported={state.reported}
+            problem={windowClosed ? gameErrorText('report.window_closed') : null}
+          />
+        </div>
+      ) : null}
+    </>
+  )
+}
+
+function PhaseScreen({
+  state,
+  actions,
+  ageConfirmed,
+  onAgeConfirmedChange,
+  now,
+  onReport,
+}: GameScreensProps & { onReport: () => void }) {
   const notice = state.notice ? gameErrorText(state.notice.code) : null
   switch (state.phase) {
     case 'landing':
@@ -44,7 +82,7 @@ export function GameScreens({ state, actions, ageConfirmed, onAgeConfirmedChange
         />
       )
     case 'chatting':
-      return <ChatRoom state={state} actions={actions} {...(now ? { now } : {})} />
+      return <ChatRoom state={state} actions={actions} onReport={onReport} {...(now ? { now } : {})} />
     case 'error':
       return (
         <ErrorScreen
@@ -55,34 +93,17 @@ export function GameScreens({ state, actions, ageConfirmed, onAgeConfirmedChange
           {...(now ? { now } : {})}
         />
       )
-    default:
-      // Placeholders until FE-04 builds the vote and reveal screens.
+    case 'voting':
+      return <VoteScreen state={state} actions={actions} onReport={onReport} {...(now ? { now } : {})} />
+    case 'revealed':
       return (
-        <main className="screen">
-          <header>
-            <Wordmark />
-          </header>
-          <ConnectionNotice connection={state.connection} />
-          {state.phase === 'voting' && state.roundEnd ? <RoundEndNotice reason={state.roundEnd.reason} /> : null}
-          {notice ? <Notice onDismiss={actions.dismiss}>{notice}</Notice> : null}
-          <p>{`Phase: ${state.phase}`}</p>
-          {state.phase === 'voting' ? (
-            <div className="screen-footer">
-              <button type="button" className="primary-button" onClick={() => actions.guess('human')}>
-                Human
-              </button>
-              <button type="button" className="primary-button" onClick={() => actions.guess('ai')}>
-                AI
-              </button>
-            </div>
-          ) : (
-            <div className="screen-footer">
-              <button type="button" className="primary-button" onClick={() => actions.find(ageConfirmed)}>
-                Play again
-              </button>
-            </div>
-          )}
-        </main>
+        <RevealScreen
+          state={state}
+          actions={actions}
+          ageConfirmed={ageConfirmed}
+          onReport={onReport}
+          {...(now ? { now } : {})}
+        />
       )
   }
 }
