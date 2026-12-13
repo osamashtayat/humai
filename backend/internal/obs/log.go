@@ -27,7 +27,8 @@ func NewLogger(w io.Writer, level slog.Leveler) *slog.Logger {
 
 // NewGuard wraps h so that attributes named like player text (text, message, content, body; any case, at any
 // group depth, including attributes added with With) are logged as Redacted. It's the last line of defence:
-// code must not pass player text to a logger at all.
+// code must not pass player text to a logger at all. It matches keys only: an error whose string wraps player or
+// bot text would pass straight through, so errors must never include message text (protocol errors already don't).
 func NewGuard(h slog.Handler) slog.Handler { return guard{h} }
 
 type guard struct{ inner slog.Handler }

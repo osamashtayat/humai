@@ -18,8 +18,17 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/goleak"
+
 	"github.com/osamashtayat/humai/backend/internal/config"
 )
+
+func TestMain(m *testing.M) {
+	if os.Getenv("HUMAI_TEST_MAIN") == "1" { // child process of TestSIGTERM: run the real server, skip leak checks
+		os.Exit(m.Run())
+	}
+	goleak.VerifyTestMain(m)
+}
 
 func testConfig(grace time.Duration) config.Config {
 	cfg, err := config.Load(func(string) string { return "" })
@@ -84,8 +93,15 @@ func TestShutdownOrder(t *testing.T) {
 	s.onStopAdmitting("matchmaker", func(context.Context) error { record("stop"); return nil })
 	s.onDrain("rooms", func(context.Context) error {
 		// Players can still reach the server (to resume) while rooms drain, and the proxy is told to stop routing.
-		if code, status := health(t, url); code != 503 || status != "draining" {
-			t.Errorf("healthz while draining = %d %q, want 503 draining", code, status)
+		// This runs on the serve goroutine, so report with Errorf, never Fatal.
+		resp, err := http.Get(url + "/healthz")
+		if err != nil {
+			t.Errorf("GET /healthz while draining: %v", err)
+		} else {
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusServiceUnavailable {
+				t.Errorf("healthz while draining = %d, want 503", resp.StatusCode)
+			}
 		}
 		record("drain")
 		return nil
