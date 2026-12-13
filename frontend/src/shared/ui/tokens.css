@@ -1,0 +1,65 @@
+/*
+ * Neutral design tokens (FE-00). FE-08 replaces the values with docs/design.md (Ink & Paper) and self-hosted fonts;
+ * the names already match design.md so components written before then don't change.
+ * No external URLs in this file or anywhere else: the app makes no third-party requests.
+ */
+:root {
+  --paper: #ffffff;
+  --ink: #1a1a1a;
+  --white: #ffffff;
+  --muted: #5c5c5c;
+  --track: #dddddd;
+  --ink-muted: #c4c4c4;
+  --ink-faint: #8f8f8f;
+
+  --font-display: Georgia, serif;
+  --font-body: system-ui, sans-serif;
+
+  --radius: 2px;
+  --rule: 1px solid var(--ink);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --gutter: 24px;
+  --focus-ring: 2px solid var(--ink);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.4 var(--font-body);
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.app {
+  padding: var(--gutter);
+}
+
+.wordmark {
+  margin: 0;
+  font: 28px/1 var(--font-display);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

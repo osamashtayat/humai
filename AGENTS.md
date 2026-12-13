@@ -25,7 +25,18 @@ go run ./cmd/m0probe             # live: needs ANTHROPIC_API_KEY / OPENROUTER_AP
 go run ./cmd/wsprobe server      # WebSocket capacity probe (then `client` in another terminal)
 ```
 
-CI (`.github/workflows/ci.yml`) runs format, vet, race tests and a fake probe run on every PR and push to `main`.
+From `frontend/` (Node 22; details in [frontend/README.md](frontend/README.md)):
+
+```bash
+npm ci
+npm run typecheck && npm run lint && npm test
+npm run build && npm run check:dist   # no mock code or third-party references in the build
+npm run protocol:check                # generated protocol types match contracts/ (after `npm run protocol:types`)
+npm run dev                           # MSW mocks; VITE_MOCKS=off proxies /ws and /api to the Go server
+```
+
+CI (`.github/workflows/ci.yml`) runs all of the above (backend: format, vet, race tests, a fake probe run; frontend:
+drift check, types, lint, tests, build, dist check) on every PR and push to `main`.
 
 ## 2. Rules that already apply
 
