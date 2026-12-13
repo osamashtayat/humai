@@ -418,7 +418,7 @@ D1–D12, ADR-0001.
   decision 2); a failing model fails over once and opens its breaker; a cancelled context aborts the HTTP call.
 - **Tests:** adapters against `httptest` servers (golden request bodies, error mapping); router and breaker with the fake.
 
-### BE-10 — Persona, prompt rendering and message mechanics · `In review`
+### BE-10 — Persona, prompt rendering and message mechanics · `Done (PR #27)`
 - **Objective:** who the bot is and what reaches the player (plan §4.3, §4.4; D5).
 - **Deps:** BE-02. **Modules:** `backend/internal/persona/`, `backend/prompts/` (ADR-0002).
 - **Scope:** in: **prompt files reach the binary**: `go:embed` can't read `../prompts`, so decide and record (an ADR) one
