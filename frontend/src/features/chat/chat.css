@@ -1,0 +1,233 @@
+/* Chat room (design.md §3–4.3). Layout only; FE-08 sets the final look. */
+.screen.chat {
+  position: relative;
+  height: 100dvh;
+  min-height: 0;
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  gap: var(--space-3);
+}
+
+.timer-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--track);
+}
+
+.timer-bar-fill {
+  height: 100%;
+  background: var(--ink);
+  transform-origin: left;
+  transition: transform 250ms linear;
+}
+
+.timer {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-5);
+  margin: 0;
+}
+
+.timer-digits {
+  font: 500 20px/1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-low .timer-digits {
+  font-weight: 600;
+}
+
+.chat-header {
+  border-bottom: var(--rule);
+  padding-bottom: var(--space-3);
+}
+
+.chat-subline {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.chat-subline em {
+  font-family: var(--font-display);
+  font-style: italic;
+}
+
+.messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bubble {
+  max-width: 78%;
+  padding: 9px 13px;
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.bubble.partner {
+  align-self: flex-start;
+  background: var(--white);
+  border: var(--rule);
+}
+
+.own-message {
+  align-self: flex-end;
+  max-width: 78%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.own-message .bubble {
+  max-width: 100%;
+}
+
+.bubble.own {
+  background: var(--ink);
+  color: var(--paper);
+  border: 1px solid var(--ink);
+}
+
+.own-message.pending .bubble.own {
+  opacity: 0.55;
+}
+
+.own-message.rejected .bubble.own,
+.own-message.failed .bubble.own {
+  opacity: 1;
+  background: var(--paper);
+  color: var(--ink);
+  border-style: dashed;
+}
+
+.bubble-status {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+}
+
+.text-button.inline {
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+.typing {
+  display: flex;
+  gap: 4px;
+  padding: 14px 13px;
+}
+
+.typing span {
+  width: 6px;
+  height: 6px;
+  background: var(--ink);
+  animation: typing-pulse 1.2s infinite;
+}
+
+.typing span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.typing span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes typing-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typing span:nth-child(2) {
+    opacity: 0.55;
+  }
+
+  .typing span:nth-child(3) {
+    opacity: 0.25;
+  }
+}
+
+.chat-footer {
+  border-top: var(--rule);
+  padding-top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.chat-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.guess p {
+  margin: var(--space-1) 0 0;
+}
+
+.outline-button {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: 500 15px/1 var(--font-body);
+  cursor: pointer;
+}
+
+.outline-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.composer-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.composer-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  border: var(--rule);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font: 16px/1.4 var(--font-body);
+}
+
+.send-button {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+}
+
+.send-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.byte-counter,
+.composer-problem {
+  margin: 0;
+  color: var(--muted);
+}

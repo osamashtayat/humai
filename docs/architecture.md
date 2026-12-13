@@ -1,0 +1,99 @@
+# Architecture guide
+
+The rules for where code goes and what may depend on what. This guide is for people and coding agents alike. Read the
+section for the part you're changing before you edit it. [plan.md](plan.md) §1 explains the design. This guide says what a
+change must keep true. A check enforces each rule that has a name in `code font` (OPS-09 for the backend, OPS-11 for
+the frontend). Until those land, the [architecture reviewer](../.claude/agents/architecture-reviewer.md) and the owner
+check them by hand.
+
+## Backend
+
+### Package map
+
+One module, `backend/`. `cmd/<name>/` holds the programs and `internal/<name>/` holds one package per concern. Packages
+marked *planned* don't exist yet. The task that creates one follows this map, or changes this guide in the same PR if
+the map is wrong.
+
+| Package | Owns | Task |
+|---|---|---|
+| `cmd/server` | Wiring only: config → logger → dependencies → `http.Server` → graceful shutdown | BE-02 |
+| `cmd/m0probe`, `cmd/wsprobe` | M0 spike tools; kept for re-runs, not part of the server | OPS-00 |
+| `cmd/evals`, `cmd/loadgen` | Eval runner and synthetic WebSocket clients (*planned*) | BE-12, BE-20 |
+| `internal/config` | Environment → typed `Config`, validated at startup | BE-02 |
+| `internal/obs` | The guarded JSON logger; later `/metrics` and pprof | BE-02, BE-19 |
+| `internal/protocol` | Wire types, strict decode, encode, error codes; matches `contracts/protocol.schema.json` | BE-01 |
+| `internal/ratelimit` | Token buckets, client IP from trusted proxies, IP hashing | BE-03, BE-17 |
+| `internal/ws` | Upgrade, admission, read and write pumps, the per-connection `Player` handle | BE-03 |
+| `internal/matchmaker` | The queue actor, pairing, fallback timing (*planned*) | BE-04 |
+| `internal/session` | Rooms: seats, clock, votes, reveal, resume (*planned*) | BE-05, BE-06 |
+| `internal/bot` | The bot driver: pacing, interruption, opener, leaving (*planned*) | BE-07, BE-11 |
+| `internal/persona` | Persona tuples, prompt rendering, message mechanics (*planned*) | BE-10 |
+| `internal/ai` | `Request`, `Reply`, `Provider`, the router, breaker and budget (*planned*) | BE-08, BE-09 |
+| `internal/ai/openaicompat`, `internal/ai/anthropic`, `internal/ai/fake` | One provider adapter each (*planned*) | BE-08 |
+| `internal/analytics` | Round outcomes, the SQLite writer, stats (*planned*) | BE-14, BE-15 |
+| `internal/moderation` | Text filter, URL and spam rules (*planned*) | BE-16 |
+
+### Imports
+
+Imports point from the outside of the system (transport) toward its leaves. Anything not forbidden below is allowed.
+Prefer a small interface declared by the consumer over a new import (plan §1.2).
+
+| Package | Never imports | Why |
+|---|---|---|
+| `protocol`, `config`, `obs`, `ratelimit` | Any other `internal/` package | They are leaves that everything else may use. |
+| `ws` | `matchmaker`, `session`, `bot`, `persona`, `ai/...`, `analytics`, `moderation` | No game logic in `ws`: it hands decoded events to the `Owner` it was given. |
+| `ai` | Its adapters, `bot`, `session`, `matchmaker`, `ws` | The router only knows the `Provider` interface. The wiring registers the adapters. |
+| `bot` | `ws`, `matchmaker`, `analytics`, the `ai/...` adapters | The bot talks to its room through channels and to the LLM only through the router. |
+| `analytics` | `ws`, `matchmaker`, `session`, `bot`, `ai/...` | It receives finished round outcomes as values. |
+| Every package outside `cmd/` | `ai/openaicompat`, `ai/anthropic`, `ai/fake` | `ai.Router` is the only caller of providers. Only the wiring builds the adapters. Tests may use `ai/fake`. |
+
+The rule is `imports`. Test files follow the same table, except that any test may import `ai/fake`.
+
+### Rules for every package
+
+- `env-access`: Only `internal/config` and a `cmd/*/main.go` read the environment. Everything else gets its settings
+  from `config.Config` through its constructor.
+- `init-func`: No `init()` functions. Build what you need in a constructor or in `main`.
+- `package-state`: No package-level variables under `internal/`, except sentinel errors (`var ErrX = errors.New(...)`),
+  interface checks (`var _ I = (*T)(nil)`), `regexp.MustCompile` and `//go:embed`. State belongs to the goroutine that
+  owns it (plan §3.1). A read-only table goes in a function, a `switch`, or a constant.
+- `process-exit`: Only `cmd/*/main.go` calls `os.Exit`, `log.Fatal` or `log.Panic`. Everywhere else, return an error.
+- `logger`: Only `internal/obs` builds a logger, and `cmd/*` gets it from there. Elsewhere, take a `*slog.Logger` in the
+  constructor. Don't call `slog.New`, `slog.SetDefault` or the top-level `slog.Info` family, and don't import the standard
+  `log` package under `internal/`. The logger from `obs.NewLogger` is the one that redacts player text.
+- `package-doc`: Every package has a doc comment (`// Package x ...` or, in `cmd/`, `// Command x ...`) that says what it
+  owns. Read it before you edit the package. This replaces per-package READMEs.
+
+These rules hold by convention, so a check would only give advice: actors own their state, `context.Context` comes first
+on anything that blocks, errors are values wrapped with `%w`, and no player text goes into an error string. The
+architecture reviewer checks them.
+
+### Exceptions
+
+If a rule has to give way, mark the line with a comment that names the rule and gives the reason:
+
+```go
+//archcheck:allow package-state: read-only lookup table built once
+var forbiddenKeys = map[string]bool{...}
+```
+
+The check accepts the line only with a reason. The reviewer and the owner see every new exception in the diff. There's
+no baseline file: the codebase is small, so fix existing violations or mark them.
+
+## Prompts
+
+- `prompt-version`: A `prompts/<name>.vN.md` file that is on `main` is never changed or deleted. A change is a new
+  `vN+1`. CI enforces this (OPS-10).
+- Player text is only ever a user message. It is never formatted into a prompt or template (plan §4.3).
+
+## Frontend
+
+Read [plan.md](plan.md) §1.2 and §1.3, and [frontend/README.md](../frontend/README.md). ESLint already enforces these
+rules:
+
+- Only `src/shared/socket/` (and the mocks) touch `WebSocket`.
+- MSW is imported only in `src/mocks/` and tests.
+- `src/shared/protocol/` is generated from the contract and never hand-edited (`npm run protocol:check`).
+
+The layer rules between `app/`, `features/` and `shared/` are added here by OPS-11, once the phase screens (FE-02,
+FE-03, FE-06) have merged, so they describe the imports those screens actually need.

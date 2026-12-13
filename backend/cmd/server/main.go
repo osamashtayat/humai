@@ -15,6 +15,8 @@ import (
 
 	"github.com/osamashtayat/humai/backend/internal/config"
 	"github.com/osamashtayat/humai/backend/internal/obs"
+	"github.com/osamashtayat/humai/backend/internal/ratelimit"
+	"github.com/osamashtayat/humai/backend/internal/ws"
 )
 
 func main() {
@@ -36,6 +38,20 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 
 	srv := newServer(cfg, logger)
 
+	hasher := ratelimit.NewIPHasher() // fresh salt per process; hashes are never stored
+	sockets := ws.NewHandler(ws.Options{
+		MaxConns:       cfg.MaxConcurrentUsers,
+		MaxConnsPerIP:  cfg.MaxConnsPerIP,
+		AllowedOrigins: cfg.AllowedOrigins,
+		ClientIP:       ratelimit.NewClientIP(cfg.TrustedProxies).From,
+		HashIP:         hasher.Hash,
+		Lobby:          lobby{}, // BE-04 replaces this with the matchmaker
+		Logger:         logger,
+	})
+	srv.handle("GET /ws", sockets)
+	srv.onStopAdmitting("ws", sockets.StopAdmitting)
+	srv.onFlush("ws", sockets.Close) // after the rooms drained: close what's left with 1001
+
 	// Metrics (BE-19). Each feature registers its own numbers here as it lands, from its Stats() or counters:
 	//   ws: humai_connections_open, humai_rejected_messages_total{code}   matchmaker: humai_queue_length,
 	//   humai_rounds_total{partner}, humai_ai_share_real   rooms: humai_rooms_open{kind}   ai: humai_llm_calls_total{model},
@@ -43,6 +59,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	//   analytics: humai_analytics_dropped_total
 	metrics := obs.NewRegistry()
 	obs.RegisterRuntime(metrics, time.Now())
+	metrics.GaugeFunc("humai_connections_open", "Open game WebSockets.", func() float64 { return float64(sockets.Open()) })
 	metrics.GaugeFunc("humai_draining", "1 while the server is shutting down.", func() float64 {
 		if srv.draining.Load() {
 			return 1

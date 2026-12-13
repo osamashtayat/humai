@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -32,6 +34,13 @@ const (
 	KeyAnthropicAPIKey  = "ANTHROPIC_API_KEY"
 	KeyOpenRouterAPIKey = "OPENROUTER_API_KEY"
 
+	// WebSocket transport and admission (BE-03).
+	KeyMaxConcurrentUsers = "MAX_CONCURRENT_USERS"
+	KeyMaxConnsPerIP      = "MAX_CONNS_PER_IP"
+	KeyTrustedProxies     = "TRUSTED_PROXIES"
+	KeyAllowedOrigins     = "ALLOWED_ORIGINS"
+	// Matchmaker (BE-04).
+	KeyAITargetShare = "AI_TARGET_SHARE"
 	// Metrics and profiling (BE-19).
 	KeyMetricsAddr = "METRICS_ADDR"
 )
@@ -39,6 +48,8 @@ const (
 // Keys lists every key Load reads, in .env.example order.
 var Keys = []string{
 	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
+	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins,
+	KeyAITargetShare,
 	KeyMetricsAddr,
 }
 
@@ -46,7 +57,11 @@ var Keys = []string{
 const (
 	DefaultHTTPAddr      = ":8080"
 	DefaultShutdownGrace = 150 * time.Second // plan §3.5: running rooms get up to 150 s to finish
-	DefaultMetricsAddr   = "127.0.0.1:9090"  // loopback: /metrics and pprof never face the internet by default
+
+	DefaultMaxConcurrentUsers = 12000            // plan §0.1: the launch target for one VPS
+	DefaultMaxConnsPerIP      = 3                // plan §5.2
+	DefaultAITargetShare      = 0.5              // D1: a real 50% mix
+	DefaultMetricsAddr        = "127.0.0.1:9090" // loopback: /metrics and pprof never face the internet by default
 )
 
 // Config is the validated server configuration.
@@ -59,6 +74,17 @@ type Config struct {
 	AnthropicAPIKey  string
 	OpenRouterAPIKey string
 
+	// MaxConcurrentUsers caps open WebSockets; over it a connection gets an in-band server.busy (plan §5.2).
+	MaxConcurrentUsers int
+	// MaxConnsPerIP caps open WebSockets per client IP hash.
+	MaxConnsPerIP int
+	// TrustedProxies are the ranges whose X-Forwarded-For is believed. Empty: none, the TCP peer is the client.
+	TrustedProxies []netip.Prefix
+	// AllowedOrigins are extra Origin host patterns allowed to open a WebSocket (coder/websocket OriginPatterns,
+	// e.g. "localhost:5173"). The server's own host is always allowed.
+	AllowedOrigins []string
+	// AITargetShare is the real share of rounds with an AI partner the matchmaker aims for (D1).
+	AITargetShare float64
 	// MetricsAddr is the admin listener for /metrics (and pprof when it is a loopback address). Empty: disabled.
 	MetricsAddr string
 }
@@ -74,7 +100,11 @@ func Load(getenv func(string) string) (Config, error) {
 		AIProvider:       AIProviderFake,
 		AnthropicAPIKey:  get(KeyAnthropicAPIKey),
 		OpenRouterAPIKey: get(KeyOpenRouterAPIKey),
-		MetricsAddr:      DefaultMetricsAddr,
+
+		MaxConcurrentUsers: DefaultMaxConcurrentUsers,
+		MaxConnsPerIP:      DefaultMaxConnsPerIP,
+		AITargetShare:      DefaultAITargetShare,
+		MetricsAddr:        DefaultMetricsAddr,
 	}
 	var errs []error
 	bad := func(key, format string, args ...any) {
@@ -141,6 +171,50 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 
+	positive := func(key string, max int, dst *int) {
+		v := get(key)
+		if v == "" {
+			return
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > max {
+			bad(key, "%q is not a whole number from 1 to %d", v, max)
+			return
+		}
+		*dst = n
+	}
+	positive(KeyMaxConcurrentUsers, 1_000_000, &cfg.MaxConcurrentUsers)
+	positive(KeyMaxConnsPerIP, 1000, &cfg.MaxConnsPerIP)
+
+	for _, item := range list(get(KeyTrustedProxies)) {
+		p, err := netip.ParsePrefix(item)
+		if err != nil {
+			a, aerr := netip.ParseAddr(item) // a bare address means just that address
+			if aerr != nil {
+				bad(KeyTrustedProxies, "%q is not a CIDR range or an IP address", item)
+				continue
+			}
+			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
+		}
+		cfg.TrustedProxies = append(cfg.TrustedProxies, p.Masked())
+	}
+	for _, item := range list(get(KeyAllowedOrigins)) {
+		if strings.Contains(item, "://") || strings.Contains(item, "/") {
+			bad(KeyAllowedOrigins, "%q must be a host pattern like example.com or localhost:5173, without scheme or path", item)
+			continue
+		}
+		cfg.AllowedOrigins = append(cfg.AllowedOrigins, item)
+	}
+
+	if v := get(KeyAITargetShare); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(f) || f < 0 || f > 1 {
+			bad(KeyAITargetShare, "%q is not a number from 0 to 1", v)
+		} else {
+			cfg.AITargetShare = f
+		}
+	}
+
 	if cfg.MetricsAddr != "" && cfg.MetricsAddr == cfg.HTTPAddr && !strings.HasSuffix(cfg.HTTPAddr, ":0") {
 		bad(KeyMetricsAddr, "must not be the public %s: /metrics and pprof would be on the internet", KeyHTTPAddr)
 	}
@@ -160,6 +234,22 @@ func (c Config) LogValue() slog.Value {
 		slog.String("aiProvider", string(c.AIProvider)),
 		slog.Bool("anthropicKeySet", c.AnthropicAPIKey != ""),
 		slog.Bool("openRouterKeySet", c.OpenRouterAPIKey != ""),
+		slog.Int("maxConcurrentUsers", c.MaxConcurrentUsers),
+		slog.Int("maxConnsPerIP", c.MaxConnsPerIP),
+		slog.Any("trustedProxies", c.TrustedProxies),
+		slog.Any("allowedOrigins", c.AllowedOrigins),
+		slog.Float64("aiTargetShare", c.AITargetShare),
 		slog.String("metricsAddr", c.MetricsAddr),
 	)
+}
+
+// list splits a comma-separated value, dropping empty items.
+func list(v string) []string {
+	var out []string
+	for item := range strings.SplitSeq(v, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
 }

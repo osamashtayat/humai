@@ -219,7 +219,7 @@ func TestSIGTERM(t *testing.T) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != 200 || !strings.Contains(string(body), "humai_draining 0") || !strings.Contains(string(body), "go_goroutines ") {
+	if resp.StatusCode != 200 || !strings.Contains(string(body), "humai_draining 0") || !strings.Contains(string(body), "humai_connections_open 0") || !strings.Contains(string(body), "go_goroutines ") {
 		t.Fatalf("/metrics = %d:\n%s", resp.StatusCode, body)
 	}
 	for _, path := range []string{"/metrics", "/debug/pprof/"} {

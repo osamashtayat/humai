@@ -241,6 +241,8 @@ Nothing else has state. A `Player` (per connection) is a small struct the read p
 
 ### 3.2 Matchmaker actor
 
+> Implemented in BE-04 (`internal/matchmaker`). Differences from this sketch: outcomes go to a `Sink` interface instead of a per-ticket `Result` chan; callers' operations share one ordered inbox so a Cancel never overtakes its Enqueue; `Requeue` puts a ghost-match survivor back at the head with its original queue time and deadline; reveal times come from two histograms (real pairing waits for human floors, shown human waits for AI reveals) so neither feeds on itself.
+
 ```go
 type Ticket struct {
     ID       uint64
@@ -434,7 +436,7 @@ Checks: `maxWordsPerBubble`, `maxBubbles`, `noEmDash`, `mustNotContain` (assista
 
 ### 5.2 Admission control (in `ws`, before upgrade)
 
-- `atomic.Int64` count of connections. Over `MAX_CONCURRENT_USERS`, it returns HTTP 503 before the upgrade, and the client shows "Server busy, try again shortly" with `retryAfter`.
+- A count of connections. Over `MAX_CONCURRENT_USERS`, the server upgrades, sends `error{server.busy, retryAfterSec}` and closes with 1013, because a browser can't read the status of a refused upgrade (issue #18); the client shows "Server busy, try again shortly" with the countdown. Only past a cap on these refusal sockets does it answer a plain 503.
 - A per-IP-hash connection cap (e.g. 3) and a per-IP token bucket on `find_session` (e.g. 30 rounds an hour).
 - AI capacity: a counting semaphore `AI_MAX_CONCURRENT_ROOMS`. When it's full, AI-target tickets become human-target. If those then fall back and the AI is still full, the player gets `server.ai_capacity` with `retryAfter`, honestly, instead of an unbounded bill.
 - Client IP: from `CF-Connecting-IP`/`X-Forwarded-For` **only when the request comes from a trusted proxy range**. This is Ithaca's `EdgeClientAddress` lesson: a Cloudflare address alone proves nothing.
