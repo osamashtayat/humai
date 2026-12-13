@@ -78,15 +78,15 @@ change opens an issue labelled `contract` and keeps going on mocks of what exist
 
 ---
 
-## Done or in review
+## Done
 
-### OPS-00 — M0 spikes: model and WebSocket probes, prompt v2, findings · `In review (PR #1)`
+### OPS-00 — M0 spikes: model and WebSocket probes, prompt v2, findings · `Done (PR #1)`
 - **Objective:** check the spec's claims with real calls before building (plan §0, §7 M0).
 - **Result:** ADR-0001: GLM dropped (D4); DeepSeek `reasoning.effort: "none"`, Haiku `thinking: disabled`; reply format
   **lines** for every model; `partner.v2`; DeepSeek via OpenRouter `["deepinfra/fp8", "fireworks"]`; 12k WebSockets at
   ~36 KB each. Probes stay in `backend/cmd/m0probe` and `backend/cmd/wsprobe`.
 
-### OPS-01 — Backlog for M1–M7 · `In review (PR #2)`
+### OPS-01 — Backlog for M1–M7 · `Done (PR #2)`
 - **Objective:** this file, so any agent can pick up the next task without the conversation that produced the plan.
 - **Modules:** `docs/backlog.md`, `AGENTS.md`.
 
