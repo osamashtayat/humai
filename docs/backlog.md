@@ -268,7 +268,7 @@ D1–D12, ADR-0001.
 - **Acceptance:** all npm checks green in CI; a production build contains no mock code; the drift check fails if the
   generated types are stale.
 
-### FE-01 — Game socket and state machine · `In review`
+### FE-01 — Game socket and state machine · `Done (PR #13)`
 - **Objective:** the one way the UI talks to the server, and the one place phases change (plan §1.3).
 - **Deps:** BE-01, FE-00. **Modules:** `src/shared/socket/useGameSocket.ts`, `src/features/game/gameReducer.ts`,
   `src/features/game/useGame.ts`, `src/mocks/`.
