@@ -203,7 +203,15 @@ func (r *Room) settleGhosts(ctx context.Context) {
 
 func (r *Room) handle(ctx context.Context, m roomMsg, now time.Time) {
 	s, o := r.seatOf(m.from)
-	if s == nil || s.phase == phaseDone {
+	if s == nil {
+		return
+	}
+	if s.phase == phaseDone {
+		// The seat is back with the lobby, but this event crossed the hand-back (find_session right after the
+		// reveal, say): the lobby answers it.
+		if m.ev != nil && s.conn != nil {
+			r.lobby.handle(s.conn, m.ev)
+		}
 		return
 	}
 	if !r.started {
@@ -327,9 +335,9 @@ func (r *Room) reveal(s *seat) {
 		correct := *s.guess == protocol.GuessHuman
 		res.Correct = &correct
 	}
-	s.send(res)
 	s.phase = phaseDone
-	r.lobby.release(s.conn)
+	r.lobby.release(s.conn) // first, so a find_session sent on seeing the reveal reaches the lobby
+	s.send(res)
 }
 
 func (r *Room) tick(ctx context.Context, now time.Time) {

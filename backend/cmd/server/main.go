@@ -67,6 +67,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	srv.handle("GET /ws", sockets)
 	srv.onStopAdmitting("ws", sockets.StopAdmitting)
 	srv.onStopAdmitting("matchmaker", mm.StopAdmitting) // new find_session → server.busy
+	srv.onStopAdmitting("rooms", lobby.StopAdmitting)   // no new rooms; late pairs get server.busy
 	srv.onDrain("rooms", lobby.Wait)                    // running rounds finish, up to SHUTDOWN_GRACE
 	srv.onFlush("ws", sockets.Close)                    // after the rooms drained: close what's left with 1001
 	srv.onFlush("rooms", lobby.Stop)

@@ -72,6 +72,8 @@ What the server does in a round, beyond the event tables above.
 | No vote by `voteEndsAt` | `reveal_result` with `yourGuess` and `correct` null (D12) |
 | `leave_session` after 45 s, or the socket closes during the round | no reveal for the leaver; a partner still chatting gets `round_end{partner_left}` and its own vote window. The 15 s resume grace comes with BE-06 |
 | After `reveal_result` | the round is over for you; `find_session` starts a new one |
+| Your partner left (`round_end{partner_left}`) before 45 s | you are in the vote window; a `leave_session` then gets `leave.too_early` and changes nothing, so vote or wait |
+| Server shutting down | `find_session` gets `error{server.busy, retryAfterSec}`; a round already running finishes |
 
 Until BE-07 seats a bot, a player whose outcome is an AI round gets `error{server.ai_capacity, retryAfterSec}`, and a
 `resume` always gets `error{session.expired}` (BE-06). `report` is ignored until BE-18.

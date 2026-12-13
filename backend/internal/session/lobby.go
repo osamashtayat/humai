@@ -66,9 +66,10 @@ type Lobby struct {
 	stop context.CancelFunc
 	wg   sync.WaitGroup
 
-	mu      sync.Mutex // small maps only; nothing slow happens under it
-	waiting map[uint64]Conn
-	inRoom  map[uint64]*Room
+	mu       sync.Mutex // a routing table, not game state (ADR-0003); nothing slow happens under it
+	waiting  map[uint64]Conn
+	inRoom   map[uint64]*Room
+	draining bool // shutdown: no new rooms, so the drain waits for a fixed set
 
 	roomsOpen atomic.Int64
 }
@@ -109,6 +110,15 @@ func (l *Lobby) UseQueue(q Queue) { l.queue = q }
 // RoomsOpen is the number of running rooms, for /metrics.
 func (l *Lobby) RoomsOpen() int64 { return l.roomsOpen.Load() }
 
+// StopAdmitting is the shutdown hook: from now on find_session gets server.busy and no new room opens (a pair the
+// matchmaker still makes is refused the same way), so Wait has a fixed set of rooms to wait for.
+func (l *Lobby) StopAdmitting(context.Context) error {
+	l.mu.Lock()
+	l.draining = true
+	l.mu.Unlock()
+	return nil
+}
+
 // Wait blocks until every running room has finished or ctx ends (shutdown drain, plan §3.5).
 func (l *Lobby) Wait(ctx context.Context) error {
 	done := make(chan struct{})
@@ -147,6 +157,11 @@ func (l *Lobby) handle(c Conn, ev protocol.ClientEvent) {
 			l.mu.Unlock()
 			return
 		}
+		if l.draining {
+			l.mu.Unlock()
+			c.Send(l.busy())
+			return
+		}
 		l.waiting[c.ID()] = c
 		l.mu.Unlock()
 		c.Send(protocol.Searching{})
@@ -155,7 +170,7 @@ func (l *Lobby) handle(c Conn, ev protocol.ClientEvent) {
 			delete(l.waiting, c.ID())
 			l.mu.Unlock()
 			if !errors.Is(err, context.Canceled) {
-				c.Send(protocol.ErrorEvent{Code: protocol.ErrServerBusy, RetryAfterSec: l.retryAfter()})
+				c.Send(l.busy())
 			}
 		}
 	case protocol.CancelSearch:
@@ -207,6 +222,15 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 		return
 	}
 	b := l.take(o.B.ID)
+	if l.draining {
+		l.mu.Unlock()
+		for _, c := range []Conn{a, b} {
+			if c != nil {
+				c.Send(l.busy())
+			}
+		}
+		return
+	}
 	r := newRoom(l, o, a, b)
 	for _, c := range []Conn{a, b} {
 		if c != nil {
@@ -214,9 +238,9 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 			c.SetOwner(r)
 		}
 	}
+	l.wg.Add(1) // under mu, and never after StopAdmitting, so it can't race Wait
 	l.mu.Unlock()
 	l.roomsOpen.Add(1)
-	l.wg.Add(1)
 	go func() {
 		defer l.wg.Done()
 		defer l.roomsOpen.Add(-1)
@@ -242,19 +266,30 @@ func (l *Lobby) release(c Conn) {
 	c.SetOwner(l)
 }
 
-// requeue puts the survivor of a ghost match back at the head of the queue (plan §3.2).
+// requeue puts the survivor of a ghost match back at the head of the queue (plan §3.2). It stays the room's until
+// the Requeue is posted, so a Cancel for a socket that closes meanwhile can't overtake the Requeue.
 func (l *Lobby) requeue(ctx context.Context, c Conn, t matchmaker.Ticket, queuedAt, deadline time.Time) {
 	l.mu.Lock()
+	l.waiting[c.ID()] = c // before Requeue: the next outcome for this ticket must find it
+	l.mu.Unlock()
+	err := l.queue.Requeue(ctx, t, queuedAt, deadline)
+	l.mu.Lock()
 	delete(l.inRoom, c.ID())
-	l.waiting[c.ID()] = c
+	if err != nil {
+		delete(l.waiting, c.ID())
+	}
 	l.mu.Unlock()
 	c.SetOwner(l)
-	if err := l.queue.Requeue(ctx, t, queuedAt, deadline); err != nil {
-		l.mu.Lock()
-		delete(l.waiting, c.ID())
-		l.mu.Unlock()
-		c.Send(protocol.ErrorEvent{Code: protocol.ErrServerBusy, RetryAfterSec: l.retryAfter()})
+	switch {
+	case err != nil:
+		c.Send(l.busy())
+	case c.Context().Err() != nil: // closed while it was being requeued; its Disconnected may have gone to the room
+		l.gone(c)
 	}
+}
+
+func (l *Lobby) busy() protocol.ErrorEvent {
+	return protocol.ErrorEvent{Code: protocol.ErrServerBusy, RetryAfterSec: l.retryAfter()}
 }
 
 func (l *Lobby) retryAfter() int { return int(l.opts.RetryAfter / time.Second) }

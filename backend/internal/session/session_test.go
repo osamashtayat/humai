@@ -415,13 +415,14 @@ func TestLobby(t *testing.T) {
 			t.Fatalf("ai outcome: %+v", e)
 		}
 
-		// A matchmaker that stopped admitting (shutdown) means server.busy.
+		// A matchmaker that stopped admitting means server.busy.
 		q.err = matchmaker.ErrStopped
 		a.do(protocol.FindSession{AgeConfirmed: true})
 		evs := a.take()
 		if len(evs) != 2 || evs[1].(protocol.ErrorEvent).Code != protocol.ErrServerBusy {
 			t.Fatalf("events %v", types(evs))
 		}
+		q.err = nil
 
 		a.do(protocol.Resume{Token: "0123456789abcdef", LastSeq: 3})
 		if e := only[protocol.ErrorEvent](t, a.take()); e.Code != protocol.ErrSessionExpired {
@@ -429,7 +430,6 @@ func TestLobby(t *testing.T) {
 		}
 
 		// A socket that closes while queued cancels its ticket.
-		q.err = nil
 		a.do(protocol.FindSession{AgeConfirmed: true})
 		l.gone(a)
 		if len(q.cancelled) != 2 {
@@ -556,5 +556,62 @@ func TestEachSeatEndsOnce(t *testing.T) {
 		}
 		finish(t, l)
 		a.cancel()
+	})
+}
+
+// After StopAdmitting no new round opens: find_session and late pairs get server.busy, running rooms finish.
+func TestDrain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, _, a, b := start(t)
+		c, d := newConn(3, l), newConn(4, l)
+		c.do(protocol.FindSession{AgeConfirmed: true})
+		c.take()
+		if err := l.StopAdmitting(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		d.do(protocol.FindSession{AgeConfirmed: true})
+		if e := only[protocol.ErrorEvent](t, d.take()); e.Code != protocol.ErrServerBusy {
+			t.Fatalf("find_session while draining: %+v", e)
+		}
+		l.Matched(matchmaker.Outcome{Partner: matchmaker.TargetHuman, A: matchmaker.Ticket{ID: 3},
+			B: matchmaker.Ticket{ID: 4}, RevealAt: time.Now()})
+		if e := only[protocol.ErrorEvent](t, c.take()); e.Code != protocol.ErrServerBusy {
+			t.Fatalf("pair while draining: %+v", e)
+		}
+		if l.RoomsOpen() != 1 {
+			t.Fatalf("rooms open %d, want only the running one", l.RoomsOpen())
+		}
+		say(t, a, b, "x", "still on") // the running round goes on
+		a.cancel()
+		b.cancel()
+		c.cancel()
+		d.cancel()
+		synctest.Wait()
+		finish(t, l)
+	})
+}
+
+// A find_session that crosses the hand-back after the reveal still reaches the lobby.
+func TestFindSessionCrossingRevealReachesLobby(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, _, a, b := start(t)
+		time.Sleep(120 * time.Second)
+		synctest.Wait()
+		a.take()
+		var r *Room
+		l.mu.Lock()
+		r = l.inRoom[a.id]
+		l.mu.Unlock()
+		a.do(protocol.SubmitGuess{Guess: protocol.GuessAI})
+		r.post(roomMsg{from: a.id, ev: protocol.FindSession{AgeConfirmed: true}}) // sent to the old owner
+		synctest.Wait()
+		evs := a.take()
+		if len(evs) != 2 || evs[1].EventType() != "searching" {
+			t.Fatalf("events %v, want reveal then searching", types(evs))
+		}
+		b.cancel()
+		a.cancel()
+		synctest.Wait()
+		finish(t, l)
 	})
 }
