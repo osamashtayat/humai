@@ -21,7 +21,8 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load with empty env: %v", err)
 	}
-	want := Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, ShutdownGrace: 150 * time.Second, AIProvider: AIProviderFake}
+	want := Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, ShutdownGrace: 150 * time.Second, AIProvider: AIProviderFake,
+		AITargetShare: 0.5}
 	if cfg != want {
 		t.Fatalf("defaults = %+v, want %+v", cfg, want)
 	}
@@ -56,6 +57,10 @@ func TestLoad(t *testing.T) {
 			check: func(t *testing.T, c Config) { eq(t, c.AIProvider, AIProviderLive) }},
 		{name: "live without keys", env: map[string]string{KeyAIProvider: "live"},
 			wantErr: []string{KeyAnthropicAPIKey, KeyOpenRouterAPIKey}},
+		{name: "target share", env: map[string]string{KeyAITargetShare: "0.35"},
+			check: func(t *testing.T, c Config) { eq(t, c.AITargetShare, 0.35) }},
+		{name: "target share out of range", env: map[string]string{KeyAITargetShare: "50"}, wantErr: []string{KeyAITargetShare}},
+		{name: "target share not a number", env: map[string]string{KeyAITargetShare: "half"}, wantErr: []string{KeyAITargetShare}},
 		{name: "every problem reported", env: map[string]string{KeyHTTPAddr: "x", KeyLogLevel: "x", KeyShutdownGrace: "x", KeyAIProvider: "x"},
 			wantErr: []string{KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider}},
 	}

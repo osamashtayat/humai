@@ -291,7 +291,7 @@ D1–D12, ADR-0001.
 
 ## M2 — Matchmaking and the game loop
 
-### BE-04 — Matchmaker actor · `Todo`
+### BE-04 — Matchmaker actor · `In review`
 - **Objective:** race-free pairing with the 10-second fallback, without timing tells (plan §0.2-1, §0.2-2, §3.2; D1).
 - **Deps:** BE-02. **Modules:** `backend/internal/matchmaker/`.
 - **Scope:** in: single goroutine owning a FIFO (`container/list` + map) of tickets; enqueue / cancel / expire channels;

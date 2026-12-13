@@ -31,15 +31,22 @@ const (
 	KeyAIProvider       = "AI_PROVIDER"
 	KeyAnthropicAPIKey  = "ANTHROPIC_API_KEY"
 	KeyOpenRouterAPIKey = "OPENROUTER_API_KEY"
+
+	// Matchmaker (BE-04).
+	KeyAITargetShare = "AI_TARGET_SHARE"
 )
 
 // Keys lists every key Load reads, in .env.example order.
-var Keys = []string{KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey}
+var Keys = []string{
+	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
+	KeyAITargetShare,
+}
 
 // Defaults.
 const (
 	DefaultHTTPAddr      = ":8080"
 	DefaultShutdownGrace = 150 * time.Second // plan §3.5: running rooms get up to 150 s to finish
+	DefaultAITargetShare = 0.5               // D1: a real 50% mix
 )
 
 // Config is the validated server configuration.
@@ -51,6 +58,9 @@ type Config struct {
 
 	AnthropicAPIKey  string
 	OpenRouterAPIKey string
+
+	// AITargetShare is the real share of rounds with an AI partner the matchmaker aims for (D1).
+	AITargetShare float64
 }
 
 // Load reads the configuration through getenv (os.Getenv in main, a map in tests) and validates it.
@@ -64,6 +74,7 @@ func Load(getenv func(string) string) (Config, error) {
 		AIProvider:       AIProviderFake,
 		AnthropicAPIKey:  get(KeyAnthropicAPIKey),
 		OpenRouterAPIKey: get(KeyOpenRouterAPIKey),
+		AITargetShare:    DefaultAITargetShare,
 	}
 	var errs []error
 	bad := func(key, format string, args ...any) {
@@ -116,6 +127,15 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 
+	if v := get(KeyAITargetShare); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || f < 0 || f > 1 {
+			bad(KeyAITargetShare, "%q is not a number from 0 to 1", v)
+		} else {
+			cfg.AITargetShare = f
+		}
+	}
+
 	if err := errors.Join(errs...); err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
 	}
@@ -131,5 +151,6 @@ func (c Config) LogValue() slog.Value {
 		slog.String("aiProvider", string(c.AIProvider)),
 		slog.Bool("anthropicKeySet", c.AnthropicAPIKey != ""),
 		slog.Bool("openRouterKeySet", c.OpenRouterAPIKey != ""),
+		slog.Float64("aiTargetShare", c.AITargetShare),
 	)
 }
