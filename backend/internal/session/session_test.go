@@ -1,0 +1,617 @@
+package session
+
+import (
+	"context"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"go.uber.org/goleak"
+
+	"github.com/osamashtayat/humai/backend/internal/matchmaker"
+	"github.com/osamashtayat/humai/backend/internal/protocol"
+	"github.com/osamashtayat/humai/backend/internal/ws"
+)
+
+func TestMain(m *testing.M) { goleak.VerifyTestMain(m) }
+
+type conn struct {
+	id     uint64
+	ctx    context.Context
+	cancel context.CancelFunc
+	owner  atomic.Value // ownerBox
+
+	mu  sync.Mutex
+	evs []protocol.ServerEvent
+}
+
+type ownerBox struct{ ws.Owner }
+
+func newConn(id uint64, l *Lobby) *conn {
+	c := &conn{id: id}
+	c.ctx, c.cancel = context.WithCancel(context.Background())
+	c.SetOwner(l)
+	return c
+}
+
+func (c *conn) ID() uint64               { return c.id }
+func (c *conn) IPHash() uint64           { return c.id }
+func (c *conn) Context() context.Context { return c.ctx }
+func (c *conn) SetOwner(o ws.Owner)      { c.owner.Store(ownerBox{o}) }
+func (c *conn) Send(ev protocol.ServerEvent) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.evs = append(c.evs, ev)
+	return true
+}
+
+// do delivers a client event the way the read pump does: to whoever owns the connection now.
+func (c *conn) do(ev protocol.ClientEvent) {
+	switch o := c.owner.Load().(ownerBox).Owner.(type) {
+	case *Lobby:
+		o.handle(c, ev)
+	case *Room:
+		o.post(roomMsg{from: c.id, ev: ev})
+	}
+}
+
+// take returns and clears the events received so far.
+func (c *conn) take() []protocol.ServerEvent {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := c.evs
+	c.evs = nil
+	return out
+}
+
+func types(evs []protocol.ServerEvent) []string {
+	var out []string
+	for _, e := range evs {
+		out = append(out, e.EventType())
+	}
+	return out
+}
+
+func only[T protocol.ServerEvent](t *testing.T, evs []protocol.ServerEvent) T {
+	t.Helper()
+	if len(evs) != 1 {
+		t.Fatalf("events %v, want one %T", types(evs), *new(T))
+	}
+	e, ok := evs[0].(T)
+	if !ok {
+		t.Fatalf("event %T, want %T", evs[0], *new(T))
+	}
+	return e
+}
+
+type queue struct {
+	mu        sync.Mutex
+	enqueued  []matchmaker.Ticket
+	cancelled []uint64
+	requeued  []matchmaker.Ticket
+	deadlines []time.Time
+	err       error
+}
+
+func (q *queue) Enqueue(_ context.Context, t matchmaker.Ticket) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.err != nil {
+		return q.err
+	}
+	q.enqueued = append(q.enqueued, t)
+	return nil
+}
+func (q *queue) Cancel(_ context.Context, id uint64) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.cancelled = append(q.cancelled, id)
+	return nil
+}
+func (q *queue) Requeue(_ context.Context, t matchmaker.Ticket, _, deadline time.Time) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.requeued = append(q.requeued, t)
+	q.deadlines = append(q.deadlines, deadline)
+	return nil
+}
+
+// pair starts two players, has them search and be paired with match_found due in 2 s.
+func pair(t *testing.T) (*Lobby, *queue, *conn, *conn) {
+	t.Helper()
+	l := NewLobby(Options{})
+	q := &queue{}
+	l.UseQueue(q)
+	a, b := newConn(1, l), newConn(2, l)
+	a.do(protocol.FindSession{AgeConfirmed: true})
+	b.do(protocol.FindSession{AgeConfirmed: true})
+	only[protocol.Searching](t, a.take())
+	only[protocol.Searching](t, b.take())
+	now := time.Now()
+	l.Matched(matchmaker.Outcome{Partner: matchmaker.TargetHuman, Intended: matchmaker.TargetHuman,
+		A: matchmaker.Ticket{ID: 1, IPHash: 1}, B: matchmaker.Ticket{ID: 2, IPHash: 2},
+		RevealAt: now.Add(2 * time.Second), QueuedAtA: now, QueuedAtB: now,
+		DeadlineA: now.Add(8 * time.Second), DeadlineB: now.Add(9 * time.Second)})
+	t.Cleanup(func() { a.cancel(); b.cancel() })
+	return l, q, a, b
+}
+
+func start(t *testing.T) (*Lobby, *queue, *conn, *conn) {
+	t.Helper()
+	l, q, a, b := pair(t)
+	time.Sleep(2 * time.Second)
+	synctest.Wait()
+	ma := only[protocol.MatchFound](t, a.take())
+	mb := only[protocol.MatchFound](t, b.take())
+	if ma.RoundID != mb.RoundID || ma.EndsAt-ma.ServerNow != 120_000 || ma.EarliestGuessAt-ma.ServerNow != 45_000 {
+		t.Fatalf("match_found %+v / %+v", ma, mb)
+	}
+	if ma.ResumeToken == mb.ResumeToken || len(ma.ResumeToken) < protocol.MinTokenLen {
+		t.Fatal("resume tokens must be per seat and long enough")
+	}
+	return l, q, a, b
+}
+
+func say(t *testing.T, from, to *conn, id, text string) {
+	t.Helper()
+	from.do(protocol.ChatMessage{ClientMsgID: id, Text: text})
+	synctest.Wait()
+	ack := only[protocol.MessageAck](t, from.take())
+	if ack.ClientMsgID != id {
+		t.Fatalf("ack %+v", ack)
+	}
+	msg := only[protocol.PartnerChatMessage](t, to.take())
+	if msg.Text != text || msg.ID != ack.ID || msg.At != ack.At {
+		t.Fatalf("relayed %+v, ack %+v", msg, ack)
+	}
+}
+
+func finish(t *testing.T, l *Lobby) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := l.Wait(ctx); err != nil {
+		t.Fatal("room still running")
+	}
+	if l.RoomsOpen() != 0 {
+		t.Fatal("rooms open after the round")
+	}
+}
+
+func TestFullRoundTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, _, a, b := start(t)
+		say(t, a, b, "c1", "hi")
+		say(t, b, a, "c1", "hey") // clientMsgIds are per seat
+
+		// A retry is acked again with the same id and never relayed twice.
+		a.do(protocol.ChatMessage{ClientMsgID: "c1", Text: "hi"})
+		synctest.Wait()
+		if ack := only[protocol.MessageAck](t, a.take()); ack.ID != "m1" {
+			t.Fatalf("retry ack %+v", ack)
+		}
+		if evs := b.take(); len(evs) != 0 {
+			t.Fatalf("retry relayed: %v", types(evs))
+		}
+
+		time.Sleep(120 * time.Second) // the clock ends 120 s after match_found
+		synctest.Wait()
+		ea := only[protocol.RoundEnd](t, a.take())
+		eb := only[protocol.RoundEnd](t, b.take())
+		if ea.Reason != protocol.RoundEndTimeout || eb.Reason != protocol.RoundEndTimeout || ea.VoteEndsAt != eb.VoteEndsAt {
+			t.Fatalf("round_end %+v %+v", ea, eb)
+		}
+
+		a.do(protocol.SubmitGuess{Guess: protocol.GuessHuman})
+		synctest.Wait()
+		ra := only[protocol.RevealResult](t, a.take())
+		if ra.Partner != protocol.PartnerHuman || ra.YourGuess == nil || *ra.YourGuess != protocol.GuessHuman ||
+			ra.Correct == nil || !*ra.Correct || ra.Stats.GlobalAccuracy != nil {
+			t.Fatalf("reveal %+v", ra)
+		}
+		a.do(protocol.SubmitGuess{Guess: protocol.GuessAI}) // after the reveal a goes back to the lobby: ignored
+		synctest.Wait()
+		if evs := a.take(); len(evs) != 0 {
+			t.Fatalf("second guess answered with %v", types(evs))
+		}
+
+		time.Sleep(20 * time.Second) // b never votes: reveal with no guess (D12)
+		synctest.Wait()
+		rb := only[protocol.RevealResult](t, b.take())
+		if rb.YourGuess != nil || rb.Correct != nil {
+			t.Fatalf("no-vote reveal %+v", rb)
+		}
+		finish(t, l)
+
+		// Both are back in the lobby and can play again.
+		a.do(protocol.FindSession{AgeConfirmed: true})
+		only[protocol.Searching](t, a.take())
+	})
+}
+
+func TestEarlyVoteLocksOnlyThatSeat(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, _, a, b := start(t)
+		a.do(protocol.RequestVote{})
+		synctest.Wait()
+		if e := only[protocol.ErrorEvent](t, a.take()); e.Code != protocol.ErrVoteTooEarly {
+			t.Fatalf("before 45 s: %+v", e)
+		}
+		time.Sleep(46 * time.Second)
+		say(t, a, b, "a1", "one")
+		say(t, a, b, "a2", "two")
+		say(t, b, a, "b1", "one")
+		a.do(protocol.RequestVote{})
+		synctest.Wait()
+		if e := only[protocol.ErrorEvent](t, a.take()); e.Code != protocol.ErrVoteTooEarly {
+			t.Fatalf("partner has 1 message: %+v", e)
+		}
+		say(t, b, a, "b2", "two")
+
+		a.do(protocol.RequestVote{})
+		synctest.Wait()
+		if e := only[protocol.RoundEnd](t, a.take()); e.Reason != protocol.RoundEndEarlyGuess {
+			t.Fatalf("round_end %+v", e)
+		}
+		only[protocol.PartnerDeciding](t, b.take())
+
+		// b keeps typing into a closed chat: acked, never delivered (D2).
+		b.do(protocol.ChatMessage{ClientMsgID: "b3", Text: "hello?"})
+		synctest.Wait()
+		only[protocol.MessageAck](t, b.take())
+		if evs := a.take(); len(evs) != 0 {
+			t.Fatalf("a got %v after locking its chat", types(evs))
+		}
+		a.do(protocol.RequestVote{})
+		synctest.Wait()
+		if e := only[protocol.ErrorEvent](t, a.take()); e.Code != protocol.ErrVoteAlreadyCast {
+			t.Fatalf("second request_vote: %+v", e)
+		}
+
+		// b can vote early too, without waiting for a.
+		b.do(protocol.RequestVote{})
+		synctest.Wait()
+		only[protocol.RoundEnd](t, b.take())
+		b.do(protocol.SubmitGuess{Guess: protocol.GuessAI})
+		synctest.Wait()
+		if r := only[protocol.RevealResult](t, b.take()); r.Correct == nil || *r.Correct {
+			t.Fatalf("b's reveal %+v", r)
+		}
+		a.do(protocol.SubmitGuess{Guess: protocol.GuessHuman})
+		synctest.Wait()
+		only[protocol.RevealResult](t, a.take())
+		finish(t, l)
+	})
+}
+
+func TestSkip(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, _, a, b := start(t)
+		a.do(protocol.LeaveSession{})
+		synctest.Wait()
+		if e := only[protocol.ErrorEvent](t, a.take()); e.Code != protocol.ErrLeaveTooEarly {
+			t.Fatalf("before 45 s: %+v", e)
+		}
+		b.do(protocol.Typing{State: protocol.TypingStart})
+		time.Sleep(46 * time.Second) // no messages needed to skip (D13)
+		synctest.Wait()
+		a.take() // b's typing indicator
+		a.do(protocol.LeaveSession{})
+		synctest.Wait()
+		if evs := a.take(); len(evs) != 0 {
+			t.Fatalf("skipper got %v; want no reveal", types(evs))
+		}
+		if e := only[protocol.RoundEnd](t, b.take()); e.Reason != protocol.RoundEndPartnerLeft {
+			t.Fatalf("partner got %+v", e)
+		}
+		b.do(protocol.SubmitGuess{Guess: protocol.GuessHuman})
+		synctest.Wait()
+		only[protocol.RevealResult](t, b.take())
+		finish(t, l)
+	})
+}
+
+func TestDisconnectEndsRoundForPartner(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, _, a, b := start(t)
+		time.Sleep(10 * time.Second) // no 45 s gate for a closed socket
+		a.cancel()
+		synctest.Wait()
+		if e := only[protocol.RoundEnd](t, b.take()); e.Reason != protocol.RoundEndPartnerLeft {
+			t.Fatalf("partner got %+v", e)
+		}
+		time.Sleep(20 * time.Second)
+		synctest.Wait()
+		only[protocol.RevealResult](t, b.take())
+		finish(t, l)
+	})
+}
+
+// A seat gone before match_found: the survivor goes back to the head of the queue with its deadline and never sees
+// match_found (plan §3.2). A cancel_search that crosses the pairing takes the same path (issue #12).
+func TestGhostMatchRequeuesSurvivor(t *testing.T) {
+	for name, leave := range map[string]func(*conn){
+		"closed tab":    func(c *conn) { c.cancel() },
+		"cancel_search": func(c *conn) { c.do(protocol.CancelSearch{}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				l, q, a, b := pair(t)
+				leave(a)
+				synctest.Wait()
+				time.Sleep(5 * time.Second)
+				synctest.Wait()
+				if evs := b.take(); len(evs) != 0 {
+					t.Fatalf("survivor saw %v", types(evs))
+				}
+				if evs := a.take(); len(evs) != 0 {
+					t.Fatalf("leaver saw %v", types(evs))
+				}
+				q.mu.Lock()
+				if len(q.requeued) != 1 || q.requeued[0].ID != 2 || q.deadlines[0].IsZero() {
+					t.Fatalf("requeued %v", q.requeued)
+				}
+				q.mu.Unlock()
+				finish(t, l)
+				// The survivor is waiting again: a second outcome for it starts a new room.
+				c := newConn(3, l)
+				c.do(protocol.FindSession{AgeConfirmed: true})
+				now := time.Now()
+				l.Matched(matchmaker.Outcome{Partner: matchmaker.TargetHuman, A: matchmaker.Ticket{ID: 2},
+					B: matchmaker.Ticket{ID: 3}, RevealAt: now})
+				synctest.Wait()
+				only[protocol.MatchFound](t, b.take())
+				c.cancel()
+				synctest.Wait()
+				b.cancel()
+				finish(t, l)
+			})
+		})
+	}
+}
+
+// A player who left before the pair arrived (its Cancel crossed the pairing) counts as gone from the start.
+func TestPairWithAbsentPlayer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := NewLobby(Options{})
+		q := &queue{}
+		l.UseQueue(q)
+		b := newConn(2, l)
+		b.do(protocol.FindSession{AgeConfirmed: true})
+		b.take()
+		l.Matched(matchmaker.Outcome{Partner: matchmaker.TargetHuman, A: matchmaker.Ticket{ID: 1},
+			B: matchmaker.Ticket{ID: 2}, RevealAt: time.Now().Add(time.Second)})
+		synctest.Wait()
+		finish(t, l)
+		if len(q.requeued) != 1 || q.requeued[0].ID != 2 {
+			t.Fatalf("requeued %v", q.requeued)
+		}
+		b.cancel()
+	})
+}
+
+func TestLobby(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := NewLobby(Options{})
+		q := &queue{}
+		l.UseQueue(q)
+		a := newConn(1, l)
+
+		a.do(protocol.FindSession{AgeConfirmed: true})
+		a.do(protocol.FindSession{AgeConfirmed: true}) // a second find_session while queued is ignored
+		only[protocol.Searching](t, a.take())
+		a.do(protocol.CancelSearch{})
+		if len(q.enqueued) != 1 || len(q.cancelled) != 1 {
+			t.Fatalf("enqueued %v cancelled %v", q.enqueued, q.cancelled)
+		}
+
+		// AI outcomes wait for BE-07: the player is asked to retry, worded like server.busy.
+		a.do(protocol.FindSession{AgeConfirmed: true})
+		a.take()
+		l.Matched(matchmaker.Outcome{Partner: matchmaker.TargetAI, A: matchmaker.Ticket{ID: 1}})
+		if e := only[protocol.ErrorEvent](t, a.take()); e.Code != protocol.ErrServerAICapacity || e.RetryAfterSec != 15 {
+			t.Fatalf("ai outcome: %+v", e)
+		}
+
+		// A matchmaker that stopped admitting means server.busy.
+		q.err = matchmaker.ErrStopped
+		a.do(protocol.FindSession{AgeConfirmed: true})
+		evs := a.take()
+		if len(evs) != 2 || evs[1].(protocol.ErrorEvent).Code != protocol.ErrServerBusy {
+			t.Fatalf("events %v", types(evs))
+		}
+		q.err = nil
+
+		a.do(protocol.Resume{Token: "0123456789abcdef", LastSeq: 3})
+		if e := only[protocol.ErrorEvent](t, a.take()); e.Code != protocol.ErrSessionExpired {
+			t.Fatalf("resume: %+v", e)
+		}
+
+		// A socket that closes while queued cancels its ticket.
+		a.do(protocol.FindSession{AgeConfirmed: true})
+		l.gone(a)
+		if len(q.cancelled) != 2 {
+			t.Fatalf("cancelled %v", q.cancelled)
+		}
+		a.cancel()
+	})
+}
+
+func TestBlockedMessage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, _, a, b := start(t)
+		l.opts.Moderator = blockAll{}
+		a.do(protocol.ChatMessage{ClientMsgID: "x", Text: "nope"})
+		synctest.Wait()
+		if r := only[protocol.MessageRejected](t, a.take()); r.Code != protocol.ErrChatBlockedContent {
+			t.Fatalf("rejected %+v", r)
+		}
+		if evs := b.take(); len(evs) != 0 {
+			t.Fatalf("partner got %v", types(evs))
+		}
+		a.cancel()
+		b.cancel()
+		synctest.Wait()
+		finish(t, l)
+	})
+}
+
+type blockAll struct{}
+
+func (blockAll) Allow(string) bool { return false }
+
+func TestTypingNormalized(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, _, a, b := start(t)
+		typing := func() []protocol.TypingState {
+			var out []protocol.TypingState
+			for _, e := range b.take() {
+				out = append(out, e.(protocol.PartnerTyping).State)
+			}
+			return out
+		}
+
+		// A blip shorter than the debounce never shows.
+		a.do(protocol.Typing{State: protocol.TypingStart})
+		time.Sleep(100 * time.Millisecond)
+		a.do(protocol.Typing{State: protocol.TypingStop})
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if s := typing(); len(s) != 0 {
+			t.Fatalf("blip shown: %v", s)
+		}
+
+		// A real start shows after the debounce and stays at least the minimum time.
+		a.do(protocol.Typing{State: protocol.TypingStart})
+		time.Sleep(400 * time.Millisecond)
+		synctest.Wait()
+		if s := typing(); len(s) != 1 || s[0] != protocol.TypingStart {
+			t.Fatalf("start: %v", s)
+		}
+		a.do(protocol.Typing{State: protocol.TypingStop})
+		synctest.Wait()
+		if s := typing(); len(s) != 0 {
+			t.Fatalf("stop came before the minimum: %v", s)
+		}
+		time.Sleep(1200 * time.Millisecond)
+		synctest.Wait()
+		if s := typing(); len(s) != 1 || s[0] != protocol.TypingStop {
+			t.Fatalf("stop: %v", s)
+		}
+
+		// A client that never says stop is stopped after the idle time.
+		a.do(protocol.Typing{State: protocol.TypingStart})
+		time.Sleep(6 * time.Second)
+		synctest.Wait()
+		if s := typing(); len(s) != 2 || s[1] != protocol.TypingStop {
+			t.Fatalf("idle: %v", s)
+		}
+
+		// A message ends the indicator at once, before the message arrives.
+		a.do(protocol.Typing{State: protocol.TypingStart})
+		time.Sleep(time.Second)
+		synctest.Wait()
+		typing()
+		a.do(protocol.ChatMessage{ClientMsgID: "m", Text: "yo"})
+		synctest.Wait()
+		evs := b.take()
+		if len(evs) != 2 || evs[0].(protocol.PartnerTyping).State != protocol.TypingStop {
+			t.Fatalf("message: %v", types(evs))
+		}
+		a.cancel()
+		b.cancel()
+		synctest.Wait()
+		finish(t, l)
+	})
+}
+
+// Every seat's round ends exactly once, whatever order the endings race in.
+func TestEachSeatEndsOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, _, a, b := start(t)
+		time.Sleep(119 * time.Second)
+		a.do(protocol.LeaveSession{})
+		time.Sleep(time.Second) // the clock runs out while the skip is handled
+		b.cancel()
+		a.do(protocol.SubmitGuess{Guess: protocol.GuessHuman})
+		synctest.Wait()
+		time.Sleep(30 * time.Second)
+		synctest.Wait()
+		ends := func(evs []protocol.ServerEvent) (n int) {
+			for _, e := range evs {
+				switch e.(type) {
+				case protocol.RoundEnd, protocol.RevealResult:
+					n++
+				}
+			}
+			return n
+		}
+		if n := ends(a.take()); n != 0 {
+			t.Fatalf("skipper got %d endings", n)
+		}
+		if n := ends(b.take()); n > 1 {
+			t.Fatalf("partner got %d endings", n)
+		}
+		finish(t, l)
+		a.cancel()
+	})
+}
+
+// After StopAdmitting no new round opens: find_session and late pairs get server.busy, running rooms finish.
+func TestDrain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, _, a, b := start(t)
+		c, d := newConn(3, l), newConn(4, l)
+		c.do(protocol.FindSession{AgeConfirmed: true})
+		c.take()
+		if err := l.StopAdmitting(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		d.do(protocol.FindSession{AgeConfirmed: true})
+		if e := only[protocol.ErrorEvent](t, d.take()); e.Code != protocol.ErrServerBusy {
+			t.Fatalf("find_session while draining: %+v", e)
+		}
+		l.Matched(matchmaker.Outcome{Partner: matchmaker.TargetHuman, A: matchmaker.Ticket{ID: 3},
+			B: matchmaker.Ticket{ID: 4}, RevealAt: time.Now()})
+		if e := only[protocol.ErrorEvent](t, c.take()); e.Code != protocol.ErrServerBusy {
+			t.Fatalf("pair while draining: %+v", e)
+		}
+		if l.RoomsOpen() != 1 {
+			t.Fatalf("rooms open %d, want only the running one", l.RoomsOpen())
+		}
+		say(t, a, b, "x", "still on") // the running round goes on
+		a.cancel()
+		b.cancel()
+		c.cancel()
+		d.cancel()
+		synctest.Wait()
+		finish(t, l)
+	})
+}
+
+// A find_session that crosses the hand-back after the reveal still reaches the lobby.
+func TestFindSessionCrossingRevealReachesLobby(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, _, a, b := start(t)
+		time.Sleep(120 * time.Second)
+		synctest.Wait()
+		a.take()
+		var r *Room
+		l.mu.Lock()
+		r = l.inRoom[a.id]
+		l.mu.Unlock()
+		a.do(protocol.SubmitGuess{Guess: protocol.GuessAI})
+		r.post(roomMsg{from: a.id, ev: protocol.FindSession{AgeConfirmed: true}}) // sent to the old owner
+		synctest.Wait()
+		evs := a.take()
+		if len(evs) != 2 || evs[1].EventType() != "searching" {
+			t.Fatalf("events %v, want reveal then searching", types(evs))
+		}
+		b.cancel()
+		a.cancel()
+		synctest.Wait()
+		finish(t, l)
+	})
+}

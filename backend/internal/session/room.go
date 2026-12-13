@@ -1,0 +1,388 @@
+package session
+
+import (
+	"context"
+	"crypto/rand"
+	"strconv"
+	"time"
+
+	"github.com/osamashtayat/humai/backend/internal/matchmaker"
+	"github.com/osamashtayat/humai/backend/internal/protocol"
+	"github.com/osamashtayat/humai/backend/internal/ws"
+)
+
+// maxAcks bounds the clientMsgIds a seat remembers for retries. The chat rate limit (2/s) and the 120 s clock keep a
+// real round far below it.
+const maxAcks = 512
+
+type phase uint8
+
+const (
+	phaseMatched  phase = iota // paired, match_found not sent yet
+	phaseChatting              // in the chat
+	phaseVoting                // chat closed for this seat, vote window open
+	phaseDone                  // revealed, skipped or gone; the connection is back with the lobby
+)
+
+type seat struct {
+	conn     Conn // nil when the player was already gone when the pair arrived
+	ticket   matchmaker.Ticket
+	queuedAt time.Time
+	deadline time.Time
+
+	phase      phase
+	gone       bool // left before match_found (cancel_search or closed socket)
+	accepted   int  // messages acked this round (D11 counts these)
+	acks       map[string]protocol.MessageAck
+	voteEndsAt time.Time
+	guess      *protocol.Guess
+	typing     typingNormalizer // this seat's typing, as its partner sees it
+	stopWatch  func() bool
+}
+
+func (s *seat) send(ev protocol.ServerEvent) {
+	if s.conn != nil {
+		s.conn.Send(ev)
+	}
+}
+
+type roomMsg struct {
+	from uint64
+	ev   protocol.ClientEvent // nil means the connection is gone
+}
+
+// Room is one human↔human round. Its run goroutine owns all of its state; other goroutines only post to its inbox.
+type Room struct {
+	lobby    *Lobby
+	id       string
+	revealAt time.Time
+	seats    [2]*seat
+	inbox    chan roomMsg
+	done     chan struct{}
+
+	started         bool
+	endsAt          time.Time
+	earliestGuessAt time.Time
+	nextMsg         uint64
+}
+
+var _ ws.Owner = (*Room)(nil)
+
+func newRoom(l *Lobby, o matchmaker.Outcome, a, b Conn) *Room {
+	r := &Room{
+		lobby:    l,
+		id:       rand.Text(),
+		revealAt: o.RevealAt,
+		inbox:    make(chan roomMsg, 32),
+		done:     make(chan struct{}),
+	}
+	r.seats[0] = &seat{conn: a, ticket: o.A, queuedAt: o.QueuedAtA, deadline: o.DeadlineA, gone: a == nil,
+		acks: map[string]protocol.MessageAck{}}
+	r.seats[1] = &seat{conn: b, ticket: o.B, queuedAt: o.QueuedAtB, deadline: o.DeadlineB, gone: b == nil,
+		acks: map[string]protocol.MessageAck{}}
+	for _, s := range r.seats {
+		if s.conn != nil {
+			id := s.conn.ID()
+			// A closed socket reaches the room even if Disconnected went to the lobby during the hand-over.
+			s.stopWatch = context.AfterFunc(s.conn.Context(), func() { r.post(roomMsg{from: id}) })
+		}
+	}
+	return r
+}
+
+// HandleEvent implements ws.Owner. It never blocks for long: the room drains its inbox continuously.
+func (r *Room) HandleEvent(p *ws.Player, ev protocol.ClientEvent) {
+	r.post(roomMsg{from: p.ID(), ev: ev})
+}
+
+// Disconnected implements ws.Owner.
+func (r *Room) Disconnected(p *ws.Player) { r.post(roomMsg{from: p.ID()}) }
+
+func (r *Room) post(m roomMsg) {
+	select {
+	case r.inbox <- m:
+	case <-r.done:
+	}
+}
+
+func (r *Room) run(ctx context.Context) {
+	defer close(r.done)
+	defer func() {
+		for _, s := range r.seats {
+			if s.stopWatch != nil {
+				s.stopWatch()
+			}
+		}
+	}()
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	if !timer.Stop() {
+		<-timer.C
+	}
+	r.settleGhosts(ctx)
+	for !r.finished() {
+		if next := r.next(); !next.IsZero() {
+			timer.Reset(time.Until(next))
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case m := <-r.inbox:
+			r.handle(ctx, m, time.Now())
+		case <-timer.C:
+			r.tick(ctx, time.Now())
+		}
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+	}
+}
+
+func (r *Room) finished() bool {
+	return r.seats[0].phase == phaseDone && r.seats[1].phase == phaseDone
+}
+
+// next is the earliest time the room has something to do on its own.
+func (r *Room) next() time.Time {
+	if !r.started {
+		return r.revealAt
+	}
+	var n time.Time
+	for _, s := range r.seats {
+		switch s.phase {
+		case phaseChatting:
+			n = earliest(n, r.endsAt)
+			n = earliest(n, s.typing.next())
+		case phaseVoting:
+			n = earliest(n, s.voteEndsAt)
+		}
+	}
+	return n
+}
+
+func (r *Room) seatOf(id uint64) (s, other *seat) {
+	for i, st := range r.seats {
+		if st.conn != nil && st.conn.ID() == id {
+			return st, r.seats[1-i]
+		}
+	}
+	return nil, nil
+}
+
+// settleGhosts ends a round that can't start because a seat left before match_found: the survivor goes back to the
+// head of the queue with its original queue time and deadline and never notices (plan §3.2, issue #12).
+func (r *Room) settleGhosts(ctx context.Context) {
+	if r.started {
+		return
+	}
+	for _, s := range r.seats {
+		if s.conn != nil && s.conn.Context().Err() != nil {
+			s.gone = true
+		}
+	}
+	if !r.seats[0].gone && !r.seats[1].gone {
+		return
+	}
+	for _, s := range r.seats {
+		if s.phase == phaseDone {
+			continue
+		}
+		s.phase = phaseDone
+		if s.gone {
+			if s.conn != nil {
+				r.lobby.release(s.conn)
+			}
+			continue
+		}
+		r.lobby.requeue(ctx, s.conn, s.ticket, s.queuedAt, s.deadline)
+	}
+}
+
+func (r *Room) handle(ctx context.Context, m roomMsg, now time.Time) {
+	s, o := r.seatOf(m.from)
+	if s == nil {
+		return
+	}
+	if s.phase == phaseDone {
+		// The seat is back with the lobby, but this event crossed the hand-back (find_session right after the
+		// reveal, say): the lobby answers it.
+		if m.ev != nil && s.conn != nil {
+			r.lobby.handle(s.conn, m.ev)
+		}
+		return
+	}
+	if !r.started {
+		switch m.ev.(type) {
+		case nil, protocol.CancelSearch: // gone before match_found: the same path as a closed tab (issue #12)
+			s.gone = true
+			r.settleGhosts(ctx)
+		}
+		return
+	}
+	switch ev := m.ev.(type) {
+	case nil:
+		r.abandon(s, o, now)
+	case protocol.ChatMessage:
+		r.chat(s, o, ev, now)
+	case protocol.Typing:
+		if s.phase != phaseChatting {
+			return
+		}
+		if ev.State == protocol.TypingStart {
+			s.typing.start(now)
+		} else {
+			s.typing.stop(now)
+		}
+		r.relayTyping(s, o, s.typing.tick(now))
+	case protocol.RequestVote:
+		switch {
+		case s.phase != phaseChatting:
+			s.send(protocol.ErrorEvent{Code: protocol.ErrVoteAlreadyCast})
+		case now.Before(r.earliestGuessAt) || s.accepted < 2 || o.accepted < 2:
+			s.send(protocol.ErrorEvent{Code: protocol.ErrVoteTooEarly})
+		default:
+			r.closeChat(s, o, protocol.RoundEndEarlyGuess, now)
+			if o.phase == phaseChatting {
+				o.send(protocol.PartnerDeciding{})
+			}
+		}
+	case protocol.LeaveSession:
+		if now.Before(r.earliestGuessAt) {
+			s.send(protocol.ErrorEvent{Code: protocol.ErrLeaveTooEarly})
+			return
+		}
+		r.abandon(s, o, now)
+	case protocol.SubmitGuess:
+		switch {
+		case s.phase == phaseChatting:
+			s.send(protocol.ErrorEvent{Code: protocol.ErrVoteTooEarly})
+		case s.guess != nil:
+			s.send(protocol.ErrorEvent{Code: protocol.ErrVoteAlreadyCast})
+		default:
+			g := ev.Guess
+			s.guess = &g
+			r.reveal(s)
+		}
+	}
+	// find_session, cancel_search, resume (BE-06) and report (BE-18) mean nothing inside a started round yet.
+}
+
+func (r *Room) chat(s, o *seat, ev protocol.ChatMessage, now time.Time) {
+	if s.phase != phaseChatting {
+		return // the seat's own chat is closed; its client has locked the composer
+	}
+	if ack, ok := s.acks[ev.ClientMsgID]; ok {
+		s.send(ack) // a retry: acked again, never relayed twice
+		return
+	}
+	if !r.lobby.opts.Moderator.Allow(ev.Text) {
+		s.send(protocol.MessageRejected{ClientMsgID: ev.ClientMsgID, Code: protocol.ErrChatBlockedContent})
+		return
+	}
+	r.nextMsg++
+	ack := protocol.MessageAck{ClientMsgID: ev.ClientMsgID, ID: "m" + strconv.FormatUint(r.nextMsg, 10), At: now.UnixMilli()}
+	if len(s.acks) < maxAcks {
+		s.acks[ev.ClientMsgID] = ack
+	}
+	s.accepted++
+	stops := s.typing.message()
+	// A partner who locked their chat to vote (D2) gets nothing: the sender may keep typing into a closed chat.
+	if o.phase == phaseChatting {
+		r.relayTyping(s, o, stops)
+		o.send(protocol.PartnerChatMessage{ID: ack.ID, Text: ev.Text, At: ack.At})
+	}
+	s.send(ack)
+}
+
+func (r *Room) relayTyping(s, o *seat, states []protocol.TypingState) {
+	if o.phase != phaseChatting {
+		return
+	}
+	for _, st := range states {
+		o.send(protocol.PartnerTyping{State: st})
+	}
+}
+
+// closeChat ends the chat for s (timeout, early guess or partner left) and opens its 20 s vote window (D12).
+func (r *Room) closeChat(s, o *seat, reason protocol.RoundEndReason, now time.Time) {
+	r.relayTyping(s, o, s.typing.message())
+	s.typing.reset()
+	s.phase = phaseVoting
+	s.voteEndsAt = now.Add(r.lobby.opts.VoteWindow)
+	s.send(protocol.RoundEnd{Reason: reason, VoteEndsAt: s.voteEndsAt.UnixMilli()})
+}
+
+// abandon ends the round for s with no reveal and no score (skip, D13, or a closed socket); the partner, if still
+// chatting, gets partner_left and its vote window at once (D2).
+func (r *Room) abandon(s, o *seat, now time.Time) {
+	r.relayTyping(s, o, s.typing.message())
+	s.typing.reset()
+	s.phase = phaseDone
+	r.lobby.release(s.conn)
+	if o.phase == phaseChatting {
+		r.closeChat(o, s, protocol.RoundEndPartnerLeft, now)
+	}
+}
+
+// reveal tells s who the partner was. YourGuess and Correct are null without a vote (D12); the model and persona are
+// never named.
+func (r *Room) reveal(s *seat) {
+	res := protocol.RevealResult{Partner: protocol.PartnerHuman, YourGuess: s.guess}
+	if s.guess != nil {
+		correct := *s.guess == protocol.GuessHuman
+		res.Correct = &correct
+	}
+	s.phase = phaseDone
+	r.lobby.release(s.conn) // first, so a find_session sent on seeing the reveal reaches the lobby
+	s.send(res)
+}
+
+func (r *Room) tick(ctx context.Context, now time.Time) {
+	if !r.started {
+		if now.Before(r.revealAt) {
+			return
+		}
+		r.settleGhosts(ctx)
+		if r.finished() {
+			return
+		}
+		r.start(now)
+		return
+	}
+	for i, s := range r.seats {
+		o := r.seats[1-i]
+		if s.phase == phaseChatting {
+			r.relayTyping(s, o, s.typing.tick(now))
+		}
+	}
+	for i, s := range r.seats {
+		o := r.seats[1-i]
+		if s.phase == phaseChatting && !now.Before(r.endsAt) {
+			r.closeChat(s, o, protocol.RoundEndTimeout, r.endsAt)
+		}
+	}
+	for _, s := range r.seats {
+		if s.phase == phaseVoting && !now.Before(s.voteEndsAt) {
+			r.reveal(s)
+		}
+	}
+}
+
+func (r *Room) start(now time.Time) {
+	r.started = true
+	r.endsAt = now.Add(r.lobby.opts.RoundLength)
+	r.earliestGuessAt = now.Add(r.lobby.opts.EarliestGuess)
+	for _, s := range r.seats {
+		s.phase = phaseChatting
+		s.send(protocol.MatchFound{
+			RoundID:         r.id,
+			ServerNow:       now.UnixMilli(),
+			EndsAt:          r.endsAt.UnixMilli(),
+			EarliestGuessAt: r.earliestGuessAt.UnixMilli(),
+			ResumeToken:     rand.Text(), // BE-06 makes it resume something; until then it is only unguessable
+		})
+	}
+}

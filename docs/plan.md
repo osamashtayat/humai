@@ -233,6 +233,7 @@ Go side: one struct per event and a `Decode([]byte) (ClientEvent, error)` that s
 | `ws` read pump | 1 per conn | decoding, per-conn token bucket | socket closes → cancels conn ctx |
 | `ws` write pump | 1 per conn | the socket writer; bounded `send chan` (64) | conn ctx done; a full chan **closes the conn** (slow consumer) |
 | `matchmaker.Run` | 1 | the FIFO, the ticket map, f-estimate, match-time histogram | server ctx done |
+| `session.Lobby` (not a goroutine) | 1 | which connections are waiting and which room each seated one is in; a mutex-guarded routing table (ADR-0003) | process exit |
 | `session.Room.Run` | 1 per room | seats, clock, message count, votes, phase | round finished + reveal sent, or both seats gone |
 | `bot.Driver.Run` | 1 per AI room | the bot's turn state machine, bounded history | room ctx done |
 | `analytics.Writer.Run` | 1 | the SQLite write connection | drain on shutdown |
@@ -293,6 +294,10 @@ The read pump ends and the `Player` enters "detached" state for 15 s, keeping th
 ### 3.5 Shutdown
 
 SIGTERM: stop the matchmaker from admitting (new `find_session` gets `server.busy`), keep running rooms until they finish or 150 s pass, flush analytics, close.
+
+> As built (BE-05): stop admitting (ws, matchmaker, and the lobby, which refuses late pairs with `server.busy` so no
+> room opens), drain the running rooms up to `SHUTDOWN_GRACE`, close HTTP, then flush: close the remaining sockets with
+> 1001, stop the rooms, stop the matchmaker, and stop the admin listener last.
 
 ---
 

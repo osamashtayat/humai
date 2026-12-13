@@ -24,8 +24,8 @@ the map is wrong.
 | `internal/protocol` | Wire types, strict decode, encode, error codes; matches `contracts/protocol.schema.json` | BE-01 |
 | `internal/ratelimit` | Token buckets, client IP from trusted proxies, IP hashing | BE-03, BE-17 |
 | `internal/ws` | Upgrade, admission, read and write pumps, the per-connection `Player` handle | BE-03 |
-| `internal/matchmaker` | The queue actor, pairing, fallback timing (*planned*) | BE-04 |
-| `internal/session` | Rooms: seats, clock, votes, reveal, resume (*planned*) | BE-05, BE-06 |
+| `internal/matchmaker` | The queue actor, pairing, fallback timing | BE-04 |
+| `internal/session` | The lobby (matchmaker sink and first owner of every connection) and rooms: seats, clock, votes, reveal; resume (*planned*, BE-06) | BE-05, BE-06 |
 | `internal/bot` | The bot driver: pacing, interruption, opener, leaving (*planned*) | BE-07, BE-11 |
 | `internal/persona` | Persona tuples, prompt rendering, message mechanics (*planned*) | BE-10 |
 | `internal/ai` | `Request`, `Reply`, `Provider`, the router and breaker; budget (*planned*, BE-09). See [ai.md](ai.md) | BE-08, BE-09 |

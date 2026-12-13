@@ -1,0 +1,142 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/osamashtayat/humai/backend/internal/config"
+	"github.com/osamashtayat/humai/backend/internal/protocol"
+)
+
+// TestTwoClientsPlayARound runs the real server and two WebSocket clients from different addresses: they are paired,
+// chat both ways, one closes its tab, and the other gets partner_left, votes and sees the reveal (BE-05).
+func TestTwoClientsPlayARound(t *testing.T) {
+	env := map[string]string{
+		config.KeyHTTPAddr:       "127.0.0.1:0",
+		config.KeyMetricsAddr:    "off",
+		config.KeyAITargetShare:  "0", // only human pairs
+		config.KeyTrustedProxies: "127.0.0.1",
+	}
+	logR, logW := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, func(k string) string { return env[k] }, logW); logW.Close() }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("run: %v", err)
+		}
+	}()
+
+	addr := make(chan string, 1)
+	go func() {
+		sc := bufio.NewScanner(logR)
+		for sc.Scan() {
+			var line struct{ Msg, Addr string }
+			if json.Unmarshal(sc.Bytes(), &line) == nil && line.Msg == "server starting" {
+				addr <- line.Addr
+			}
+		}
+	}()
+	var url string
+	select {
+	case a := <-addr:
+		url = "ws://" + a + "/ws"
+	case <-time.After(10 * time.Second):
+		t.Fatal("server didn't start")
+	}
+
+	a := dial(t, url, "203.0.113.1")
+	b := dial(t, url, "198.51.100.7")
+	a.send(t, protocol.FindSession{AgeConfirmed: true})
+	b.send(t, protocol.FindSession{AgeConfirmed: true})
+	a.expect(t, "searching")
+	b.expect(t, "searching")
+	ma := a.expect(t, "match_found").(protocol.MatchFound)
+	mb := b.expect(t, "match_found").(protocol.MatchFound)
+	if ma.RoundID != mb.RoundID {
+		t.Fatalf("different rounds: %q %q", ma.RoundID, mb.RoundID)
+	}
+
+	a.send(t, protocol.ChatMessage{ClientMsgID: "a1", Text: "hey"})
+	a.expect(t, "message_ack")
+	if m := b.expect(t, "chat_message").(protocol.PartnerChatMessage); m.Text != "hey" {
+		t.Fatalf("b got %+v", m)
+	}
+	b.send(t, protocol.ChatMessage{ClientMsgID: "b1", Text: "hi there"})
+	b.expect(t, "message_ack")
+	if m := a.expect(t, "chat_message").(protocol.PartnerChatMessage); m.Text != "hi there" {
+		t.Fatalf("a got %+v", m)
+	}
+
+	a.c.Close(websocket.StatusNormalClosure, "tab closed")
+	if e := b.expect(t, "round_end").(protocol.RoundEnd); e.Reason != protocol.RoundEndPartnerLeft {
+		t.Fatalf("round_end %+v", e)
+	}
+	b.send(t, protocol.SubmitGuess{Guess: protocol.GuessHuman})
+	r := b.expect(t, "reveal_result").(protocol.RevealResult)
+	if r.Partner != protocol.PartnerHuman || r.Correct == nil || !*r.Correct {
+		t.Fatalf("reveal %+v", r)
+	}
+	b.c.Close(websocket.StatusNormalClosure, "")
+}
+
+type client struct{ c *websocket.Conn }
+
+func dial(t *testing.T, url, ip string) *client {
+	t.Helper()
+	h := http.Header{}
+	h.Set("X-Forwarded-For", ip)
+	c, resp, err := websocket.Dial(context.Background(), url, &websocket.DialOptions{HTTPHeader: h})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Body != nil {
+		resp.Body.Close()
+	}
+	t.Cleanup(func() { c.CloseNow() })
+	return &client{c}
+}
+
+func (cl *client) send(t *testing.T, ev protocol.ClientEvent) {
+	t.Helper()
+	frame, err := protocol.EncodeClient(ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cl.c.Write(context.Background(), websocket.MessageText, frame); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// expect reads the next event, skipping typing and timer frames, and checks its type.
+func (cl *client) expect(t *testing.T, typ string) protocol.ServerEvent {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	for {
+		_, frame, err := cl.c.Read(ctx)
+		if err != nil {
+			t.Fatalf("waiting for %s: %v", typ, err)
+		}
+		_, ev, err := protocol.DecodeServer(frame)
+		if err != nil {
+			t.Fatalf("decode %s: %v", frame, err)
+		}
+		if strings.HasPrefix(ev.EventType(), "partner_typing") || ev.EventType() == "timer_sync" {
+			continue
+		}
+		if ev.EventType() != typ {
+			t.Fatalf("got %s, want %s", ev.EventType(), typ)
+		}
+		return ev
+	}
+}

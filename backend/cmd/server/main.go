@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"github.com/osamashtayat/humai/backend/internal/config"
+	"github.com/osamashtayat/humai/backend/internal/matchmaker"
 	"github.com/osamashtayat/humai/backend/internal/obs"
 	"github.com/osamashtayat/humai/backend/internal/ratelimit"
+	"github.com/osamashtayat/humai/backend/internal/session"
 	"github.com/osamashtayat/humai/backend/internal/ws"
 )
 
@@ -43,6 +45,15 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 
 	srv := newServer(cfg, logger)
 
+	// Lobby → matchmaker → rooms (BE-04, BE-05). The lobby is the matchmaker's sink and the matchmaker is the lobby's
+	// queue, so one is built first and handed the other.
+	lobby := session.NewLobby(session.Options{Logger: logger})
+	mm := matchmaker.New(matchmaker.Config{TargetShare: cfg.AITargetShare}, lobby)
+	lobby.UseQueue(mm)
+	mmCtx, stopMM := context.WithCancel(context.Background()) // outlives SIGTERM: queued players still get outcomes
+	defer stopMM()
+	go mm.Run(mmCtx)
+
 	hasher := ratelimit.NewIPHasher() // fresh salt per process; hashes are never stored
 	sockets := ws.NewHandler(ws.Options{
 		MaxConns:       cfg.MaxConcurrentUsers,
@@ -50,16 +61,21 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		AllowedOrigins: cfg.AllowedOrigins,
 		ClientIP:       ratelimit.NewClientIP(cfg.TrustedProxies).From,
 		HashIP:         hasher.Hash,
-		Lobby:          lobby{}, // BE-04 replaces this with the matchmaker
+		Lobby:          lobby,
 		Logger:         logger,
 	})
 	srv.handle("GET /ws", sockets)
 	srv.onStopAdmitting("ws", sockets.StopAdmitting)
-	srv.onFlush("ws", sockets.Close) // after the rooms drained: close what's left with 1001
+	srv.onStopAdmitting("matchmaker", mm.StopAdmitting) // new find_session → server.busy
+	srv.onStopAdmitting("rooms", lobby.StopAdmitting)   // no new rooms; late pairs get server.busy
+	srv.onDrain("rooms", lobby.Wait)                    // running rounds finish, up to SHUTDOWN_GRACE
+	srv.onFlush("ws", sockets.Close)                    // after the rooms drained: close what's left with 1001
+	srv.onFlush("rooms", lobby.Stop)
+	srv.onFlush("matchmaker", func(context.Context) error { stopMM(); return nil })
 
 	// Metrics (BE-19). Each feature registers its own numbers here as it lands, from its Stats() or counters:
 	//   ws: humai_connections_open, humai_rejected_messages_total{code}   matchmaker: humai_queue_length,
-	//   humai_rounds_total{partner}, humai_ai_share_real   rooms: humai_rooms_open{kind}   budget: humai_ai_spend_usd_today
+	//   humai_rounds_total{partner}, humai_ai_share_real   rooms: humai_rooms_open   budget: humai_ai_spend_usd_today
 	//   analytics: humai_analytics_dropped_total
 	metrics := obs.NewRegistry()
 	obs.RegisterRuntime(metrics, time.Now())
@@ -70,11 +86,19 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		}
 		return 0
 	})
+	metrics.GaugeFunc("humai_rooms_open", "Running human rounds.", func() float64 { return float64(lobby.RoomsOpen()) })
+	metrics.GaugeFunc("humai_queue_length", "Players waiting for a partner.", func() float64 {
+		return float64(mm.Stats().QueueLen)
+	})
+	metrics.CounterVecFunc("humai_rounds_total", "Player-rounds by partner kind.", "partner", func() map[string]float64 {
+		st := mm.Stats()
+		return map[string]float64{"human": float64(st.HumanRounds), "ai": float64(st.AIRounds)}
+	})
+	metrics.GaugeFunc("humai_ai_share_real", "Real share of player-rounds with an AI partner (D1).", func() float64 {
+		return mm.Stats().RealAIShare
+	})
 	registerAIMetrics(metrics, router)
-	// Later tasks register here, in this order of shutdown:
-	//   srv.onStopAdmitting("matchmaker", mm.StopAdmitting)  // BE-04: new find_session → server.busy
-	//   srv.onDrain("rooms", rooms.Wait)                      // BE-05: running rounds finish, up to SHUTDOWN_GRACE
-	//   srv.onFlush("analytics", analyticsWriter.Flush)       // BE-14
+	// Later: srv.onFlush("analytics", analyticsWriter.Flush) (BE-14).
 
 	ln, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
