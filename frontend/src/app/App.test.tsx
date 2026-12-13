@@ -13,7 +13,7 @@ describe('App', () => {
 
   it('opens on the landing page with the stats teaser', async () => {
     render(<App />)
-    expect(screen.getByLabelText('HUMAI')).toBeInTheDocument()
+    expect(screen.getByText('HUMAI', { selector: '.visually-hidden' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Find my session' })).toBeInTheDocument()
     expect(await screen.findByText(/fooled players/)).toBeInTheDocument()
   })
