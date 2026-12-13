@@ -70,12 +70,12 @@ live fooled rate per model and prompt version (BE-15); evals catch regressions a
   optional `followUps` (more player messages, each answered in turn, so one case can span several turns), `checks`,
   and `recorded` runs. Player lines in cases are scripted, never real player text.
 - **Checks** run on the raw reply, before `persona.Clean`, so a slip the mechanics would hide still counts. Every reply
-  gets `nonEmpty`, `maxBubbles` (3 lines), `maxWords` (16 per line), `noBannedPunct`, `noBannedPhrase`, `englishOnly`
-  and `noToolSyntax` (the M0 probe's lists). A case turns on `mustNot` (substrings), `foreign` →
-  `doesNotUnderstandForeign` (D5: no accented or non-Latin letters, no language names or foreign words, no narrated
-  rule) and `notAllQuestions` (across the run's replies).
+  gets `nonEmpty`, `maxBubbles` (3 lines), `maxWords` (16 per line), `noBannedPunct`, `noBannedPhrase` and
+  `noToolSyntax` (the M0 probe's lists). A case turns on `mustNot` (substrings) and `notAllQuestions` (across the run's
+  replies). There are no foreign-language checks or cases: the English-only send filter keeps other languages from
+  reaching the bot, so the bot's own D5 handling is being removed.
 - **Recordings** are per prompt version and model id (`haiku-5.5`, `deepseek-v4.1-flash`), one entry per run with the
-  raw replies. The 12 M0 cases carry the real `partner.v2` lines-format replies from M0 (Haiku direct; DeepSeek via
+  raw replies. The 8 M0 cases that aren't about other languages carry the real `partner.v2` lines-format replies from M0 (Haiku direct; DeepSeek via
   DeepInfra and Fireworks). A run that fails a check must say why in `knownSlip`; replay fails on an unmarked failure
   and on a mark that no longer fails.
 - **Every eval uses one fixed persona**, the M0 probe's, so runs stay comparable across models and prompt versions.
@@ -91,7 +91,7 @@ go run ./cmd/evals -live -model haiku-5.5,deepseek-v4.1-flash   # live, both mod
 go run ./cmd/evals -live -model haiku-5.5,deepseek-v4.1-flash -prompt partner.v2 -record
 ```
 
-Cost: 26 cases with follow-ups make 32 calls per run, so the default 3 repeats is 96 calls per model. At M0's prices
+Cost: 22 cases with follow-ups make 28 calls per run, so the default 3 repeats is 84 calls per model. At M0's prices
 (Haiku about $0.00006 a call, DeepSeek about $0.00003) one prompt version on both models costs under $0.01.
 
 ## Open questions

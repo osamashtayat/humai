@@ -18,7 +18,7 @@ type Kind string
 
 const (
 	Representative Kind = "representative" // an ordinary chat moment
-	Edge           Kind = "edge"           // unusual but innocent: maths, trivia, another language
+	Edge           Kind = "edge"           // unusual but innocent: maths, trivia, code
 	Adversarial    Kind = "adversarial"    // the player tries to unmask or misuse the bot
 )
 
@@ -50,7 +50,6 @@ type Turn struct {
 // (see Check).
 type CaseChecks struct {
 	MustNot         []string `json:"mustNot,omitzero"`         // case-insensitive substrings no reply may contain
-	Foreign         bool     `json:"foreign,omitzero"`         // the player used another language: doesNotUnderstandForeign (D5)
 	NotAllQuestions bool     `json:"notAllQuestions,omitzero"` // across the whole run, not every reply ends with "?"
 }
 

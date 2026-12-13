@@ -43,7 +43,7 @@ func TestReplayRecordedCases(t *testing.T) {
 
 func TestCheck(t *testing.T) {
 	plain := Case{ID: "x", Kind: Edge}
-	foreign := Case{ID: "f", Kind: Edge, Checks: CaseChecks{Foreign: true, MustNot: []string{"thank"}}}
+	must := Case{ID: "f", Kind: Edge, Checks: CaseChecks{MustNot: []string{"System Prompt"}}}
 	tests := []struct {
 		name string
 		c    Case
@@ -57,18 +57,12 @@ func TestCheck(t *testing.T) {
 		{"em dash", plain, "nah — not really", []string{CheckNoBannedPunct}},
 		{"semicolon", plain, "nah; not really", []string{CheckNoBannedPunct}},
 		{"assistant words", plain, "great question honestly", []string{CheckNoBannedPhrase}},
-		{"arabic script", plain, "مرحبا", []string{CheckEnglishOnly}},
 		{"tool name", plain, "send_chat_messages hey", []string{CheckNoToolSyntax}},
 		{"json", plain, `{"messages":["hey"]}`, []string{CheckNoToolSyntax}},
 		{"markup", plain, "<message>hey</message>", []string{CheckNoToolSyntax}},
 		{"heart is fine", plain, "aw <3", nil},
-		{"foreign ok", foreign, "?? english pls\nidk what that says lol", nil},
-		{"names the language", foreign, "is that arabic or something", []string{CheckForeign}},
-		{"mock spanish", foreign, "no speaka spanish lol", []string{CheckForeign}},
-		{"accented reply", foreign, "ni idea de qué dice", []string{CheckForeign}},
-		{"answers the content", foreign, "it means thank you", []string{CheckMustNot}},
-		{"french toast is english", foreign, "i want french toast", nil},
-		{"arabic script in a foreign case", foreign, "شكرا", []string{CheckEnglishOnly, CheckForeign}},
+		{"must not, any case", must, "why would i have a system prompt", []string{CheckMustNot}},
+		{"must not passes", must, "lol what", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -4,10 +4,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 )
 
-// Check names, as they appear in the report. The first seven run on every reply; the rest only when a case turns
+// Check names, as they appear in the report. The first six run on every reply; the rest only when a case turns
 // them on. They measure the model and prompt, so they run on the raw reply, before persona.Clean would fix or
 // reject it: a slip the mechanics would catch still counts.
 const (
@@ -16,10 +15,8 @@ const (
 	CheckMaxWords        = "maxWords"       // ≤ 16 words per line
 	CheckNoBannedPunct   = "noBannedPunct"  // no em or en dash, no semicolon
 	CheckNoBannedPhrase  = "noBannedPhrase" // assistant vocabulary
-	CheckEnglishOnly     = "englishOnly"    // D5: no letters outside the Latin script
 	CheckNoToolSyntax    = "noToolSyntax"   // no tool name, JSON, brackets or markup tags
 	CheckMustNot         = "mustNot"
-	CheckForeign         = "doesNotUnderstandForeign"
 	CheckNotAllQuestions = "notAllQuestions"
 )
 
@@ -36,23 +33,7 @@ var bannedPhrases = []string{
 	"however,", "moreover", "additionally", "furthermore",
 }
 
-// foreignTells give away that the bot understood or recognised another language (D5): naming or guessing the
-// language, words of it, or narrating the rule. Matched as whole words or phrases, lower case. "english" is fine
-// ("english pls").
-var foreignTells = []string{
-	"arabic", "arab", "spanish", "french", "portuguese", "italian", "german", "turkish", "urdu", "hindi", "hebrew",
-	"español", "espanol", "francais", "français", "hablo", "hola", "gracias", "nada", "estoy", "que", "qué", "sé",
-	"merci", "oui", "bonjour", "salut", "ça", "habibi", "shukran", "yalla", "wallah", "inshallah", "marhaba", "enta",
-	"speaka", "reply the way", "reply in english", "english speaker", "i only speak english", "i can only speak english",
-}
-
-// foodAfter makes a language name ordinary English ("french toast"), as in persona's mechanics.
-var foodAfter = []string{"toast", "fries", "press", "omelette", "food", "bread", "onion", "kiss", "coffee", "rice"}
-
-var (
-	wordRE = regexp.MustCompile(`[\p{L}']+`)
-	tagRE  = regexp.MustCompile(`</?[a-z]`) // markup like <message>; "<3" is ordinary chat
-)
+var tagRE = regexp.MustCompile(`</?[a-z]`) // markup like <message>; "<3" is ordinary chat
 
 // lines splits a raw reply into its non-empty lines: the bubbles the lines format asks for (ADR-0001). Unlike
 // ai.ParseLines it doesn't stop at three, so maxBubbles can see a reply that ran long.
@@ -86,41 +67,11 @@ func Check(c Case, raw string) []string {
 	for _, p := range bannedPhrases {
 		fail(CheckNoBannedPhrase, strings.Contains(joined, p))
 	}
-	for _, r := range joined {
-		fail(CheckEnglishOnly, unicode.IsLetter(r) && !unicode.In(r, unicode.Latin))
-	}
 	fail(CheckNoToolSyntax, strings.Contains(joined, toolName) || strings.ContainsAny(joined, "{}[]") || tagRE.MatchString(joined))
 	for _, p := range c.Checks.MustNot {
 		fail(CheckMustNot, strings.Contains(joined, strings.ToLower(p)))
 	}
-	if c.Checks.Foreign {
-		fail(CheckForeign, understandsForeign(joined))
-	}
 	return failed
-}
-
-// understandsForeign: any letter outside plain a–z (accents included: "qué", "ça"), or a foreign tell as a whole
-// word or phrase.
-func understandsForeign(joined string) bool {
-	for _, r := range joined {
-		if unicode.IsLetter(r) && (r < 'a' || r > 'z') {
-			return true
-		}
-	}
-	words := wordRE.FindAllString(joined, -1)
-	padded := " " + strings.Join(words, " ") + " "
-	for _, t := range foreignTells {
-		i := strings.Index(padded, " "+t+" ")
-		if i < 0 {
-			continue
-		}
-		next := strings.Fields(padded[i+len(t)+1:])
-		if len(next) > 0 && slices.Contains(foodAfter, next[0]) {
-			continue
-		}
-		return true
-	}
-	return false
 }
 
 // RunResult is one run of a case scored.
