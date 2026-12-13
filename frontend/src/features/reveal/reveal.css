@@ -1,0 +1,71 @@
+/* Reveal (design.md §4.5). Layout only; FE-08 sets the final look and the 320 ms wipe. */
+.screen.reveal {
+  justify-content: flex-start;
+}
+
+.reveal-ai {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.reveal-human {
+  background: var(--white);
+  color: var(--ink);
+}
+
+.reveal-ai :focus-visible {
+  outline-color: var(--paper);
+}
+
+.reveal-lead {
+  font-size: 15px;
+  margin: var(--space-7) 0 0;
+}
+
+.reveal-answer {
+  font: 128px/0.85 var(--font-display);
+  margin: 0;
+}
+
+.reveal-answer em {
+  font-style: italic;
+}
+
+.reveal-chip {
+  align-self: flex-start;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  font-weight: 500;
+}
+
+.reveal-ai .reveal-chip {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.reveal-human .reveal-chip {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.reveal-accuracy {
+  margin: 0;
+}
+
+.reveal-ai .reveal-accuracy,
+.reveal-ai .reveal-reported {
+  color: var(--ink-muted);
+}
+
+.reveal-ai .primary-button {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.reveal-stats {
+  background: var(--white);
+  color: var(--ink);
+  padding: var(--space-4);
+  border-radius: var(--radius);
+}
