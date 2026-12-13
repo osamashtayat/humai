@@ -9,6 +9,7 @@ This file is the single source of truth for every agent (Claude, Codex, Cursor�
 | [docs/plan.md](docs/plan.md) | Always, once: architecture, protocol, matchmaking, AI design, owner decisions D1–D12 (§8) |
 | [docs/backlog.md](docs/backlog.md) | Before any task: your task's entry (scope, deps, acceptance) and the lane order |
 | [docs/decisions/](docs/decisions/) | Why things are the way they are (ADRs); ADR-0001 = M0 results |
+| [.claude/](.claude/) | Claude Code: `/do-task <ID>` (one task end to end, §3), `/report` (§4), the read-only `architecture-reviewer` agent, `launch.json` (server :8080, Vite :5173), allowed commands |
 
 Status: **M0 (spikes) done; M1 next.** Every remaining task is in [docs/backlog.md](docs/backlog.md).
 
