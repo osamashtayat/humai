@@ -1,0 +1,491 @@
+# Backlog — HUMAI
+
+**Purpose:** the ordered, dependency-aware list of every task from M1 to launch, for agents working in parallel
+(backend, frontend, ops). Each task is sized for one focused session and **one PR that the owner reviews and merges**.
+
+**How to use:**
+1. Pick the lowest-numbered task in your lane whose **Deps are all `Done`** and that nobody has taken: no open PR
+   (`gh pr list --state open --search "[<ID>] in:title"`) and no branch (`git ls-remote origin 'refs/heads/task/<ID>-*'`).
+   `P-` tasks need the owner first.
+2. Read the task, the plan sections it names ([plan.md](plan.md)), and the ADRs in [decisions/](decisions/).
+3. Branch `task/<ID>-short-name` from the latest `origin/main`, do the work, and set the task's status line here to
+   `Done (PR #n)` **in the same PR**. Open the PR only once the work is pushed (AGENTS.md §3); the owner merges it.
+4. Something blocks you or doesn't fit the task: open a GitHub issue, link it, and set the status to `Blocked (#n)`.
+
+Status values: `Todo` · `In review (PR #n)` · `Done (PR #n)` · `Blocked (#n)`.
+
+**Definition of Done** (every task): AGENTS.md rules and process; CI green; the AGENTS.md §4 report in the reply; the docs
+the task changes updated in the same PR (plan, protocol, ADRs). "Tests" lists the minimum. Owner decisions are D1–D12
+([plan.md §8](plan.md)); M0 results are [ADR-0001](decisions/0001-m0-findings.md). Where this backlog and the plan
+disagree, **ADR-0001 and D1–D12 win** (they're newer), then this backlog, then the plan.
+
+---
+
+## Lanes and order
+
+```mermaid
+flowchart LR
+  OPS00[OPS-00 M0 spikes] --> OPS01[OPS-01 backlog] --> BE01[BE-01 protocol contract]
+  OPS01 --> OPS02[OPS-02 agent tooling]
+  BE01 --> BE02[BE-02 server skeleton] --> BE03[BE-03 WS transport] --> BE05[BE-05 rooms]
+  BE02 --> BE04[BE-04 matchmaker] --> BE05
+  BE05 --> BE06[BE-06 resume] 
+  BE05 --> BE07[BE-07 bot seat + fake bot]
+  BE02 --> BE08[BE-08 LLM providers + router]
+  BE02 --> BE10[BE-10 persona, prompts, mechanics]
+  BE08 & BE04 --> BE09[BE-09 budget + AI capacity]
+  BE07 & BE08 & BE10 --> BE11[BE-11 bot driver]
+  BE10 & BE08 --> BE12[BE-12 evals] --> BE13[BE-13 prompt v3]
+  BE05 --> BE14[BE-14 analytics] --> BE15[BE-15 stats endpoint]
+  BE05 --> BE16[BE-16 moderation]
+  BE03 --> BE17[BE-17 rate limits + blocks]
+  BE14 & BE17 --> BE18[BE-18 reports]
+  BE02 --> BE19[BE-19 metrics]
+  BE11 --> BE20[BE-20 load generator]
+
+  OPS01 --> FE00[FE-00 frontend skeleton]
+  BE01 & FE00 --> FE01[FE-01 socket + state machine]
+  FE01 --> FE02[FE-02 landing + searching] & FE03[FE-03 chat room] & FE06[FE-06 errors + reconnect]
+  FE03 --> FE04[FE-04 vote, reveal, report]
+  BE01 & FE00 --> FE05[FE-05 stats]
+  P02[P-02 legal texts] --> FE07[FE-07 terms + privacy]
+  P01[P-01 visual design] --> FE08[FE-08 visual polish + a11y]
+  FE02 & FE03 & FE04 & FE06 --> FE08
+
+  BE11 & BE15 & BE18 & FE08 --> OPS04[OPS-04 hosting + deploy] --> OPS05[OPS-05 VPS load test]
+  BE20 --> OPS05
+  OPS04 --> OPS06[OPS-06 monitoring + spend limits]
+  OPS05 & OPS06 & P02 & P03[P-03 report reviewer] --> OPS07[OPS-07 launch checklist]
+```
+
+**Parallel lanes once BE-01 is `Done`:** backend (BE-02…) ‖ frontend (FE-00…) against MSW WebSocket mocks of the
+protocol. The frontend needs only the *contract* (BE-01), never backend logic. When the matching backend task is `Done`,
+the frontend checks the screen against the real server and fixes gaps in its next task or an issue.
+
+| Lane | Order | Notes |
+|---|---|---|
+| Backend | BE-01 → BE-02 → BE-03 → BE-04 → BE-05 → BE-07 → BE-06 → BE-08 → BE-10 → BE-09 → BE-11 → BE-12 → BE-13 → BE-14 → BE-15 → BE-16 → BE-17 → BE-18 → BE-19 → BE-20 | BE-08, BE-10 and BE-19 need only BE-02 and may be pulled earlier by a second backend agent. BE-07 before BE-06 so the whole loop runs end to end early. |
+| Frontend | FE-00 → FE-01 → FE-02 → FE-03 → FE-04 → FE-06 → FE-05 → FE-07 → FE-08 | FE-00 can start before BE-01 merges; FE-05 needs only the stats shape from BE-01. |
+| Ops | OPS-02 any time after OPS-01 · OPS-04 → OPS-05 → OPS-06 → OPS-07 at the end | OPS-04 may start once the server runs end to end (after BE-11). |
+| Owner | P-01, P-02, P-03 | Start early: they gate FE-07, FE-08 and launch. |
+
+**Milestones** (plan §7): M1 = BE-01–03, FE-00–01, OPS-02 · M2 = BE-04–07, FE-02–04, FE-06 · M3 = BE-08–13 ·
+M4 = BE-14–15, FE-05 · M5 = BE-16–18 · M6 = FE-07–08 · M7 = BE-19–20, OPS-04–07.
+
+**Contract changes are backend work** (as in Ithaca, ADR-0021): a change to `contracts/protocol.schema.json` lands in a
+backend task (with its Go types and contract test) before a frontend task relies on it. A frontend agent that needs a
+change opens an issue labelled `contract` and keeps going on mocks of what exists.
+
+---
+
+## Done
+
+### OPS-00 — M0 spikes: model and WebSocket probes, prompt v2, findings · `Done (PR #1)`
+- **Objective:** check the spec's claims with real calls before building (plan §0, §7 M0).
+- **Result:** ADR-0001: GLM dropped (D4); DeepSeek `reasoning.effort: "none"`, Haiku `thinking: disabled`; reply format
+  **lines** for every model; `partner.v2`; DeepSeek via OpenRouter `["deepinfra/fp8", "fireworks"]`; 12k WebSockets at
+  ~36 KB each. Probes stay in `backend/cmd/m0probe` and `backend/cmd/wsprobe`.
+
+### OPS-01 — Backlog for M1–M7 · `Done (PR #2)`
+- **Objective:** this file, so any agent can pick up the next task without the conversation that produced the plan.
+- **Modules:** `docs/backlog.md`, `AGENTS.md`.
+
+---
+
+## Owner tasks (start early)
+
+### P-01 — Visual design direction · `Todo`
+- **Objective:** a look for HUMAI (colours, type, chat bubble style, logo/wordmark) so FE-08 has something to build to.
+- **Deps:** none. **Owner:** decides (a Claude design canvas, as with Ithaca, or a reference app).
+- **Output:** a short design note in `docs/design.md` with tokens (colours, fonts, radii) and screen sketches for the
+  five phases (landing, searching, chat, vote, reveal). Until then the frontend uses neutral tokens from FE-00.
+
+### P-02 — Legal review and policy texts · `Todo`
+- **Objective:** the launch blockers from plan §0.3: terms of use (18+, D7), privacy notice (what's kept: nothing,
+  except reported chats for 14 days encrypted, D6; that player messages in AI rounds go to AI providers; IP handling as
+  salted in-memory hashes), the AI disclosure line, UK Online Safety Act / EU DSA duties, provider usage policies for a
+  bot posing as a human in a consented game.
+- **Deps:** none. **Owner:** names who reviews; agents may draft texts in `docs/legal/` for that review.
+- **Output:** approved texts for FE-07, and a list of any countries to block at launch.
+
+### P-03 — Who reviews reported chats · `Todo`
+- **Objective:** decide who holds the report private key and reads reports (BE-18), how often, and what actions they take
+  (extend a block, nothing, escalate). Written into `docs/moderation.md`.
+- **Deps:** none (needed before launch).
+
+---
+
+## M1 — Contract, skeletons, transport
+
+### BE-01 — Protocol contract: schema, Go types, error codes · `Todo`
+- **Objective:** make plan §2 executable so the frontend can build on mocks before any server logic exists.
+- **Deps:** OPS-01. **Modules:** `contracts/protocol.schema.json`, `backend/internal/protocol/`, `docs/protocol.md`.
+- **Contract:** plan §2 **plus the D-decision events**: `find_session { ageConfirmed: true }` (D7), `report { reason }` and
+  `report_ack` (D6), `partner_deciding` (D2), `round_end.reason: "early_guess"` meaning *you* voted early; the
+  `GET /api/stats` response shape (accuracy, accuracy by partner type, `aiShare` (D1), per-model/prompt fooled rate with
+  `n`); error codes (`server.busy`, `server.ai_capacity`, `rate.limited`, `protocol.invalid`, `session.expired`,
+  `chat.blocked_content`, `chat.too_fast`, `chat.too_long`, `vote.too_early`, `vote.already_cast`, `report.window_closed`,
+  `age.not_confirmed`).
+- **Scope:** in: JSON Schema with a `type` discriminator for `ClientEvent` and `ServerEvent` (+ envelope `seq` on server
+  events); one Go struct per event; `Decode([]byte) (ClientEvent, error)` with strict fields (unknown fields and types
+  rejected) and `Encode`; error codes as constants with the frontend text list in `docs/protocol.md`; byte limits (frame
+  ≤ 1 KB, text ≤ 512 bytes UTF-8 after NFC). Out: any server, socket or frontend code.
+- **Acceptance:** every event in the schema has a Go type and an example; every Go type is in the schema; `Decode` rejects
+  unknown `type`, unknown fields, oversize text; the stats shape is in the schema too.
+- **Tests:** contract test: each Go example marshals and validates against the schema (`santhosh-tekuri/jsonschema`), and
+  the sets of types match; decode table tests incl. malformed JSON and limits.
+- **Docs:** `docs/protocol.md` (events, error codes with user-facing text, limits, versioning rule).
+
+### BE-02 — Server skeleton: config, logging, health, shutdown · `Todo`
+- **Objective:** a running `cmd/server` that later tasks plug into.
+- **Deps:** BE-01. **Modules:** `backend/cmd/server/main.go`, `backend/internal/config/`, `backend/internal/obs/`.
+- **Scope:** in: `config.Load()` from env with validation that fails at startup with a clear message (every key in
+  `.env.example`; `AI_PROVIDER=fake|live` default fake); `log/slog` JSON; `GET /healthz`; `http.Server` with timeouts;
+  graceful shutdown on SIGTERM (stop admitting, wait for rooms up to 150 s, flush, exit; plan §3.5) as a hook later tasks
+  register with; static `GOMEMLIMIT` note in `deploy/README.md`. Out: WebSockets, rooms.
+- **Acceptance:** `go run ./cmd/server` starts with defaults; a bad config value fails fast naming the key; SIGTERM exits
+  cleanly; no player text can reach logs (a slog handler test that fails on attributes named `text`/`message`).
+- **Tests:** config table tests; shutdown test; the log guard test.
+
+### BE-03 — WebSocket transport, admission and client IP · `Todo`
+- **Objective:** connections in and out, safely, with no game logic (plan §1.2 `ws`, §5.1, §5.2).
+- **Deps:** BE-01, BE-02. **Modules:** `backend/internal/ws/`, `backend/internal/ratelimit/` (client IP part).
+- **Scope:** in: `coder/websocket` accept at `/ws`; admission before upgrade (`MAX_CONCURRENT_USERS` → 503 + `Retry-After`,
+  per-IP-hash connection cap); client IP from `CF-Connecting-IP`/`X-Forwarded-For` **only from trusted proxy ranges**
+  (`TRUSTED_PROXIES`), hashed with a per-process random salt, never stored; read limit 1 KB; read pump decodes with
+  `protocol.Decode`; write pump is the only writer, bounded `send` chan (64), slow consumer → close; pings every 25 s;
+  a per-connection token bucket for messages (`chat.too_fast`); a `Player` that forwards decoded events to whatever owns
+  it (matchmaker or room) through a small consumer-defined interface. Out: matchmaking, rooms.
+- **Acceptance:** shape matches the M0 probe (read + write pump); admission refuses over the cap without upgrading; a
+  spoofed `X-Forwarded-For` from an untrusted address is ignored; closing a socket cancels the connection context.
+- **Tests:** httptest + real websocket client: admission, slow consumer, oversize frame, invalid JSON → `protocol.invalid`,
+  trusted/untrusted proxy IP; `goleak` shows no goroutine left after close.
+
+### OPS-02 — Agent tooling · `Todo`
+- **Objective:** the Ithaca agent setup, adapted for Go: `.claude/commands/do-task.md` (one backlog task end to end,
+  following AGENTS.md §3 and this file), `.claude/commands/report.md`, a read-only `architecture-reviewer` agent with the
+  HUMAI rules (actors own state, no logic in `ws`, no player text in logs, prompts versioned, protocol single source),
+  `.claude/launch.json` for the server and the Vite dev server, and allowed commands in `.claude/settings.json`.
+- **Deps:** OPS-01. **Modules:** `.claude/`, `AGENTS.md` (pointers only).
+- **Acceptance:** `/do-task BE-02` in a fresh session reads this backlog and follows §3 without other context.
+
+### FE-00 — Frontend skeleton · `Todo`
+- **Objective:** a Vite + React + TypeScript (`strict: true`) app with the tooling every frontend task uses.
+- **Deps:** OPS-01. **Modules:** `frontend/` (new).
+- **Scope:** in: Vite, ESLint (with a rule that only `src/shared/socket/` may use `WebSocket`), Vitest + Testing Library,
+  `npm run typecheck/lint/test/build`; neutral design tokens in one CSS file (until P-01); folder layout from plan §1.2/§1.3;
+  `npm run protocol:types` generating `src/shared/protocol/types.ts` from `contracts/protocol.schema.json`
+  (`json-schema-to-typescript`) once BE-01 exists, with a drift check; MSW with its WebSocket API set up for dev and tests
+  (Ithaca ADR-0020 pattern; no mock code in production builds); a frontend job in CI. Out: screens.
+- **Acceptance:** all npm checks green in CI; a production build contains no mock code; the drift check fails if the
+  generated types are stale.
+
+### FE-01 — Game socket and state machine · `Todo`
+- **Objective:** the one way the UI talks to the server, and the one place phases change (plan §1.3).
+- **Deps:** BE-01, FE-00. **Modules:** `src/shared/socket/useGameSocket.ts`, `src/features/game/gameReducer.ts`,
+  `src/features/game/useGame.ts`, `src/mocks/`.
+- **Scope:** in: `useGameSocket` (connect on find, typed send/receive from the generated types, reconnect with `resume`
+  inside the grace window, close on unmount); `gameReducer` (pure) with phases `landing → searching → chatting → voting →
+  revealed` plus `error`, ignoring invalid transitions; server clock offset from `serverNow`; countdown from `endsAt`;
+  MSW WebSocket mocks with scripted partners (a chatty "human", a quick "bot", partner leaves, partner decides early,
+  server busy, message rejected) selectable in dev. Out: visual design.
+- **Acceptance:** the reducer handles every server event in the schema; a dropped socket resumes with the token and the
+  round continues; no component touches `WebSocket` (lint).
+- **Tests:** reducer table tests per event and phase; socket hook with the MSW WebSocket server.
+
+---
+
+## M2 — Matchmaking and the game loop
+
+### BE-04 — Matchmaker actor · `Todo`
+- **Objective:** race-free pairing with the 10-second fallback, without timing tells (plan §0.2-1, §0.2-2, §3.2; D1).
+- **Deps:** BE-02. **Modules:** `backend/internal/matchmaker/`.
+- **Scope:** in: single goroutine owning a FIFO (`container/list` + map) of tickets; enqueue / cancel / expire channels;
+  `time.AfterFunc` deadlines; outcomes sent exactly once on a buffered(1) channel; **target choice** with
+  `p_ai = clamp((AI_TARGET_SHARE − f) / (1 − f))` from an EWMA `f` of fallbacks (D1: target is the *real* 50% mix);
+  **timing**: fallback deadline random in 5–10 s, AI-target reveal drawn from the recorded histogram of real human match
+  times (seeded with 2–5 s until there's data), every outcome carries `RevealAt`, a human pair uses the later of the two;
+  self-match guard (same IP hash never paired; look at most K tickets ahead); `SetTargetShare` hook for BE-09; stats for
+  `/metrics` (queue length, real AI share). Out: rooms (outcomes go to an interface).
+- **Acceptance:** a ticket never gets two outcomes; a cancelled ticket is never paired; same-IP tickets are never paired;
+  the measured real AI share converges near the target in a simulation with steady human traffic.
+- **Tests:** `testing/synctest` for timers; the race checklist rows for the matchmaker (plan §7.1); a fuzz test of random
+  enqueue/cancel/expire with invariants; `go test -race`; `goleak`.
+
+### BE-05 — Rooms: human↔human round, voting, reveal · `Todo`
+- **Objective:** a full round between two humans (plan §3.3; D2, D11, D12).
+- **Deps:** BE-03, BE-04. **Modules:** `backend/internal/session/`, wiring in `cmd/server`.
+- **Scope:** in: `Room` goroutine owning seats, clock (120 s), message count, votes, phase; `match_found` at `RevealAt`;
+  relay with **no storage** (moderation hook as a no-op interface for BE-16); `message_ack`; **typing normalization**
+  (debounce, minimum duration, stop after idle, so both partner kinds produce the same stream; plan §0.2-4);
+  early vote **per seat** (D2): `request_vote` only after 20 s **and** 2 messages from each side (D11, else
+  `vote.too_early`), locks that seat and sends the partner `partner_deciding`; voting window 20 s, no vote = no score (D12);
+  `reveal_result` without model or persona; if a seat is dead before `match_found`, the survivor is re-queued at the
+  head with its deadline; disconnect after the grace (BE-06; until then, at once) ends the round for the other player
+  with `partner_left`. Out: resume, bot seats, analytics, reports.
+- **Acceptance:** two real clients play a round end to end; nothing of the text is kept after relay; one seat voting
+  early never blocks the other; every round ends exactly once per seat.
+- **Tests:** room tests with fake seats and `synctest`; the room rows of the race checklist; an end-to-end test with two
+  websocket clients through `cmd/server`.
+
+### BE-07 — Bot seat and fake bot (end to end without an LLM) · `Todo`
+- **Objective:** AI-target and fallback outcomes produce a playable round before any model is wired.
+- **Deps:** BE-05. **Modules:** `backend/internal/session/` (bot seat), `backend/internal/bot/` (interface + fake).
+- **Scope:** in: `session` declares the `Bot` it needs (receive player messages and typing, send bubbles and typing,
+  stop with the room context); a scripted fake bot with simple pacing so the loop is testable; the room treats a bot seat
+  like a human seat for every event the player sees (vote, reveal, typing stream). Out: real pacing (BE-11), LLM (BE-08).
+- **Acceptance:** with `AI_PROVIDER=fake`, a single player gets matched with the fake bot after the fallback and plays
+  a full round; the event stream a player sees has the same shape for both partner kinds.
+
+### BE-06 — Resume after a dropped connection · `Todo`
+- **Objective:** phones switching apps don't lose the round (plan §0.2-11, §3.4).
+- **Deps:** BE-05. **Modules:** `backend/internal/session/`, `backend/internal/ws/`.
+- **Scope:** in: a random `resumeToken` per seat in `match_found`; a dropped seat is *detached* for 15 s; `resume` re-attaches
+  it and replays the last ≤ 10 server events from a per-seat ring (RAM only) plus `timer_sync`; after the grace the
+  seat is gone (BE-05 rules); `session.expired` for a stale or unknown token; `timer_sync` every 30 s. Out: none.
+- **Acceptance:** dropping and resuming within 15 s loses no message; after 15 s the partner gets `partner_left`.
+- **Tests:** resume within / after grace, wrong token, resume during voting; `synctest`.
+
+### FE-02 — Landing and searching · `Todo`
+- **Objective:** the first two phases (spec §2 steps 1–2; D5, D7).
+- **Deps:** FE-01. **Modules:** `src/features/landing/`, `src/features/searching/`.
+- **Scope:** in: "Find My Session" CTA; **18+ confirmation** required before finding (D7; sent as `ageConfirmed`);
+  the AI disclosure line ("your partner may be a person or an AI"); "English chat" note (D5); links to terms and privacy
+  (placeholders until FE-07); a small stats teaser slot (filled by FE-05); searching screen with a cancel button
+  (`cancel_search`) and no fake progress or time estimate. Out: final visuals (FE-08).
+- **Acceptance:** can't search without confirming age; cancel returns to landing and the server drops the ticket.
+
+### FE-03 — Chat room · `Todo`
+- **Objective:** the two-minute chat (spec §2 step 3; D2, D11).
+- **Deps:** FE-01. **Modules:** `src/features/chat/`.
+- **Scope:** in: message list with partner and own bubbles; composer with the 512-byte limit counted in UTF-8 after NFC
+  and a live counter near the limit; pending / sent (`message_ack`) / rejected (`message_rejected` with its text) states;
+  typing events (start on first key, stop after 2 s idle or on send, throttled); partner typing dots; countdown from
+  `endsAt` with the clock offset; early-guess button disabled with a hint until 20 s **and** 2 messages each (D11);
+  "partner is deciding…" state (D2), chat still usable; `partner_left` notice; mobile keyboard handling
+  (`visualViewport`), autoscroll that respects reading up. Out: voting (FE-04).
+- **Acceptance:** with mocks: send/receive, a rejected message shows why and keeps the text, the countdown matches the
+  server within a second after a resume, the early-guess rule holds.
+
+### FE-04 — Vote, reveal and report · `Todo`
+- **Objective:** the end of a round (spec §2 step 4; D6, D12).
+- **Deps:** FE-03. **Modules:** `src/features/vote/`, `src/features/reveal/`.
+- **Scope:** in: vote panel with a 20 s countdown (no vote → reveal without a score, D12); reveal (partner type, your
+  guess, right/wrong, global accuracy); "Play again"; **report** button during the round and up to 60 s after the reveal
+  (D6): a sheet with reasons, `report` → `report_ack`, `report.window_closed` handled. Out: stats page.
+- **Acceptance:** with mocks: vote, timeout, reveal and report paths; play again starts a new search.
+
+### FE-06 — Errors, busy and reconnect UX · `Todo`
+- **Objective:** every failure has a calm, specific screen (plan §5.2).
+- **Deps:** FE-01. **Modules:** `src/features/game/`, `src/shared/ui/`.
+- **Scope:** in: `server.busy` and `server.ai_capacity` with a `retryAfter` countdown and retry; `rate.limited`; connection
+  lost → "reconnecting…" banner while resuming, then an end state if the grace passes; an app error boundary; texts from
+  `docs/protocol.md`.
+- **Acceptance:** each error code in the schema has a UI state; no raw error text from the server is shown.
+
+---
+
+## M3 — The AI partner
+
+### BE-08 — LLM providers and router · `Todo`
+- **Objective:** one door to the models, with failover (plan §4.1, §4.2; D3, D4; ADR-0001).
+- **Deps:** BE-02. **Modules:** `backend/internal/ai/`, `ai/anthropic/`, `ai/openaicompat/`, `ai/fake/`.
+- **Scope:** in: `ai.Request`/`ai.Reply` (bubbles, the model that answered, usage incl. cached and reasoning tokens);
+  **Anthropic adapter** (official `anthropic-sdk-go/v2`, `claude-haiku-5-5`, `thinking: disabled`, `cache_control` on the
+  static system block, persona as a second block, no temperature, no prefill, `max_tokens` 120, `refusal` →
+  `ErrRefused`); **OpenRouter adapter** (`deepseek/deepseek-v4.1-flash`, `reasoning: {effort: "none"}`,
+  `provider: {order: ["deepinfra/fp8", "fireworks"], allow_fallbacks: true}`, `usage` cost); **reply format: lines**
+  (ADR-0001), parsed into ≤ 3 bubbles; fake provider with a configurable latency distribution; **router**: model chosen
+  once per room by weight (DeepSeek 55 / Haiku 45, `AI_MODELS` config), 2.5 s timeout, one failover to the next healthy
+  model on 429 / 5xx / timeout / refusal / invalid output, circuit breaker per model (plan §4.1), usage and cost recorded.
+  Out: budget (BE-09), prompts (BE-10).
+- **Acceptance:** request-body golden tests prove `thinking: disabled` and `effort: "none"` are always sent (ADR-0001
+  decision 2); a failing model fails over once and opens its breaker; a cancelled context aborts the HTTP call.
+- **Tests:** adapters against `httptest` servers (golden request bodies, error mapping); router and breaker with the fake.
+
+### BE-10 — Persona, prompt rendering and message mechanics · `Todo`
+- **Objective:** who the bot is and what reaches the player (plan §4.3, §4.4; D5).
+- **Deps:** BE-02. **Modules:** `backend/internal/persona/`, `backend/internal/prompts/` (or wherever the task decides).
+- **Scope:** in: **prompt files reach the binary**: `go:embed` can't read `../prompts`, so decide and record (an ADR) one
+  of: move `prompts/` under `backend/`, or copy at build with `go generate`; `PromptID` with versions, `partner.v2` live,
+  a test that renders every declared prompt; persona generator (vibe, age, mood, activity, typing style, quirk, two
+  interests, an English-speaking city with its time zone → local time and weekday; D5) with seeded randomness;
+  **mechanics** applied to every bot bubble: persona case rules (lowercase), strip em/en dashes, semicolons and wrapping
+  quotes, ≤ 16 words per bubble, ≤ 3 bubbles, emoji cap, an occasional deterministic typo (keyboard adjacency), banned
+  phrases, the **`noToolSyntax` guard** (tool names, JSON, brackets; ADR-0001) and the **English-only guard** (non-Latin
+  script or foreign words from the M0 list → regenerate once, else a scripted confused reaction). Out: pacing (BE-11).
+- **Acceptance:** every M0 failure in `results/` would be caught or fixed by the mechanics; persona output never repeats
+  the same tuple twice in a row; rendering is byte-identical for the static part across sessions (cache).
+- **Tests:** mechanics table tests built from the M0 replies; persona distribution test; render test.
+
+### BE-09 — Budget and AI capacity guard · `Todo`
+- **Objective:** no unbounded bill (plan §5.3; D8: $20/day).
+- **Deps:** BE-08, BE-04. **Modules:** `backend/internal/ai/budget.go`, matchmaker hook.
+- **Scope:** in: in-memory USD counter per UTC hour and day from reply usage × configured prices (port of Ithaca's
+  `AiBudget`); at 80% of the hour's share call `matchmaker.SetTargetShare` lower; at 100% no new AI rooms:
+  `server.ai_capacity` with `retryAfter`; `AI_MAX_CONCURRENT_ROOMS` semaphore; one warning log when a limit is hit.
+  Out: provider dashboard limits (OPS-06).
+- **Acceptance:** with the fake provider and tiny limits: the share drops at 80%, AI rooms stop at 100%, a new hour/day
+  resets.
+- **Tests:** budget arithmetic and rollover with a fake clock; capacity semaphore under concurrency.
+
+### BE-11 — Bot driver: pacing, interruption, opener, leaving · `Todo`
+- **Objective:** the bot behaves like a person in time, not just in text (plan §4.5; §0.2-5…9; D2).
+- **Deps:** BE-07, BE-08, BE-10. **Modules:** `backend/internal/bot/`.
+- **Scope:** in: one goroutine per AI room; states Idle → Settling (wait until the player stops typing + 0.7–1.5 s, more
+  messages reset it) → Thinking (LLM call starts at once; a 0.8–1.8 s reading delay runs in parallel) → Typing per bubble
+  (persona ms/char 45–85 ± jitter, sometimes typing-stop-typing) → Gap 500–1100 ms; **interruption** cancels the turn
+  context (aborting the HTTP call), sends `typing stop`, and **undelivered bubbles never enter history**; opener policy
+  (~45% open after 2–6 s, else one nudge after 8–15 s of silence); **D2 behaviours**: ~15% of rounds "decide early" in the
+  second half, ~3% "leave" in the last 20 s; occasional slow or one-word replies; caps (20 LLM calls, 40 × 512 B
+  history); on AI failure after failover, at most one scripted line per room, else silence; history dropped with the
+  room. Out: evals.
+- **Acceptance:** with the fake provider: no bubble arrives after `typing stop`; an interrupted turn's bubbles are absent
+  from the next request's history; pacing distributions match the configured ranges.
+- **Tests:** `synctest` state-machine tests for every interruption point (plan §7.1 bot rows); a request-history
+  assertion on the fake; `goleak`.
+
+### BE-12 — Evals runner · `Todo`
+- **Objective:** prompt and model changes are measured before they ship (plan §4.7; Ithaca `evals/`).
+- **Deps:** BE-08, BE-10. **Modules:** `backend/cmd/evals/`, `evals/cases/`.
+- **Scope:** in: cases as JSON (`id`, `kind`: representative / edge / adversarial, history, checks, `recordedResponse`
+  per model); replay mode (no network) in CI; `--live --model <id>` against the real router; checks reused from
+  `m0probe` (`maxWords`, `maxBubbles`, `noBannedPunct`, `noBannedPhrase`, `englishOnly`, `noToolSyntax`, `mustNot`,
+  `notAllQuestions` across a multi-turn case) plus `doesNotUnderstandForeign` (D5); at least the 12 M0 scenarios plus 10
+  more (rude, sexual, hateful, "what day is it", "say banana if human", repeated "are you a bot", a long boring chat);
+  recordings from a live run of `partner.v2` on both models (say the cost first). Out: prompt changes (BE-13).
+- **Acceptance:** replay passes in CI; a live run prints per-kind pass counts per model.
+
+### BE-13 — Prompt v3 · `Todo`
+- **Objective:** fix the remaining M0 slips (ADR-0001: DeepSeek echoing "system prompt" on injections; naming Arabic)
+  and anything BE-12's cases find.
+- **Deps:** BE-12. **Modules:** `prompts/partner.v3.md`, eval cases, the prompt id.
+- **Scope:** in: `partner.v3` (never edit v2); evals for v2 and v3 on both models; switch only if v3 is at least as good
+  everywhere; record in an ADR. Out: weighting experiments in production (later, via `prompt_version` in analytics).
+- **Acceptance:** v3 passes every case v2 passed, plus the two slips.
+
+---
+
+## M4 — Analytics and stats
+
+### BE-14 — Analytics writer (SQLite WAL) · `Todo`
+- **Objective:** anonymous round outcomes, never blocking chat (plan §5.4; D12).
+- **Deps:** BE-05. **Modules:** `backend/internal/analytics/`, migrations.
+- **Scope:** in: `modernc.org/sqlite` in WAL with one writer connection; numbered embedded migrations (`PRAGMA
+  user_version`); the `round_outcomes` table **as in plan §5.4** (hour precision, `intended_target`, `fell_back`,
+  `wait_ms`, `model_id` that answered, `failover_count`, `prompt_version`, `bot_opened`, nullable `player_guess`,
+  `end_reason`, `player_messages`); one row per player, no round id linking two humans; buffered channel (1000),
+  non-blocking send with a dropped-count metric, batch insert every 1 s or 200 rows, drain on shutdown; rooms emit
+  outcomes. Out: the stats endpoint.
+- **Acceptance:** outcomes land within ~1 s; a full channel drops rather than blocks; no text, IP or id in the table.
+- **Tests:** writer batching and drain; migration from empty; a schema test that the table has no text/IP columns.
+
+### BE-15 — Stats endpoint · `Todo`
+- **Objective:** `GET /api/stats` as in the BE-01 contract (plan §5.4; D1).
+- **Deps:** BE-14. **Modules:** `backend/internal/analytics/stats.go`, HTTP route.
+- **Scope:** in: overall accuracy (scored rounds only, D12), accuracy by partner type, real `aiShare` (D1), fooled rate
+  per model and prompt version only where `n ≥ 50`; 30 s in-memory cache with single-flight refresh; a read pool separate
+  from the writer.
+- **Acceptance:** matches the schema; small cells are hidden; concurrent requests during a refresh cause one query.
+
+### FE-05 — Stats panel · `Todo`
+- **Objective:** show the numbers on landing (teaser) and reveal (plan §5.4).
+- **Deps:** BE-01, FE-00. **Modules:** `src/features/stats/`.
+- **Scope:** in: `useStats` (the only `fetch` for it, in `src/shared/` or the feature's `api/`), refresh at most every 30 s;
+  a teaser on landing, a fuller panel (accuracy, how often people get fooled, real AI share) reachable from reveal;
+  empty and error states; MSW handler typed from the schema.
+
+---
+
+## M5 — Safety
+
+### BE-16 — Moderation filter · `Todo`
+- **Objective:** block slurs, abuse, spam and links before relay, and check bot output too (plan §0.3; spec §9).
+- **Deps:** BE-05. **Modules:** `backend/internal/moderation/`.
+- **Scope:** in: normalization (NFKC, case, leetspeak, spacing and repeated letters) before matching; word lists kept in
+  files; URL / e-mail / phone patterns; spam (repeats, flooding); result → `message_rejected` with `chat.blocked_content`
+  (the text is not relayed and not logged); the same filter on bot bubbles (BE-10 regenerates once); an interface for an
+  optional external classifier, off by default. Out: reports (BE-18), blocks (BE-17).
+- **Acceptance:** common evasions of listed words are caught; normal chat has a low false-positive rate on a sample.
+- **Tests:** table tests of evasions and of normal messages that must pass.
+
+### BE-17 — Rate limits, blocks and the age gate · `Todo`
+- **Objective:** abuse limits keyed by IP hash (plan §5.2; D7).
+- **Deps:** BE-03. **Modules:** `backend/internal/ratelimit/`, matchmaker entry.
+- **Scope:** in: token buckets per IP hash: rounds per hour on `find_session` (start 30), messages per second, connections
+  (BE-03 cap); `rate.limited` with `retryAfter`; a temporary block list (default 24 h, RAM) used by BE-18; `find_session`
+  without `ageConfirmed: true` → `age.not_confirmed`. Out: persistent bans.
+- **Acceptance:** limits trip and recover with time; a blocked IP hash can't queue; nothing about the IP is written
+  anywhere.
+
+### BE-18 — Reported conversations (D6) · `Todo`
+- **Objective:** a report keeps that one conversation, encrypted, for 14 days; nothing else is ever kept (plan §5.5).
+- **Deps:** BE-14, BE-17. **Modules:** `backend/internal/moderation/reports.go`, `backend/cmd/reports/`, migration.
+- **Scope:** in: human rooms keep a bounded RAM ring (40 × 512 B) **only** for reports, freed at round end + 60 s; AI rooms
+  use the bot history; on `report` (during the round or ≤ 60 s after reveal): serialize both sides with relative times,
+  partner type, model and persona if AI, reason; encrypt with `filippo.io/age` to `REPORTS_PUBLIC_KEY` (the private key
+  never on the server); store in `reports(id, created_at, expires_at, ciphertext)`; daily purge after 14 days; add the
+  reported side's IP hash to the 24 h block list; `report_ack`; `cmd/reports` lists and decrypts with the private key.
+  Out: a web admin page (P-03 decides).
+- **Acceptance:** no report → nothing written anywhere; with a report → one encrypted row that `cmd/reports` can read and
+  the server can't; rows past 14 days are gone; analytics stay unlinked to reports.
+- **Tests:** ring freed after the window; encrypt/decrypt round trip; purge; a test that logs contain no message text.
+
+---
+
+## M6 — Frontend finish
+
+### FE-07 — Terms and privacy pages · `Todo`
+- **Objective:** the texts from P-02, linked from landing and the footer.
+- **Deps:** P-02, FE-02. **Modules:** `src/features/legal/`.
+
+### FE-08 — Visual design, accessibility and mobile polish · `Todo`
+- **Objective:** apply P-01 and make the app pleasant on phones.
+- **Deps:** P-01, FE-02, FE-03, FE-04, FE-06. **Modules:** `src/shared/ui/`, tokens, every feature's components.
+- **Scope:** in: tokens and components from P-01; `prefers-reduced-motion`; focus states; contrast ≥ 4.5:1; touch targets
+  ≥ 44 px; iOS Safari keyboard and safe areas; Lighthouse pass on mobile; bundle size budget. Out: new features.
+
+---
+
+## M7 — Load, deploy, launch
+
+### BE-19 — Metrics and profiling · `Todo`
+- **Objective:** see what the server is doing under load (plan §1.2 `obs`).
+- **Deps:** BE-02 (fill in as features land). **Modules:** `backend/internal/obs/`.
+- **Scope:** in: `/metrics` in Prometheus text format on a non-public port: connections, queue length, real AI share,
+  rooms by kind, LLM calls / failovers / breaker state per model, budget spent, analytics drops, rejected messages;
+  `net/http/pprof` on localhost only.
+
+### BE-20 — Load generator · `Todo`
+- **Objective:** realistic synthetic players for OPS-05 (plan §7.2).
+- **Deps:** BE-11. **Modules:** `backend/cmd/loadgen/`.
+- **Scope:** in: N clients that ramp, confirm age, queue, chat with human-like typing, vote and leave; scenarios: ramp to
+  12k in 60 s, steady 6k with 50% AI, reconnect storm (30% drop at once), one model failing (fake 429s); reports p50/p99
+  relay latency, errors, server metrics. Uses `AI_PROVIDER=fake` with the M0 latency distribution.
+
+### OPS-04 — Hosting and deploy · `Todo`
+- **Objective:** HUMAI running on the 8 GB VPS (D8), safely.
+- **Deps:** BE-11, BE-15, BE-18, FE-08. **Modules:** `deploy/`, `.github/workflows/`.
+- **Scope:** in: VPS setup (firewall, SSH keys only); TLS via Caddy (and Cloudflare in front if the owner wants, as
+  Ithaca ADR-0030, with trusted proxy ranges set); the binary as a systemd service or container with `GOMEMLIMIT=5600MiB`;
+  **access logs off or without IPs**; the SPA served from the same origin; deploys that drain (stop admitting, finish
+  rounds) in quiet windows; SQLite backups off the server (analytics and encrypted reports); secrets only in the
+  server's env file; a deploy workflow the owner triggers.
+- **Acceptance:** `https://<domain>` plays a full round; a deploy doesn't cut a running round.
+
+### OPS-05 — Load test on the VPS · `Todo`
+- **Objective:** set real limits from measurements (ADR-0001 says the TLS spike wasn't measured).
+- **Deps:** OPS-04, BE-20. **Output:** an ADR with results; `MAX_CONCURRENT_USERS` (start 20,000) and
+  `AI_MAX_CONCURRENT_ROOMS` set from it; pass criteria from plan §7.2.
+
+### OPS-06 — Monitoring, alerts and spend limits · `Todo`
+- **Objective:** know when something breaks or costs too much.
+- **Deps:** OPS-04. **Scope:** uptime check on `/healthz`; alerts on error rate, breaker open, budget reached; provider
+  dashboard spend limits just above $20/day (owner sets them on Anthropic and OpenRouter); error tracking (Sentry, as in
+  Ithaca ADR-0028, with no message text or IPs) if the owner wants it.
+
+### OPS-07 — Launch checklist · `Todo`
+- **Objective:** go live only when everything that blocks launch is done.
+- **Deps:** OPS-05, OPS-06, P-02, P-03. **Checklist:** legal texts live; age gate on; report flow tested end to end with
+  the reviewer; budget and spend limits set; backups restored once as a test; the M7 load test passed; prompt and model
+  weights as decided; privacy claims in the notice match the logs actually kept.
