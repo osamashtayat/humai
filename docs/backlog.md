@@ -494,7 +494,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Tests:** mechanics table tests built from the M0 replies (across all typing presets); persona coherence,
   distribution and anti-repeat tests; render test.
 
-### BE-09 — Budget and AI capacity guard · `Todo`
+### BE-09 — Budget and AI capacity guard · `Done (PR #43)`
 - **Objective:** no unbounded bill (plan §5.3; D8: $20/day).
 - **Deps:** BE-08, BE-04. **Modules:** `backend/internal/ai/budget.go`, matchmaker hook.
 - **Scope:** in: in-memory USD counter per UTC hour and day from reply usage × configured prices (port of Ithaca's

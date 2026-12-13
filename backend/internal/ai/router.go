@@ -22,6 +22,7 @@ type Router struct {
 	timeout   time.Duration
 	now       func() time.Time
 	log       *slog.Logger
+	onSpend   func(usd float64)
 }
 
 type modelStats struct {
@@ -36,6 +37,8 @@ type RouterOptions struct {
 	Timeout   time.Duration
 	Now       func() time.Time
 	Logger    *slog.Logger
+	// OnSpend gets the cost of every reply (the budget guard, BE-09). It must be quick and safe for concurrent use.
+	OnSpend func(usd float64)
 }
 
 // NewRouter checks that every model has a provider.
@@ -43,7 +46,7 @@ func NewRouter(o RouterOptions) (*Router, error) {
 	if err := ValidateModels(o.Models); err != nil {
 		return nil, err
 	}
-	r := &Router{models: o.Models, providers: o.Providers, timeout: o.Timeout, now: o.Now, log: o.Logger,
+	r := &Router{models: o.Models, providers: o.Providers, timeout: o.Timeout, now: o.Now, log: o.Logger, onSpend: o.OnSpend,
 		breakers: map[string]*breaker{}, stats: map[string]*modelStats{}}
 	if r.timeout <= 0 {
 		r.timeout = DefaultTimeout
@@ -170,6 +173,9 @@ func (r *Router) call(ctx context.Context, modelID string, req Request) (Reply, 
 	b.record(r.now(), false, probe)
 	reply.Model = modelID
 	st.microUSD.Add(int64(reply.Usage.CostUSD * 1e6))
+	if r.onSpend != nil {
+		r.onSpend(reply.Usage.CostUSD)
+	}
 	return reply, nil
 }
 
