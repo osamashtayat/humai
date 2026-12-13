@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/osamashtayat/humai/backend/internal/config"
 	"github.com/osamashtayat/humai/backend/internal/obs"
@@ -34,6 +35,27 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	logger := obs.NewLogger(logOut, cfg.LogLevel)
 
 	srv := newServer(cfg, logger)
+
+	// Metrics (BE-19). Each feature registers its own numbers here as it lands, from its Stats() or counters:
+	//   ws: humai_connections_open, humai_rejected_messages_total{code}   matchmaker: humai_queue_length,
+	//   humai_rounds_total{partner}, humai_ai_share_real   rooms: humai_rooms_open{kind}   ai: humai_llm_calls_total{model},
+	//   humai_llm_failovers_total{model}, humai_llm_breaker_open{model}   budget: humai_ai_spend_usd_today
+	//   analytics: humai_analytics_dropped_total
+	metrics := obs.NewRegistry()
+	obs.RegisterRuntime(metrics, time.Now())
+	metrics.GaugeFunc("humai_draining", "1 while the server is shutting down.", func() float64 {
+		if srv.draining.Load() {
+			return 1
+		}
+		return 0
+	})
+	if cfg.MetricsAddr != "" {
+		stopAdmin, err := serveAdmin(cfg.MetricsAddr, metrics, logger)
+		if err != nil {
+			return err
+		}
+		srv.onFlush("admin", stopAdmin) // last: /metrics stays up to watch the drain
+	}
 	// Later tasks register here, in this order of shutdown:
 	//   srv.onStopAdmitting("matchmaker", mm.StopAdmitting)  // BE-04: new find_session → server.busy
 	//   srv.onDrain("rooms", rooms.Wait)                      // BE-05: running rounds finish, up to SHUTDOWN_GRACE

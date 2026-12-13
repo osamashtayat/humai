@@ -21,7 +21,8 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load with empty env: %v", err)
 	}
-	want := Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, ShutdownGrace: 150 * time.Second, AIProvider: AIProviderFake}
+	want := Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, ShutdownGrace: 150 * time.Second, AIProvider: AIProviderFake,
+		MetricsAddr: "127.0.0.1:9090"}
 	if cfg != want {
 		t.Fatalf("defaults = %+v, want %+v", cfg, want)
 	}
@@ -56,6 +57,11 @@ func TestLoad(t *testing.T) {
 			check: func(t *testing.T, c Config) { eq(t, c.AIProvider, AIProviderLive) }},
 		{name: "live without keys", env: map[string]string{KeyAIProvider: "live"},
 			wantErr: []string{KeyAnthropicAPIKey, KeyOpenRouterAPIKey}},
+		{name: "metrics addr", env: map[string]string{KeyMetricsAddr: "10.0.0.2:9100"},
+			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "10.0.0.2:9100") }},
+		{name: "metrics off", env: map[string]string{KeyMetricsAddr: "OFF"},
+			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "") }},
+		{name: "metrics addr bad", env: map[string]string{KeyMetricsAddr: "9090"}, wantErr: []string{KeyMetricsAddr}},
 		{name: "every problem reported", env: map[string]string{KeyHTTPAddr: "x", KeyLogLevel: "x", KeyShutdownGrace: "x", KeyAIProvider: "x"},
 			wantErr: []string{KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider}},
 	}

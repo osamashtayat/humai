@@ -580,7 +580,7 @@ D1–D12, ADR-0001.
 
 ## M7 — Load, deploy, launch
 
-### BE-19 — Metrics and profiling · `Todo`
+### BE-19 — Metrics and profiling · `In review`
 - **Objective:** see what the server is doing under load (plan §1.2 `obs`).
 - **Deps:** BE-02 (fill in as features land). **Modules:** `backend/internal/obs/`.
 - **Scope:** in: `/metrics` in Prometheus text format on a non-public port: connections, queue length, real AI share,

@@ -31,15 +31,22 @@ const (
 	KeyAIProvider       = "AI_PROVIDER"
 	KeyAnthropicAPIKey  = "ANTHROPIC_API_KEY"
 	KeyOpenRouterAPIKey = "OPENROUTER_API_KEY"
+
+	// Metrics and profiling (BE-19).
+	KeyMetricsAddr = "METRICS_ADDR"
 )
 
 // Keys lists every key Load reads, in .env.example order.
-var Keys = []string{KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey}
+var Keys = []string{
+	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
+	KeyMetricsAddr,
+}
 
 // Defaults.
 const (
 	DefaultHTTPAddr      = ":8080"
 	DefaultShutdownGrace = 150 * time.Second // plan §3.5: running rooms get up to 150 s to finish
+	DefaultMetricsAddr   = "127.0.0.1:9090"  // loopback: /metrics and pprof never face the internet by default
 )
 
 // Config is the validated server configuration.
@@ -51,6 +58,9 @@ type Config struct {
 
 	AnthropicAPIKey  string
 	OpenRouterAPIKey string
+
+	// MetricsAddr is the admin listener for /metrics (and pprof when it is a loopback address). Empty: disabled.
+	MetricsAddr string
 }
 
 // Load reads the configuration through getenv (os.Getenv in main, a map in tests) and validates it.
@@ -64,6 +74,7 @@ func Load(getenv func(string) string) (Config, error) {
 		AIProvider:       AIProviderFake,
 		AnthropicAPIKey:  get(KeyAnthropicAPIKey),
 		OpenRouterAPIKey: get(KeyOpenRouterAPIKey),
+		MetricsAddr:      DefaultMetricsAddr,
 	}
 	var errs []error
 	bad := func(key, format string, args ...any) {
@@ -77,6 +88,20 @@ func Load(getenv func(string) string) (Config, error) {
 			bad(KeyHTTPAddr, "port %q is not a number from 0 to 65535", port)
 		} else {
 			cfg.HTTPAddr = v
+		}
+	}
+
+	switch v := get(KeyMetricsAddr); {
+	case v == "":
+	case strings.EqualFold(v, "off"):
+		cfg.MetricsAddr = ""
+	default:
+		if _, port, err := net.SplitHostPort(v); err != nil {
+			bad(KeyMetricsAddr, "%q is not host:port (e.g. 127.0.0.1:9090) or off", v)
+		} else if n, err := strconv.Atoi(port); err != nil || n < 0 || n > 65535 {
+			bad(KeyMetricsAddr, "port %q is not a number from 0 to 65535", port)
+		} else {
+			cfg.MetricsAddr = v
 		}
 	}
 
@@ -131,5 +156,6 @@ func (c Config) LogValue() slog.Value {
 		slog.String("aiProvider", string(c.AIProvider)),
 		slog.Bool("anthropicKeySet", c.AnthropicAPIKey != ""),
 		slog.Bool("openRouterKeySet", c.OpenRouterAPIKey != ""),
+		slog.String("metricsAddr", c.MetricsAddr),
 	)
 }
