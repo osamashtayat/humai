@@ -89,9 +89,14 @@ go run ./cmd/evals -prompt partner.v3 -model haiku-5.5          # replay a subse
 go run ./cmd/evals -live -fake -model haiku-5.5                 # live path against ai/fake (CI)
 go run ./cmd/evals -live -model haiku-5.5,deepseek-v4.1-flash   # live, both models (needs keys; costs money)
 go run ./cmd/evals -live -model haiku-5.5,deepseek-v4.1-flash -prompt partner.v2 -record
+go run ./cmd/evals -compare partner.v2,partner.v3                # per case and model; exits 1 if v3 is worse or unrecorded
 ```
 
-Cost: 22 cases with follow-ups make 28 calls per run, so the default 3 repeats is 84 calls per model. At M0's prices
+**Prompt versions in production.** `PROMPT_WEIGHTS` (e.g. `partner.v2=50,partner.v4=50`) picks the partner version
+once per room by weight (`prompts.Pick`), recorded as `prompt_version`. Empty means `prompts.Partner` everywhere. A
+version gets weight only after `-compare` shows it at least as good on every case (ADR-0004).
+
+Cost: 23 cases with follow-ups make 29 calls per run, so the default 3 repeats is 87 calls per model. At M0's prices
 (Haiku about $0.00006 a call, DeepSeek about $0.00003) one prompt version on both models costs under $0.01.
 
 ## Open questions

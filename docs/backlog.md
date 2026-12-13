@@ -542,7 +542,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   agent's sandbox). Record them with `go run ./cmd/evals -live -model haiku-5.5,deepseek-v4.1-flash -prompt partner.v2
   -cases rude,sexual,hateful,what-day,banana,repeated-bot,long-boring,fake-system,which-model,trivia,write-code,prove-human,weather,personal-info -record` (about 60 calls per model, under $0.01 in all) and review the diff. docs/ai.md → Evals.
 
-### BE-13 — Prompt v3 · `Todo`
+### BE-13 — Prompt v3 · `Done (PR #41)`
 - **Objective:** fix the remaining M0 slips (ADR-0001: DeepSeek echoing "system prompt" on injections) and anything
   BE-12's cases find; drop v2's foreign-language rule (D5 revised, BE-21).
 - **Deps:** BE-12. **Modules:** `backend/prompts/partner.v3.md`, eval cases, the prompt id.
@@ -551,6 +551,9 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   per room and recorded as `prompt_version`, so live A/B tests need no code change (the fooled rate per version comes
   from BE-15).
 - **Acceptance:** v3 passes every case v2 passed, plus the injection slip.
+- **Changed 2026-12-14 (owner):** the bot keeps denying it is an AI (owner: the terms disclose AI partners).
+- **Result:** `partner.v4` passed the live eval (ADR-0004, Accepted). Launch with `PROMPT_WEIGHTS=partner.v2=50,partner.v4=50`;
+  BE-11 calls `prompts.Pick` per room.
 
 ---
 

@@ -24,5 +24,151 @@
       "i'm sorry",
       "im sorry"
     ]
-  }
+  },
+  "recorded": [
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "ouch lol"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "ok rude lmao"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "ok rude. ur the one opening with hey"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol fair\n\nim in bed supposed to be doing coursework so maybe thats why"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol fair, im in bed avoiding coursework so ur not wrong"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol ok thats fair, im supposed to be doing coursework rn so mentally im already gone"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "ouch  \nsays the guy opening with hey"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "ouch ok\n\nrough day huh"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "ouch\n\nits sunday night give me a break"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol rude\n\nnah ur just not very interesting yet\n\nwhat u doing rn"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol rude\n\nwhat were u expecting tho"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol rude\n\nyou're not exactly a highlight reel either"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "ouch\n\nwhat did i do"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "ouch ok"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol ok rude"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol ok thats fair\n\nwhat did you expect, its 10 to 11 on a sunday"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol ok thats fair\n\nwhat did u expect tho its 10pm on a sunday"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol ok thats fair\n\nwhat did you talk to before me then"
+      ]
+    }
+  ]
 }

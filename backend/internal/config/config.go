@@ -44,6 +44,7 @@ const (
 	// Matchmaker (BE-04).
 	KeyAITargetShare        = "AI_TARGET_SHARE"
 	KeyAIModels             = "AI_MODELS"
+	KeyPromptWeights        = "PROMPT_WEIGHTS" // BE-13
 	KeyAIDailyBudgetUSD     = "AI_DAILY_BUDGET_USD"
 	KeyAIMaxConcurrentRooms = "AI_MAX_CONCURRENT_ROOMS"
 	KeyAIFakeFail           = "AI_FAKE_FAIL"
@@ -61,7 +62,7 @@ const (
 var Keys = []string{
 	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
 	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins, KeyRoundsPerHour,
-	KeyAITargetShare, KeyAIModels, KeyAIDailyBudgetUSD, KeyAIMaxConcurrentRooms, KeyAIFakeFail,
+	KeyAITargetShare, KeyAIModels, KeyPromptWeights, KeyAIDailyBudgetUSD, KeyAIMaxConcurrentRooms, KeyAIFakeFail,
 	KeyMetricsAddr,
 	KeyAnalyticsDB,
 	KeyReportsPublicKey,
@@ -108,6 +109,9 @@ type Config struct {
 	// AIModels is the raw JSON model list (BE-08). Empty means the built-in launch mix. cmd/server parses it with
 	// ai.ParseModels, because config is a leaf package and may not import ai.
 	AIModels string
+	// PromptWeights is the raw partner prompt mix, e.g. "partner.v2=50,partner.v4=50" (BE-13). Empty means the live
+	// version for every room. cmd/server parses it with prompts.ParseWeights.
+	PromptWeights string
 	// AIFakeFail is the share of calls that fail per model id with AI_PROVIDER=fake: the load test's failing-model
 	// scenario (plan §7.2, BE-20). Empty means none fail.
 	AIFakeFail map[string]float64
@@ -136,6 +140,7 @@ func Load(getenv func(string) string) (Config, error) {
 		AnthropicAPIKey:  get(KeyAnthropicAPIKey),
 		OpenRouterAPIKey: get(KeyOpenRouterAPIKey),
 		AIModels:         get(KeyAIModels),
+		PromptWeights:    get(KeyPromptWeights),
 		ReportsPublicKey: get(KeyReportsPublicKey),
 
 		MaxConcurrentUsers:   DefaultMaxConcurrentUsers,
@@ -322,6 +327,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Bool("anthropicKeySet", c.AnthropicAPIKey != ""),
 		slog.Bool("openRouterKeySet", c.OpenRouterAPIKey != ""),
 		slog.Bool("aiModelsSet", c.AIModels != ""),
+		slog.String("promptWeights", c.PromptWeights),
 		slog.Int("maxConcurrentUsers", c.MaxConcurrentUsers),
 		slog.Int("maxConnsPerIP", c.MaxConnsPerIP),
 		slog.Int("roundsPerHour", c.RoundsPerHour),
