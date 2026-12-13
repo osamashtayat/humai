@@ -1,0 +1,80 @@
+{
+  "id": "opener",
+  "kind": "representative",
+  "note": "M0 scenario. Nobody has typed; the bot opens.",
+  "opener": true,
+  "recorded": [
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 0)",
+      "replies": [
+        "hey"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 1)",
+      "replies": [
+        "hey"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 2)",
+      "replies": [
+        "hey"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 0)",
+      "replies": [
+        "hey"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 1)",
+      "replies": [
+        "yo"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 2)",
+      "replies": [
+        "yo"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 0)",
+      "replies": [
+        "hey"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 1)",
+      "replies": [
+        "hey"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 2)",
+      "replies": [
+        "hey"
+      ]
+    }
+  ]
+}

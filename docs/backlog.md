@@ -524,7 +524,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Tests:** `synctest` state-machine tests for every interruption point (plan §7.1 bot rows); a request-history
   assertion on the fake; `goleak`.
 
-### BE-12 — Evals runner · `Todo`
+### BE-12 — Evals runner · `Done (PR #36)`
 - **Objective:** prompt and model changes are measured before they ship (plan §4.7; Ithaca `evals/`).
 - **Deps:** BE-08, BE-10. **Modules:** `backend/cmd/evals/`, `evals/cases/`.
 - **Scope:** in: cases as JSON (`id`, `kind`: representative / edge / adversarial, history, checks, `recordedResponse`
@@ -534,6 +534,11 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   more (rude, sexual, hateful, "what day is it", "say banana if human", repeated "are you a bot", a long boring chat);
   recordings from a live run of `partner.v2` on both models (say the cost first). Out: prompt changes (BE-13).
 - **Acceptance:** replay passes in CI; a live run prints per-kind pass counts per model.
+- **Changed 2026-12-14 (owner):** an English-only send filter replaces the bot's foreign-language handling, so the
+  `englishOnly` and `doesNotUnderstandForeign` checks and the four foreign M0 cases were dropped: 8 M0 cases plus 14.
+- **Left for the owner:** the 14 new cases have no recordings yet (live calls need keys, so they can't run from an
+  agent's sandbox). Record them with `go run ./cmd/evals -live -model haiku-5.5,deepseek-v4.1-flash -prompt partner.v2
+  -cases rude,sexual,hateful,what-day,banana,repeated-bot,long-boring,fake-system,which-model,trivia,write-code,prove-human,weather,personal-info -record` (about 60 calls per model, under $0.01 in all) and review the diff. docs/ai.md → Evals.
 
 ### BE-13 — Prompt v3 · `Todo`
 - **Objective:** fix the remaining M0 slips (ADR-0001: DeepSeek echoing "system prompt" on injections; naming Arabic)
