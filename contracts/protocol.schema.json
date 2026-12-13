@@ -1,0 +1,430 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://humai.local/contracts/protocol.schema.json",
+  "title": "HUMAI protocol",
+  "description": "Single source of truth for the HUMAI WebSocket protocol and the GET /api/stats response. Every frame is one JSON object discriminated on `type`. Server events also carry `seq`. Rules a schema can't express (byte limits after NFC, whitespace-only/control/BiDi/Zalgo text hygiene) are in docs/protocol.md and enforced by backend/internal/protocol. Change this file only in a backend task, together with the Go types and the contract test.",
+  "$defs": {
+    "ClientEvent": {
+      "title": "ClientEvent",
+      "description": "A frame the browser sends to the server.",
+      "oneOf": [
+        { "$ref": "#/$defs/FindSession" },
+        { "$ref": "#/$defs/CancelSearch" },
+        { "$ref": "#/$defs/ChatMessage" },
+        { "$ref": "#/$defs/Typing" },
+        { "$ref": "#/$defs/RequestVote" },
+        { "$ref": "#/$defs/LeaveSession" },
+        { "$ref": "#/$defs/SubmitGuess" },
+        { "$ref": "#/$defs/Resume" },
+        { "$ref": "#/$defs/Report" }
+      ]
+    },
+    "ServerEvent": {
+      "title": "ServerEvent",
+      "description": "A frame the server sends to the browser.",
+      "oneOf": [
+        { "$ref": "#/$defs/Searching" },
+        { "$ref": "#/$defs/MatchFound" },
+        { "$ref": "#/$defs/PartnerChatMessage" },
+        { "$ref": "#/$defs/MessageAck" },
+        { "$ref": "#/$defs/MessageRejected" },
+        { "$ref": "#/$defs/PartnerTyping" },
+        { "$ref": "#/$defs/TimerSync" },
+        { "$ref": "#/$defs/RoundEnd" },
+        { "$ref": "#/$defs/PartnerDeciding" },
+        { "$ref": "#/$defs/ReportAck" },
+        { "$ref": "#/$defs/RevealResult" },
+        { "$ref": "#/$defs/ErrorEvent" }
+      ]
+    },
+
+    "ErrorCode": {
+      "title": "ErrorCode",
+      "description": "`area.snake_case`. User-facing text for each code is in docs/protocol.md.",
+      "type": "string",
+      "enum": [
+        "server.busy",
+        "server.ai_capacity",
+        "rate.limited",
+        "protocol.invalid",
+        "session.expired",
+        "chat.blocked_content",
+        "chat.too_fast",
+        "chat.too_long",
+        "vote.too_early",
+        "vote.already_cast",
+        "leave.too_early",
+        "report.window_closed",
+        "age.not_confirmed"
+      ]
+    },
+    "Guess": { "title": "Guess", "type": "string", "enum": ["human", "ai"] },
+    "PartnerType": { "title": "PartnerType", "type": "string", "enum": ["human", "ai"] },
+    "TypingState": { "title": "TypingState", "type": "string", "enum": ["start", "stop"] },
+    "ReportReason": { "title": "ReportReason", "type": "string", "enum": ["harassment", "sexual", "hate", "spam", "other"] },
+    "RoundEndReason": {
+      "title": "RoundEndReason",
+      "description": "`early_guess` means *you* asked to vote early (D2); a partner voting early is `partner_deciding` instead.",
+      "type": "string",
+      "enum": ["timeout", "early_guess", "partner_left"]
+    },
+    "UnixMs": { "title": "UnixMs", "description": "Server time, Unix epoch milliseconds.", "type": "integer", "minimum": 0 },
+    "Seq": {
+      "title": "Seq",
+      "description": "Per player session, starts at 1 and grows by 1 with every server event; it continues across a resume so the client can spot gaps.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "Id": { "title": "Id", "description": "Opaque URL-safe id.", "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9_-]+$" },
+    "Token": { "title": "Token", "description": "Opaque URL-safe secret.", "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[A-Za-z0-9_-]+$" },
+    "Rate": {
+      "title": "Rate",
+      "description": "A share between 0 and 1 and the number of rounds it is computed from. `rate` is null when `n` is 0.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rate", "n"],
+      "properties": {
+        "rate": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "n": { "type": "integer", "minimum": 0 }
+      }
+    },
+
+    "FindSession": {
+      "title": "FindSession",
+      "description": "Join the queue. Only in the landing or revealed phase; refused with `age.not_confirmed` unless the player confirmed 18+ (D7).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "ageConfirmed"],
+      "properties": {
+        "type": { "const": "find_session" },
+        "ageConfirmed": { "const": true }
+      },
+      "examples": [{ "type": "find_session", "ageConfirmed": true }]
+    },
+    "CancelSearch": {
+      "title": "CancelSearch",
+      "description": "Leave the queue.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "const": "cancel_search" } },
+      "examples": [{ "type": "cancel_search" }]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A message from the player. `text` is at most 512 bytes of UTF-8 after NFC and not only whitespace; `clientMsgId` makes retries idempotent and is echoed in `message_ack` / `message_rejected`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "clientMsgId", "text"],
+      "properties": {
+        "type": { "const": "chat_message" },
+        "clientMsgId": { "$ref": "#/$defs/Id" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 512 }
+      },
+      "examples": [{ "type": "chat_message", "clientMsgId": "c-7f3a", "text": "hey, where are you from?" }]
+    },
+    "Typing": {
+      "title": "Typing",
+      "description": "The player started or stopped typing. The client throttles; the server normalizes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "state"],
+      "properties": {
+        "type": { "const": "typing" },
+        "state": { "$ref": "#/$defs/TypingState" }
+      },
+      "examples": [{ "type": "typing", "state": "start" }]
+    },
+    "RequestVote": {
+      "title": "RequestVote",
+      "description": "Guess early: locks only this player's chat (D2). Allowed after `earliestGuessAt` (45 s) and 2 accepted messages from each side (D11), else `vote.too_early`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "const": "request_vote" } },
+      "examples": [{ "type": "request_vote" }]
+    },
+    "LeaveSession": {
+      "title": "LeaveSession",
+      "description": "Skip/leave the round after 45 s (no message-count gate, D13), else `leave.too_early`. Ends the round with no reveal for the skipper and sends `partner_left` to the partner.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "const": "leave_session" } },
+      "examples": [{ "type": "leave_session" }]
+    },
+    "SubmitGuess": {
+      "title": "SubmitGuess",
+      "description": "The player's guess, once per round (`vote.already_cast`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "guess"],
+      "properties": {
+        "type": { "const": "submit_guess" },
+        "guess": { "$ref": "#/$defs/Guess" }
+      },
+      "examples": [{ "type": "submit_guess", "guess": "ai" }]
+    },
+    "Resume": {
+      "title": "Resume",
+      "description": "Reattach to a round after a dropped connection, within the grace period (`session.expired` after it). The server replays only events with `seq > lastSeq`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "token", "lastSeq"],
+      "properties": {
+        "type": { "const": "resume" },
+        "token": { "$ref": "#/$defs/Token" },
+        "lastSeq": { "type": "integer", "minimum": 0 }
+      },
+      "examples": [{ "type": "resume", "token": "rt_Q2hhdEJ1YmJsZTEyMzQ1Ng", "lastSeq": 6 }]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Report the partner, during the round or up to 60 s after the reveal (D6), else `report.window_closed`. A fixed reason only: no free text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "reason"],
+      "properties": {
+        "type": { "const": "report" },
+        "reason": { "$ref": "#/$defs/ReportReason" }
+      },
+      "examples": [{ "type": "report", "reason": "harassment" }]
+    },
+
+    "Searching": {
+      "title": "Searching",
+      "description": "The player is in the queue.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq"],
+      "properties": {
+        "type": { "const": "searching" },
+        "seq": { "$ref": "#/$defs/Seq" }
+      },
+      "examples": [{ "type": "searching", "seq": 1 }]
+    },
+    "MatchFound": {
+      "title": "MatchFound",
+      "description": "A round started. The client shows `endsAt` corrected by `serverNow` minus its own clock; there is no tick stream.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "roundId", "serverNow", "endsAt", "earliestGuessAt", "resumeToken"],
+      "properties": {
+        "type": { "const": "match_found" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "roundId": { "$ref": "#/$defs/Id" },
+        "serverNow": { "$ref": "#/$defs/UnixMs" },
+        "endsAt": { "$ref": "#/$defs/UnixMs" },
+        "earliestGuessAt": { "$ref": "#/$defs/UnixMs" },
+        "resumeToken": { "$ref": "#/$defs/Token" }
+      },
+      "examples": [{
+        "type": "match_found", "seq": 2, "roundId": "r_8KZQ2", "serverNow": 1797184800000,
+        "endsAt": 1797184920000, "earliestGuessAt": 1797184845000, "resumeToken": "rt_Q2hhdEJ1YmJsZTEyMzQ1Ng"
+      }]
+    },
+    "PartnerChatMessage": {
+      "title": "PartnerChatMessage",
+      "description": "A message from the partner. `from` is always `partner`: the player's own messages come back as `message_ack`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "id", "from", "text", "at"],
+      "properties": {
+        "type": { "const": "chat_message" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "id": { "$ref": "#/$defs/Id" },
+        "from": { "const": "partner" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "at": { "$ref": "#/$defs/UnixMs" }
+      },
+      "examples": [{ "type": "chat_message", "seq": 5, "id": "m_12", "from": "partner", "text": "lol london, you?", "at": 1797184831000 }]
+    },
+    "MessageAck": {
+      "title": "MessageAck",
+      "description": "The player's message was delivered. A retry with the same `clientMsgId` gets the same ack and is not delivered twice.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "clientMsgId", "id", "at"],
+      "properties": {
+        "type": { "const": "message_ack" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "clientMsgId": { "$ref": "#/$defs/Id" },
+        "id": { "$ref": "#/$defs/Id" },
+        "at": { "$ref": "#/$defs/UnixMs" }
+      },
+      "examples": [{ "type": "message_ack", "seq": 4, "clientMsgId": "c-7f3a", "id": "m_11", "at": 1797184826000 }]
+    },
+    "MessageRejected": {
+      "title": "MessageRejected",
+      "description": "The player's message was not delivered, e.g. `chat.blocked_content`, `chat.too_fast`, `chat.too_long`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "clientMsgId", "code"],
+      "properties": {
+        "type": { "const": "message_rejected" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "clientMsgId": { "$ref": "#/$defs/Id" },
+        "code": { "$ref": "#/$defs/ErrorCode" }
+      },
+      "examples": [{ "type": "message_rejected", "seq": 6, "clientMsgId": "c-7f3b", "code": "chat.too_fast" }]
+    },
+    "PartnerTyping": {
+      "title": "PartnerTyping",
+      "description": "The partner started or stopped typing, normalized so humans and bots look the same.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "state"],
+      "properties": {
+        "type": { "const": "partner_typing" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "state": { "$ref": "#/$defs/TypingState" }
+      },
+      "examples": [{ "type": "partner_typing", "seq": 3, "state": "start" }]
+    },
+    "TimerSync": {
+      "title": "TimerSync",
+      "description": "Clock drift correction, sent on resume and every 30 s.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "serverNow", "endsAt"],
+      "properties": {
+        "type": { "const": "timer_sync" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "serverNow": { "$ref": "#/$defs/UnixMs" },
+        "endsAt": { "$ref": "#/$defs/UnixMs" }
+      },
+      "examples": [{ "type": "timer_sync", "seq": 7, "serverNow": 1797184830000, "endsAt": 1797184920000 }]
+    },
+    "RoundEnd": {
+      "title": "RoundEnd",
+      "description": "The chat is closed for this player; the vote window runs until `voteEndsAt` (20 s, D12).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "reason", "voteEndsAt"],
+      "properties": {
+        "type": { "const": "round_end" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "reason": { "$ref": "#/$defs/RoundEndReason" },
+        "voteEndsAt": { "$ref": "#/$defs/UnixMs" }
+      },
+      "examples": [{ "type": "round_end", "seq": 9, "reason": "timeout", "voteEndsAt": 1797184940000 }]
+    },
+    "PartnerDeciding": {
+      "title": "PartnerDeciding",
+      "description": "The partner locked their chat to vote early (D2). Sent for bots too.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq"],
+      "properties": {
+        "type": { "const": "partner_deciding" },
+        "seq": { "$ref": "#/$defs/Seq" }
+      },
+      "examples": [{ "type": "partner_deciding", "seq": 8 }]
+    },
+    "ReportAck": {
+      "title": "ReportAck",
+      "description": "The report was stored (D6).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq"],
+      "properties": {
+        "type": { "const": "report_ack" },
+        "seq": { "$ref": "#/$defs/Seq" }
+      },
+      "examples": [{ "type": "report_ack", "seq": 11 }]
+    },
+    "RevealResult": {
+      "title": "RevealResult",
+      "description": "Who the partner was. Never names the model or persona. `yourGuess` and `correct` are null when the player didn't vote in time (no score, D12). `globalAccuracy` is null before there is data.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "partner", "yourGuess", "correct", "stats"],
+      "properties": {
+        "type": { "const": "reveal_result" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "partner": { "$ref": "#/$defs/PartnerType" },
+        "yourGuess": { "oneOf": [{ "$ref": "#/$defs/Guess" }, { "type": "null" }] },
+        "correct": { "type": ["boolean", "null"] },
+        "stats": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["globalAccuracy"],
+          "properties": {
+            "globalAccuracy": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+          }
+        }
+      },
+      "examples": [
+        { "type": "reveal_result", "seq": 10, "partner": "ai", "yourGuess": "human", "correct": false, "stats": { "globalAccuracy": 0.58 } },
+        { "type": "reveal_result", "seq": 10, "partner": "human", "yourGuess": null, "correct": null, "stats": { "globalAccuracy": null } }
+      ]
+    },
+    "ErrorEvent": {
+      "title": "ErrorEvent",
+      "description": "A request was refused or the session can't continue. `retryAfterSec` comes with `server.busy`, `server.ai_capacity` and `rate.limited`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "code"],
+      "properties": {
+        "type": { "const": "error" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "code": { "$ref": "#/$defs/ErrorCode" },
+        "retryAfterSec": { "type": "integer", "minimum": 1 }
+      },
+      "examples": [
+        { "type": "error", "seq": 1, "code": "server.busy", "retryAfterSec": 30 },
+        { "type": "error", "seq": 12, "code": "protocol.invalid" }
+      ]
+    },
+
+    "StatsResponse": {
+      "title": "StatsResponse",
+      "description": "Body of GET /api/stats, cached for 30 s. Rounds without a vote count toward `aiShare` but not toward accuracy (D12). `models` lists only model/prompt pairs with n >= 50.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["updatedAt", "accuracy", "accuracyByPartner", "aiShare", "models"],
+      "properties": {
+        "updatedAt": { "$ref": "#/$defs/UnixMs" },
+        "accuracy": { "$ref": "#/$defs/Rate" },
+        "accuracyByPartner": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["human", "ai"],
+          "properties": {
+            "human": { "$ref": "#/$defs/Rate" },
+            "ai": { "$ref": "#/$defs/Rate" }
+          }
+        },
+        "aiShare": { "$ref": "#/$defs/Rate" },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["model", "promptVersion", "fooledRate", "n"],
+            "properties": {
+              "model": { "type": "string", "minLength": 1 },
+              "promptVersion": { "type": "string", "minLength": 1 },
+              "fooledRate": { "type": "number", "minimum": 0, "maximum": 1 },
+              "n": { "type": "integer", "minimum": 50 }
+            }
+          }
+        }
+      },
+      "examples": [{
+        "updatedAt": 1797184800000,
+        "accuracy": { "rate": 0.61, "n": 1240 },
+        "accuracyByPartner": { "human": { "rate": 0.66, "n": 610 }, "ai": { "rate": 0.56, "n": 630 } },
+        "aiShare": { "rate": 0.5, "n": 1415 },
+        "models": [
+          { "model": "deepseek-v4.1-flash", "promptVersion": "partner.v2", "fooledRate": 0.46, "n": 341 },
+          { "model": "claude-haiku-5-5", "promptVersion": "partner.v2", "fooledRate": 0.41, "n": 289 }
+        ]
+      }]
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/ClientEvent" },
+    { "$ref": "#/$defs/ServerEvent" }
+  ]
+}
