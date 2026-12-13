@@ -92,7 +92,7 @@ export function useGame(options: UseGameOptions = {}): { state: GameState; actio
   const socket = useGameSocket(
     {
       onEvent: (event) => dispatch({ type: 'server', event, receivedAt: now() }),
-      onStatus: (status) => dispatch({ type: 'connection', status }),
+      onStatus: (status) => dispatch({ type: 'connection', status, now: now() }),
       onLost: () => dispatch({ type: 'connection_lost' }),
     },
     { storage, ...options.socket },

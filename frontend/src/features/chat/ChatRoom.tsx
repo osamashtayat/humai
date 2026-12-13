@@ -27,8 +27,9 @@ export function ChatRoom({ state, actions, now = Date.now, ackTimeoutMs = ACK_TI
   const clientNow = useNow(250, now)
   const viewportHeight = useViewportHeight()
 
+  // Only while connected: a dropped socket resends pending messages itself when it comes back (FE-01).
   const failed = new Set<string>()
-  for (const m of state.messages) {
+  for (const m of state.connection === 'open' ? state.messages : []) {
     if (m.from === 'me' && isUndelivered(m, clientNow, ackTimeoutMs)) failed.add(m.clientMsgId)
   }
 
@@ -41,14 +42,14 @@ export function ChatRoom({ state, actions, now = Date.now, ackTimeoutMs = ACK_TI
       <header className="chat-header">
         <Wordmark />
       </header>
+      {state.partnerDeciding ? <Notice>Your partner is ready to guess. You can keep chatting.</Notice> : null}
+      {state.notice ? <Notice onDismiss={actions.dismiss}>{gameErrorText(state.notice.code)}</Notice> : null}
       <p className="chat-subline small">
         <span>
           You are talking to <em>someone.</em>
         </span>
         <span className="muted">English chat</span>
       </p>
-      {state.partnerDeciding ? <Notice>Your partner is ready to guess. You can keep chatting.</Notice> : null}
-      {state.notice ? <Notice onDismiss={actions.dismiss}>{gameErrorText(state.notice.code)}</Notice> : null}
       <MessageList messages={state.messages} partnerTyping={state.partnerTyping} failed={failed} onRetry={(id) => actions.retryMessage(id)} />
       <footer className="chat-footer">
         <div className="chat-actions">

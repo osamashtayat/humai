@@ -35,7 +35,13 @@ export function Composer({ onSend, onTyping, disabled = false }: ComposerProps) 
     }
   }
 
-  useEffect(() => () => stopTyping(), [])
+  // On unmount only clear the timer: the round is over, and the server resets typing at round end itself.
+  useEffect(
+    () => () => {
+      if (idle.current !== null) clearTimeout(idle.current)
+    },
+    [],
+  )
 
   const bytes = textBytes(text)
   const over = bytes > MAX_TEXT_BYTES

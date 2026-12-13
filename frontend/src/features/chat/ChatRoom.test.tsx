@@ -89,9 +89,17 @@ describe('ChatRoom', () => {
   it('marks a message with no ack after the timeout as not delivered, with a retry', async () => {
     const user = userEvent.setup()
     const actions = stubActions()
-    const state = gameReducer(chatting(), { type: 'send_message', clientMsgId: 'c1', text: 'hello?', now: T0 - SKEW })
-    render(<ChatRoom state={state} actions={actions} now={at(10_000)} ackTimeoutMs={10_000} />)
+    const state = [
+      { type: 'connection', status: 'open' } as const,
+      { type: 'send_message', clientMsgId: 'c1', text: 'hello?', now: T0 - SKEW } as const,
+    ].reduce(gameReducer, chatting())
+    const { rerender } = render(<ChatRoom state={state} actions={actions} now={at(10_000)} ackTimeoutMs={10_000} />)
     expect(screen.getByText('Not delivered.', { exact: false })).toBeInTheDocument()
+
+    // While reconnecting the socket resends it by itself, so no retry is offered.
+    rerender(<ChatRoom state={{ ...state, connection: 'reconnecting' }} actions={actions} now={at(10_000)} ackTimeoutMs={10_000} />)
+    expect(screen.queryByText('Not delivered.', { exact: false })).not.toBeInTheDocument()
+    rerender(<ChatRoom state={state} actions={actions} now={at(10_000)} ackTimeoutMs={10_000} />)
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(actions.retryMessage).toHaveBeenCalledWith('c1')
   })

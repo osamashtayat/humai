@@ -334,4 +334,11 @@ describe('undelivered messages', () => {
     if (!acked2) throw new Error('no entry')
     expect(isUndelivered(acked2, 99_999, 10_000)).toBe(false)
   })
+
+  it('restarts the wait when the socket comes back, since it resends pending messages then', () => {
+    const down = run(sent, { type: 'connection', status: 'reconnecting', now: 5_000 })
+    expect(down.messages[0]).toMatchObject({ sentAt: 1_000 })
+    const up = run(down, { type: 'connection', status: 'open', now: 30_000 })
+    expect(up.messages[0]).toMatchObject({ sentAt: 30_000 })
+  })
 })

@@ -76,7 +76,8 @@ export type GameAction =
   | { type: 'retry_message'; clientMsgId: string; now: number }
   | { type: 'submit_guess'; guess: Guess }
   | { type: 'leave'; now: number }
-  | { type: 'connection'; status: ConnectionStatus }
+  /** `now` (client clock) restarts the ack wait of pending messages, which the socket resends on (re)open. */
+  | { type: 'connection'; status: ConnectionStatus; now?: number }
   | { type: 'connection_lost' }
   | { type: 'afk_ended' }
   | { type: 'dismiss' }
@@ -255,8 +256,15 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (!canLeave(state, action.now)) return state
       return fresh(state, 'landing')
 
-    case 'connection':
-      return state.connection === action.status ? state : { ...state, connection: action.status }
+    case 'connection': {
+      if (state.connection === action.status) return state
+      const { now } = action
+      if (action.status !== 'open' || now === undefined || !state.messages.some((m) => m.from === 'me' && m.status === 'pending')) {
+        return { ...state, connection: action.status }
+      }
+      const messages = state.messages.map((m) => (m.from === 'me' && m.status === 'pending' ? { ...m, sentAt: now } : m))
+      return { ...state, connection: action.status, messages }
+    }
 
     case 'connection_lost':
       // The socket couldn't come back within the resume grace. While searching there's nothing to lose: start over.
