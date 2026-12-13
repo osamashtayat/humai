@@ -194,6 +194,29 @@ describe('Composer', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('That message is too long.')
   })
 
+  it('shows the English-only note as soon as a non-Latin letter is typed, and drops it when it is gone', async () => {
+    const user = userEvent.setup()
+    render(<Composer onSend={() => null} onTyping={() => {}} />)
+    const input = screen.getByRole('textbox', { name: 'Message' })
+    await user.type(input, 'café ok 👋 2!')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await user.type(input, ' привет')
+    expect(screen.getByRole('alert')).toHaveTextContent('English only, please.')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    await user.clear(input)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('keeps the text and shows the English-only note when the send is refused for it', async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn(() => 'not_english' as const)
+    render(<Composer onSend={onSend} onTyping={() => {}} />)
+    const input = screen.getByRole('textbox', { name: 'Message' })
+    await user.type(input, 'hi{Enter}')
+    expect(input).toHaveValue('hi')
+    expect(screen.getByRole('alert')).toHaveTextContent('English only, please.')
+  })
+
   it('shows a byte counter (UTF-8 after NFC) from 80% of 512 bytes', async () => {
     const user = userEvent.setup()
     render(<Composer onSend={() => null} onTyping={() => {}} />)

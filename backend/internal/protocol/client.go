@@ -182,7 +182,23 @@ func (e *ChatMessage) validate() *Error {
 	if reason := checkTextHygiene(e.Text); reason != "" {
 		return &Error{Code: ErrProtocolInvalid, ClientMsgID: e.ClientMsgID, Reason: reason}
 	}
+	if HasNonLatinLetters(e.Text) {
+		return &Error{Code: ErrChatNotEnglish, ClientMsgID: e.ClientMsgID, Reason: "text contains letters outside the Latin script"}
+	}
 	return nil
+}
+
+// HasNonLatinLetters reports a letter from any script but Latin (Arabic, Cyrillic, Greek, Han, Hangul…): the
+// English-only rule (BE-21). Accented Latin letters, digits, punctuation, symbols and emoji are allowed. Foreign
+// languages written in Latin letters pass; they can't be told apart from English reliably. The frontend runs the
+// same check (`/(?!\p{Script=Latin})\p{L}/u`) before sending, and the bot's replies go through it too.
+func HasNonLatinLetters(s string) bool {
+	for _, r := range s {
+		if unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r) {
+			return true
+		}
+	}
+	return false
 }
 
 // checkTextHygiene rejects control characters, BiDi overrides/isolates and excessive combining marks (Zalgo).
