@@ -21,10 +21,12 @@ export interface ChatRoomProps {
   actions: GameActions
   now?: () => number
   ackTimeoutMs?: number
+  /** Opens the report sheet (D6); the caller shows it. */
+  onReport?: () => void
 }
 
 /** Step 3 (spec §2): the two-minute chat, the early guess (D2, D11) and skip (D13). */
-export function ChatRoom({ state, actions, now = Date.now, ackTimeoutMs = ACK_TIMEOUT_MS }: ChatRoomProps) {
+export function ChatRoom({ state, actions, now = Date.now, ackTimeoutMs = ACK_TIMEOUT_MS, onReport }: ChatRoomProps) {
   const clientNow = useNow(250, now)
   const viewportHeight = useViewportHeight()
 
@@ -38,7 +40,7 @@ export function ChatRoom({ state, actions, now = Date.now, ackTimeoutMs = ACK_TI
   const skipReady = canLeave(state, clientNow)
 
   return (
-    <main className="screen chat" style={viewportHeight ? { height: viewportHeight } : undefined}>
+    <main className="screen chat" style={viewportHeight ? { height: viewportHeight.height, top: viewportHeight.offsetTop } : undefined}>
       <Timer remainingMs={chatRemainingMs(state, clientNow)} totalMs={ROUND_MS} />
       <header className="chat-header">
         <Wordmark />
@@ -71,6 +73,11 @@ export function ChatRoom({ state, actions, now = Date.now, ackTimeoutMs = ACK_TI
               </p>
             )}
           </div>
+          {onReport ? (
+            <button type="button" className="text-button" onClick={onReport}>
+              Report
+            </button>
+          ) : null}
           <button
             type="button"
             className="text-button"

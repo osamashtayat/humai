@@ -1,16 +1,26 @@
 import { useEffect, useState } from 'react'
 
+export interface VisibleViewport {
+  height: number
+  /** How far iOS has scrolled the page under an open keyboard; the chat follows it so its header stays in view. */
+  offsetTop: number
+}
+
+function read(): VisibleViewport | undefined {
+  const vv = globalThis.visualViewport
+  return vv ? { height: vv.height, offsetTop: vv.offsetTop } : undefined
+}
+
 /**
- * The visible height when a phone's on-screen keyboard is up (`visualViewport`), so the composer stays above it.
- * Undefined where the API is missing; CSS then falls back to 100dvh.
+ * The visible part of the page when a phone's on-screen keyboard is up (`visualViewport`), so the composer stays above
+ * the keyboard. Undefined where the API is missing; CSS then falls back to 100dvh.
  */
-export function useViewportHeight(): number | undefined {
-  const [height, setHeight] = useState(() => globalThis.visualViewport?.height)
+export function useViewportHeight(): VisibleViewport | undefined {
+  const [viewport, setViewport] = useState(read)
   useEffect(() => {
     const vv = globalThis.visualViewport
     if (!vv) return
-    const update = () => setHeight(vv.height)
-    update()
+    const update = () => setViewport(read())
     vv.addEventListener('resize', update)
     vv.addEventListener('scroll', update)
     return () => {
@@ -18,5 +28,5 @@ export function useViewportHeight(): number | undefined {
       vv.removeEventListener('scroll', update)
     }
   }, [])
-  return height
+  return viewport
 }

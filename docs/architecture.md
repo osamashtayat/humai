@@ -98,5 +98,18 @@ rules:
 - MSW is imported only in `src/mocks/` and tests.
 - `src/shared/protocol/` is generated from the contract and never hand-edited (`npm run protocol:check`).
 
-The layer rules between `app/`, `features/` and `shared/` are added here by OPS-11, once the phase screens (FE-02,
-FE-03, FE-06) have merged, so they describe the imports those screens actually need.
+### Layers
+
+`src/` has three layers. `app/` composes the screens. `features/<name>/` holds one phase or feature, such as `game`,
+`landing`, `chat` or `stats`. `shared/` holds what every feature uses: protocol types, the socket and UI primitives.
+Imports point toward `shared/`. ESLint enforces these rules (`npm run lint`), and `scripts/layers.test.ts` keeps each
+rule tested:
+
+- `shared-layer`: `shared/` never imports `features/` or `app/`.
+- `feature-layer`: a feature never imports `app/`. `app/` may import anything.
+- `feature-imports`: a feature uses another feature only through that feature's `index.ts`
+  (`import { StatsTeaser } from '../stats'`). The exception is `game/`, the state machine every phase reads, which
+  may be imported by path (`../game/gameReducer`). `game/` itself never imports a phase feature. To share something,
+  export it from the owning feature's `index.ts`, or move it to `shared/` if several features need it.
+
+Tests are exempt from these rules, so they can reach a feature's internals and the mocks.

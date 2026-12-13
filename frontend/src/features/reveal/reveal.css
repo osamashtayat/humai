@@ -1,0 +1,107 @@
+/* Reveal (design.md §4.5). */
+.screen.reveal {
+  position: relative;
+  justify-content: flex-start;
+  isolation: isolate;
+}
+
+/* The answer wipes in from the top in ink or white (320 ms); under reduced motion it just cuts. */
+.screen.reveal::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--reveal-bg);
+  transform-origin: top;
+  animation: reveal-wipe var(--wipe-ms) ease-out;
+}
+
+.screen.reveal > * {
+  animation: reveal-text var(--wipe-ms) ease-out;
+}
+
+@keyframes reveal-wipe {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes reveal-text {
+  0%,
+  60% {
+    opacity: 0;
+  }
+}
+
+.reveal-ai {
+  --reveal-bg: var(--ink);
+  color: var(--paper);
+}
+
+.reveal-human {
+  --reveal-bg: var(--white);
+  color: var(--ink);
+}
+
+.reveal-ai :focus-visible {
+  outline-color: var(--paper);
+}
+
+.reveal-ai {
+  /* Body text on ink. */
+  --muted: var(--ink-muted);
+}
+
+.reveal-lead {
+  font-size: 15px;
+  margin: var(--space-7) 0 0;
+}
+
+.reveal-answer {
+  /* 128 px (design.md), narrowed on small phones so "a human." stays on one line. */
+  font: min(128px, 26vw) / 0.85 var(--font-display);
+  margin: 0;
+}
+
+.reveal-answer em {
+  font-style: italic;
+}
+
+.reveal-chip {
+  align-self: flex-start;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  font-weight: 500;
+}
+
+.reveal-ai .reveal-chip {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.reveal-human .reveal-chip {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.reveal-accuracy {
+  margin: 0;
+}
+
+.reveal-ai .reveal-accuracy,
+.reveal-ai .reveal-reported {
+  color: var(--ink-muted);
+}
+
+.reveal-ai .primary-button {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.reveal-stats {
+  background: var(--white);
+  color: var(--ink);
+  padding: var(--space-4);
+  border-radius: var(--radius);
+}

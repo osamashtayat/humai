@@ -1,9 +1,17 @@
-/* Chat room (design.md §3–4.3). Layout only; FE-08 sets the final look. */
+/* Chat room (design.md §3–4.3). */
 .screen.chat {
-  position: relative;
+  --gutter: var(--space-5);
+  /* Pinned to the visual viewport so the composer sits on top of a phone keyboard (useViewportHeight). */
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  max-width: var(--content-max);
+  margin: 0 auto;
   height: 100dvh;
   min-height: 0;
-  padding: var(--space-3) var(--space-5) var(--space-4);
+  padding: calc(var(--space-3) + var(--safe-top)) calc(var(--gutter) + var(--safe-right))
+    calc(var(--space-4) + var(--safe-bottom)) calc(var(--gutter) + var(--safe-left));
   gap: var(--space-3);
 }
 
@@ -23,8 +31,8 @@
 
 .timer {
   position: absolute;
-  top: var(--space-3);
-  right: var(--space-5);
+  top: calc(var(--space-3) + var(--safe-top));
+  right: calc(var(--gutter) + var(--safe-right));
   margin: 0;
 }
 
@@ -92,6 +100,7 @@
 }
 
 .bubble.own {
+  animation: bubble-in var(--fade-ms) ease-out;
   background: var(--ink);
   color: var(--paper);
   border: 1px solid var(--ink);
@@ -115,8 +124,8 @@
 }
 
 .text-button.inline {
-  min-height: 0;
-  padding: 0;
+  min-height: 44px;
+  padding: 0 var(--space-1);
   font-size: inherit;
 }
 
@@ -230,4 +239,21 @@
 .composer-problem {
   margin: 0;
   color: var(--muted);
+}
+
+.bubble.partner {
+  animation: bubble-in var(--fade-ms) ease-out;
+}
+
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.send-button:focus-visible,
+.outline-button:focus-visible,
+.composer-input:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }

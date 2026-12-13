@@ -1,4 +1,4 @@
-/* Shared pieces (design.md §3), on the neutral tokens until FE-08. */
+/* Shared pieces (design.md §3). */
 .wordmark {
   font: 28px/1 var(--font-display);
   margin: 0;
@@ -19,11 +19,24 @@
 }
 
 .screen {
+  --gutter: var(--space-6);
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
   min-height: 100dvh;
-  padding: var(--space-6);
+  padding: calc(var(--space-6) + var(--safe-top)) calc(var(--gutter) + var(--safe-right))
+    calc(var(--space-6) + var(--safe-bottom)) calc(var(--gutter) + var(--safe-left));
+}
+
+/* Phase changes cross-fade (design.md §2); cut under reduced motion (tokens.css). */
+.phase {
+  animation: phase-in var(--fade-ms) ease-out;
+}
+
+@keyframes phase-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .screen-title {
@@ -53,6 +66,10 @@
   cursor: pointer;
 }
 
+.primary-button:active:not(:disabled) {
+  opacity: 0.85;
+}
+
 .primary-button:disabled {
   opacity: 0.4;
   cursor: default;
@@ -75,6 +92,8 @@
 }
 
 .notice {
+  /* Full width under the header: out through the screen's gutter. */
+  margin: 0 calc(-1 * var(--gutter, 0px));
   display: flex;
   align-items: center;
   justify-content: space-between;

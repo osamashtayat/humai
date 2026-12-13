@@ -10,6 +10,8 @@ import {
   gameReducer,
   initialGameState,
   isUndelivered,
+  canReport,
+  REPORT_WINDOW_MS,
   voteRemainingMs,
 } from './gameReducer'
 
@@ -340,5 +342,18 @@ describe('undelivered messages', () => {
     expect(down.messages[0]).toMatchObject({ sentAt: 1_000 })
     const up = run(down, { type: 'connection', status: 'open', now: 30_000 })
     expect(up.messages[0]).toMatchObject({ sentAt: 30_000 })
+  })
+})
+
+describe('canReport (D6)', () => {
+  it('is open during the round and for 60 s after the reveal arrived, and closes once reported', () => {
+    expect(canReport(states.chatting, 0)).toBe(true)
+    expect(canReport(states.voting, 0)).toBe(true)
+    const at = states.revealed.revealedAt ?? 0
+    expect(at).toBe(T0 - SKEW)
+    expect(canReport(states.revealed, at + REPORT_WINDOW_MS - 1)).toBe(true)
+    expect(canReport(states.revealed, at + REPORT_WINDOW_MS)).toBe(false)
+    expect(canReport(states.landing, 0)).toBe(false)
+    expect(canReport(run(states.revealed, server({ type: 'report_ack', seq: 9 })), at)).toBe(false)
   })
 })

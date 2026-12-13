@@ -329,7 +329,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Deps:** OPS-08. **Modules:** `.github/workflows/ci.yml` (or a small script it calls), `AGENTS.md` §1.
 - **Acceptance:** a PR that adds `partner.v3.md` passes; one that changes `partner.v2.md` fails and names the file.
 
-### OPS-11 — Frontend layer rules · `Todo`
+### OPS-11 — Frontend layer rules · `Done (PR #26)`
 - **Objective:** the frontend equivalent of OPS-09, in ESLint: which of `app/`, `features/<name>/` and `shared/` may
   import which, written into [architecture.md](architecture.md) first.
 - **Deps:** OPS-08, FE-02, FE-03, FE-06 (the rules describe the imports the phase screens actually use).
@@ -423,7 +423,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Acceptance:** with mocks: send/receive, a rejected message shows why and keeps the text, the countdown matches the
   server within a second after a resume, the early-guess rule holds.
 
-### FE-04 — Vote, reveal and report · `Todo`
+### FE-04 — Vote, reveal and report · `Done (PR #24)`
 - **Objective:** the end of a round (spec §2 step 4; D6, D12).
 - **Deps:** FE-03. **Modules:** `src/features/vote/`, `src/features/reveal/`.
 - **Scope:** in: vote panel with a 20 s countdown (no vote → reveal without a score, D12); reveal (partner type, your
@@ -621,7 +621,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Objective:** the texts from P-02, linked from landing and the footer.
 - **Deps:** P-02, FE-02. **Modules:** `src/features/legal/`.
 
-### FE-08 — Visual design, accessibility and mobile polish · `Todo`
+### FE-08 — Visual design, accessibility and mobile polish · `Done (PR #28)`
 - **Objective:** apply P-01 and make the app pleasant on phones.
 - **Deps:** P-01, FE-02, FE-03, FE-04, FE-06. **Modules:** `src/shared/ui/`, tokens, every feature's components.
 - **Scope:** in: tokens and components from P-01; `prefers-reduced-motion`; focus states; contrast ≥ 4.5:1; touch targets

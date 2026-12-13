@@ -37,7 +37,7 @@ function stubActions(): GameActions {
     requestVote: vi.fn(() => true),
     leave: vi.fn(() => true),
     guess: vi.fn(),
-    report: vi.fn(),
+    report: vi.fn(() => true),
     dismiss: vi.fn(),
   }
 }
