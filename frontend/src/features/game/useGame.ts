@@ -32,6 +32,8 @@ export interface GameActions {
   cancelSearch: () => void
   /** Returns why the text can't be sent, or null once it's on its way. */
   sendMessage: (text: string) => TextProblem | null
+  /** Send a pending message again with its clientMsgId; the server acks a repeat without delivering it twice. */
+  retryMessage: (clientMsgId: string) => boolean
   setTyping: (state: TypingState) => void
   requestVote: () => boolean
   leave: () => boolean
@@ -166,9 +168,17 @@ export function useGame(options: UseGameOptions = {}): { state: GameState; actio
         const problem = checkText(text, clientMsgId)
         if (problem) return problem
         const normalized = text.normalize('NFC')
-        dispatch({ type: 'send_message', clientMsgId, text: normalized })
+        dispatch({ type: 'send_message', clientMsgId, text: normalized, now: now() })
         socket.send({ type: 'chat_message', clientMsgId, text: normalized })
         return null
+      },
+      retryMessage: (clientMsgId) => {
+        if (state.phase !== 'chatting') return false
+        const m = state.messages.find((e) => e.from === 'me' && e.clientMsgId === clientMsgId)
+        if (!m || m.from !== 'me' || m.status !== 'pending') return false
+        if (!socket.send({ type: 'chat_message', clientMsgId, text: m.text })) return false
+        dispatch({ type: 'retry_message', clientMsgId, now: now() })
+        return true
       },
       setTyping: (typing) => {
         if (state.phase === 'chatting') socket.send({ type: 'typing', state: typing })
