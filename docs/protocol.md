@@ -94,7 +94,11 @@ A phone that switches apps loses its socket. The round keeps going and the seat 
   while both seats are chatting, the partner's current `partner_typing` state (`start` or `stop`; a `stop` when nothing
   is shown changes nothing). Later frames continue from the old `seq`. A socket the server still thought was alive is
   closed.
-- `error{session.expired}` when the token is unknown or the round is over for that seat, when the grace has passed,
+- Anything the client sends right after `resume` on the same socket (retried chat messages, a vote) is handled after
+  the resume, in order.
+- `timer_sync.endsAt` is always the chat's end, also in the vote window (then it is already past).
+- `error{session.expired}` (numbered `lastSeq + 1`, so a client that drops `seq <= lastSeq` still reads it) when the
+  token is unknown or the round is over for that seat, when the grace has passed,
   when `lastSeq` is ahead of what was sent, or when more than 10 frames were missed (no partial replay).
 - A seat whose vote window ended while away still gets its `reveal_result` on a resume within the grace; the new socket
   is then back in the lobby.

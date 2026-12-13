@@ -201,9 +201,21 @@ func (l *Lobby) handle(c Conn, ev protocol.ClientEvent) {
 			l.cancel(c.ID())
 		}
 	case protocol.Resume:
-		r := l.tokens[ev.(protocol.Resume).Token]
+		res := ev.(protocol.Resume)
+		r := l.tokens[res.Token]
+		if queued || r == nil {
+			l.mu.Unlock()
+			c.Continue(res.LastSeq, nil) // numbered after lastSeq, so the client reads it
+			c.Send(protocol.ErrorEvent{Code: protocol.ErrSessionExpired})
+			return
+		}
+		// The connection is routed to the room from now on, so what the client sends right after resume (retried
+		// chat messages, a vote) follows it there in order. The room gives it back to the lobby if it refuses.
+		l.inRoom[c.ID()] = r
 		l.mu.Unlock()
-		if queued || r == nil || !r.tryPost(roomMsg{from: c.ID(), ev: ev, conn: c}) {
+		if !r.tryPost(roomMsg{from: c.ID(), ev: ev, conn: c}) {
+			l.release(c)
+			c.Continue(res.LastSeq, nil)
 			c.Send(protocol.ErrorEvent{Code: protocol.ErrSessionExpired})
 		}
 	default:

@@ -91,6 +91,34 @@ func TestResumeWithinGrace(t *testing.T) {
 	})
 }
 
+// The client retries its unacked messages right after resume, on the same socket, before the replay arrives.
+func TestChatRightAfterResume(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, _, a, b := start(t)
+		last := drop(a)
+		a2 := newConn(11, l)
+		defer a2.cancel()
+		a2.do(protocol.Resume{Token: a.token, LastSeq: last})
+		a2.do(protocol.ChatMessage{ClientMsgID: "retry", Text: "did this arrive?"})
+		synctest.Wait()
+		wantTypes(t, a2.take(), "timer_sync", "partner_typing", "message_ack")
+		if m := only[protocol.PartnerChatMessage](t, b.take()); m.Text != "did this arrive?" {
+			t.Fatalf("partner got %+v", m)
+		}
+		// And a find_session in that window can't put the seat's connection in the queue as well.
+		a2.do(protocol.FindSession{AgeConfirmed: true})
+		synctest.Wait()
+		if evs := a2.take(); len(evs) != 0 {
+			t.Fatalf("find_session inside the round answered %v", types(evs))
+		}
+		a2.cancel()
+		b.cancel()
+		synctest.Wait()
+		time.Sleep(DefaultResumeGrace)
+		finish(t, l)
+	})
+}
+
 // A client that missed the last frames before the drop asks from an older lastSeq and gets exactly those again.
 func TestResumePartialReplay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -124,8 +152,11 @@ func TestResumeGapExpires(t *testing.T) {
 		}
 		synctest.Wait()
 		b.take()
-		_, evs := resume(t, l, 11, a.token, last)
+		c, evs := resume(t, l, 11, a.token, last)
 		expired(t, evs)
+		if c.seq != last+1 {
+			t.Fatalf("session.expired numbered %d: a client that drops seq <= %d never sees it", c.seq, last)
+		}
 		// A lastSeq from the future is no better.
 		_, evs = resume(t, l, 12, a.token, a.seq+1)
 		expired(t, evs)

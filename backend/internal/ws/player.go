@@ -59,6 +59,7 @@ type Player struct {
 
 	mu     sync.Mutex // orders seq with the enqueue, so frames leave in seq order
 	seq    uint64
+	base   uint64              // the seq this connection's stream was continued from; the ring holds nothing at or below it
 	recent [ReplayFrames]Frame // ring of the last frames, by seq % ReplayFrames
 	send   chan []byte
 }
@@ -123,7 +124,7 @@ func (p *Player) push(f Frame) bool {
 func (p *Player) Sent(after uint64) (last uint64, frames []Frame, ok bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if after > p.seq || p.seq-after > ReplayFrames {
+	if after > p.seq || p.seq-after > ReplayFrames || after < p.base {
 		return p.seq, nil, false
 	}
 	for s := after + 1; s <= p.seq; s++ {
@@ -139,7 +140,7 @@ func (p *Player) Sent(after uint64) (last uint64, frames []Frame, ok bool) {
 func (p *Player) Continue(after uint64, frames []Frame) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.seq = after
+	p.seq, p.base = after, after
 	for _, f := range frames {
 		if f.Seq != p.seq+1 || !p.push(f) {
 			return false

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/osamashtayat/humai/backend/internal/matchmaker"
@@ -64,6 +65,8 @@ type Room struct {
 	revealAt time.Time
 	seats    [2]*seat
 	inbox    chan roomMsg
+	postMu   sync.RWMutex // tryPost holds it shared; the end of run takes it to stop posts before the last drain
+	closed   bool         // under postMu: run has returned, nothing reads the inbox any more
 	done     chan struct{}
 	bot      Bot      // nil in a human round
 	botConn  *botConn // the bot seat's connection
@@ -114,8 +117,14 @@ func (r *Room) Disconnected(p *ws.Player) { r.post(roomMsg{from: p.ID()}) }
 
 func (r *Room) post(m roomMsg) { r.tryPost(m) }
 
-// tryPost reports whether m reached the room; false once the room has ended.
+// tryPost reports whether m reached the room; false once the room has ended. A message it accepts is always read:
+// by the loop, or by the drain at the end of run.
 func (r *Room) tryPost(m roomMsg) bool {
+	r.postMu.RLock()
+	defer r.postMu.RUnlock()
+	if r.closed {
+		return false
+	}
 	select {
 	case r.inbox <- m:
 		return true
@@ -125,6 +134,7 @@ func (r *Room) tryPost(m roomMsg) bool {
 }
 
 func (r *Room) run(ctx context.Context) {
+	defer r.drain()
 	defer close(r.done)
 	if r.bot != nil {
 		botCtx, stopBot := context.WithCancel(ctx)
@@ -460,6 +470,31 @@ func (r *Room) tick(ctx context.Context, now time.Time) {
 	}
 }
 
+// drain runs last: once no post can land any more, it answers the resumes that reached the inbox too late.
+func (r *Room) drain() {
+	r.postMu.Lock()
+	r.closed = true
+	r.postMu.Unlock()
+	for {
+		select {
+		case m := <-r.inbox:
+			if m.conn != nil {
+				r.refuseResume(m.conn, m.ev.(protocol.Resume).LastSeq)
+			}
+		default:
+			return
+		}
+	}
+}
+
+// refuseResume answers a resume this room can't take: the connection goes back to the lobby, and session.expired is
+// numbered after the client's lastSeq so a client that drops seq <= lastSeq still reads it.
+func (r *Room) refuseResume(c Conn, lastSeq uint64) {
+	r.lobby.release(c)
+	c.Continue(lastSeq, nil)
+	c.Send(protocol.ErrorEvent{Code: protocol.ErrSessionExpired})
+}
+
 func (r *Room) timerSync(now time.Time) protocol.TimerSync {
 	return protocol.TimerSync{ServerNow: now.UnixMilli(), EndsAt: r.endsAt.UnixMilli()}
 }
@@ -486,13 +521,13 @@ func (r *Room) resume(c Conn, ev protocol.Resume, now time.Time) {
 			s, o = st, r.seats[1-i]
 		}
 	}
-	expired := func() { c.Send(protocol.ErrorEvent{Code: protocol.ErrSessionExpired}) }
+	expired := func() { r.refuseResume(c, ev.LastSeq) }
 	if s == nil || s.conn == nil || (s.phase == phaseDone && !s.detached()) {
 		expired()
 		return
 	}
 	if s.conn.ID() == c.ID() {
-		return // already this connection's seat
+		return // already this connection's seat (it can't happen: the lobby routes a resume only from a fresh connection)
 	}
 	old := s.conn
 	_, frames, ok := old.Sent(ev.LastSeq)
@@ -505,10 +540,14 @@ func (r *Room) resume(c Conn, ev protocol.Resume, now time.Time) {
 		s.stopWatch = nil
 	}
 	old.Close(ws.ErrReplaced) // a socket the server hadn't noticed was dead yet
+	if !s.detached() && s.phase == phaseChatting {
+		r.relayTyping(s, o, s.typing.message()) // what the old socket was typing is gone with it
+		s.typing.reset()
+	}
 	s.graceEnds = time.Time{}
 	if s.phase == phaseDone {
-		// Revealed (or the chat closed for good) while away: replay it; the new connection already belongs to the
-		// lobby, and the round has nothing more for it.
+		// Revealed while away: replay it; the round has nothing more for the new connection, so it goes to the lobby.
+		r.lobby.release(c)
 		c.Continue(ev.LastSeq, frames)
 		return
 	}
@@ -518,7 +557,8 @@ func (r *Room) resume(c Conn, ev protocol.Resume, now time.Time) {
 	id := c.ID()
 	s.stopWatch = context.AfterFunc(c.Context(), func() { r.post(roomMsg{from: id}) })
 	if !c.Continue(ev.LastSeq, frames) {
-		return // dropped again: its stopWatch detaches it
+		c.Close(ws.ErrClosed) // dropped again (or a stream it can't continue): its stopWatch detaches the seat
+		return
 	}
 	s.send(r.timerSync(now))
 	if s.phase == phaseChatting && o.phase == phaseChatting {
