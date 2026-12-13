@@ -210,7 +210,7 @@ D1–D12, ADR-0001.
 - **Objective:** a running `cmd/server` that later tasks plug into.
 - **Deps:** BE-01. **Modules:** `backend/cmd/server/main.go`, `backend/internal/config/`, `backend/internal/obs/`.
 - **Scope:** in: `config.Load()` from env with validation that fails at startup with a clear message (every key in
-  `.env.example`; `AI_PROVIDER=fake|live` default fake); `log/slog` JSON; `GET /healthz`; `http.Server` with timeouts;
+  `.env.example`; `AI_PROVIDER=fake|live` default fake); `log/slog` JSON; listens on `:8080` by default (`.claude/launch.json` expects it); `GET /healthz`; `http.Server` with timeouts;
   graceful shutdown on SIGTERM (stop admitting, wait for rooms up to 150 s, flush, exit; plan §3.5) as a hook later tasks
   register with; static `GOMEMLIMIT` note in `deploy/README.md`. Out: WebSockets, rooms.
 - **Acceptance:** `go run ./cmd/server` starts with defaults; a bad config value fails fast naming the key; SIGTERM exits
@@ -234,7 +234,7 @@ D1–D12, ADR-0001.
 - **Tests:** httptest + real websocket client: admission, slow consumer, oversize frame, invalid JSON → `protocol.invalid`,
   trusted/untrusted proxy IP; `goleak` shows no goroutine left after close.
 
-### OPS-02 — Agent tooling · `Todo`
+### OPS-02 — Agent tooling · `Done (PR #7)`
 - **Objective:** the Ithaca agent setup, adapted for Go: `.claude/commands/do-task.md` (one backlog task end to end,
   following AGENTS.md §3 and this file), `.claude/commands/report.md`, a read-only `architecture-reviewer` agent with the
   HUMAI rules (actors own state, no logic in `ws`, no player text in logs, prompts versioned, protocol single source),
@@ -249,8 +249,8 @@ D1–D12, ADR-0001.
   `npm run typecheck/lint/test/build`; neutral design tokens in one CSS file (FE-08 swaps in [design.md](design.md)); folder layout from plan §1.2/§1.3;
   `npm run protocol:types` generating `src/shared/protocol/types.ts` from `contracts/protocol.schema.json`
   (`json-schema-to-typescript`) once BE-01 exists, with a drift check; MSW with its WebSocket API set up for dev and tests
-  (Ithaca ADR-0020 pattern; no mock code in production builds); a Vite dev proxy for `/ws` (WebSocket) and `/api` to the
-  Go server, for when mocks are off; **no third-party requests** (fonts self-hosted, no analytics or trackers); a frontend
+  (Ithaca ADR-0020 pattern; no mock code in production builds); a Vite dev server on its default port 5173 (`.claude/launch.json`) with a proxy for `/ws` (WebSocket) and `/api` to the
+  Go server on `:8080`, for when mocks are off; **no third-party requests** (fonts self-hosted, no analytics or trackers); a frontend
   job in CI. Out: screens.
 - **Acceptance:** all npm checks green in CI; a production build contains no mock code; the drift check fails if the
   generated types are stale.
