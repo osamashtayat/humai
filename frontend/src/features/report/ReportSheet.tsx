@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { ReportReason } from '../../shared/protocol/types'
 import './report.css'
 
@@ -26,10 +26,30 @@ export function ReportSheet({ onReport, onClose, reported, problem }: ReportShee
   const [sent, setSent] = useState(false)
   const [notSent, setNotSent] = useState(false)
   const titleId = useId()
+  const sheetRef = useRef<HTMLElement>(null)
+
+  // Give focus back to whatever opened the sheet when it closes.
+  useEffect(() => {
+    const opener = document.activeElement
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    }
+  }, [])
+  // Take focus on open (and when it turns into the thanks), and close on Escape.
+  useEffect(() => {
+    sheetRef.current?.querySelector<HTMLElement>('input, button')?.focus()
+  }, [reported])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   if (reported) {
     return (
-      <section className="report-sheet" role="dialog" aria-labelledby={titleId}>
+      <section ref={sheetRef} className="report-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <h2 id={titleId} className="report-title">
           Thanks.
         </h2>
@@ -42,7 +62,7 @@ export function ReportSheet({ onReport, onClose, reported, problem }: ReportShee
   }
 
   return (
-    <section className="report-sheet" role="dialog" aria-labelledby={titleId}>
+    <section ref={sheetRef} className="report-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <form
         onSubmit={(e) => {
           e.preventDefault()

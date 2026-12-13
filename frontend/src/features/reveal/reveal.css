@@ -1,20 +1,55 @@
-/* Reveal (design.md §4.5). Layout only; FE-08 sets the final look and the 320 ms wipe. */
+/* Reveal (design.md §4.5). */
 .screen.reveal {
+  position: relative;
   justify-content: flex-start;
+  isolation: isolate;
+}
+
+/* The answer wipes in from the top in ink or white (320 ms); under reduced motion it just cuts. */
+.screen.reveal::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--reveal-bg);
+  transform-origin: top;
+  animation: reveal-wipe var(--wipe-ms) ease-out;
+}
+
+.screen.reveal > * {
+  animation: reveal-text var(--wipe-ms) ease-out;
+}
+
+@keyframes reveal-wipe {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes reveal-text {
+  0%,
+  60% {
+    opacity: 0;
+  }
 }
 
 .reveal-ai {
-  background: var(--ink);
+  --reveal-bg: var(--ink);
   color: var(--paper);
 }
 
 .reveal-human {
-  background: var(--white);
+  --reveal-bg: var(--white);
   color: var(--ink);
 }
 
 .reveal-ai :focus-visible {
   outline-color: var(--paper);
+}
+
+.reveal-ai {
+  /* Body text on ink. */
+  --muted: var(--ink-muted);
 }
 
 .reveal-lead {
@@ -23,7 +58,8 @@
 }
 
 .reveal-answer {
-  font: 128px/0.85 var(--font-display);
+  /* 128 px (design.md), narrowed on small phones so "a human." stays on one line. */
+  font: min(128px, 26vw) / 0.85 var(--font-display);
   margin: 0;
 }
 

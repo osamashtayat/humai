@@ -621,7 +621,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Objective:** the texts from P-02, linked from landing and the footer.
 - **Deps:** P-02, FE-02. **Modules:** `src/features/legal/`.
 
-### FE-08 — Visual design, accessibility and mobile polish · `Todo`
+### FE-08 — Visual design, accessibility and mobile polish · `Done (PR #28)`
 - **Objective:** apply P-01 and make the app pleasant on phones.
 - **Deps:** P-01, FE-02, FE-03, FE-04, FE-06. **Modules:** `src/shared/ui/`, tokens, every feature's components.
 - **Scope:** in: tokens and components from P-01; `prefers-reduced-motion`; focus states; contrast ≥ 4.5:1; touch targets

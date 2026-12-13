@@ -40,7 +40,7 @@ export function ChatRoom({ state, actions, now = Date.now, ackTimeoutMs = ACK_TI
   const skipReady = canLeave(state, clientNow)
 
   return (
-    <main className="screen chat" style={viewportHeight ? { height: viewportHeight } : undefined}>
+    <main className="screen chat" style={viewportHeight ? { height: viewportHeight.height, top: viewportHeight.offsetTop } : undefined}>
       <Timer remainingMs={chatRemainingMs(state, clientNow)} totalMs={ROUND_MS} />
       <header className="chat-header">
         <Wordmark />

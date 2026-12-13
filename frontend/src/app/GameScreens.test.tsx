@@ -197,3 +197,14 @@ describe('report sheet window (D6)', () => {
     expect(screen.getByRole('dialog', { name: 'Report this chat' })).toHaveTextContent("It's too late to report this chat.")
   })
 })
+
+describe('report sheet is modal', () => {
+  it('makes the screen behind it inert while open', async () => {
+    const user = userEvent.setup()
+    const { container } = show(chatting)
+    await user.click(screen.getByRole('button', { name: 'Report' }))
+    expect(container.querySelector('.phase')).toHaveAttribute('inert')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(container.querySelector('.phase')).not.toHaveAttribute('inert')
+  })
+})
