@@ -27,6 +27,10 @@ disagree, **ADR-0001 and D1–D12 win** (they're newer), then this backlog, then
 flowchart LR
   OPS00[OPS-00 M0 spikes] --> OPS01[OPS-01 backlog] --> BE01[BE-01 protocol contract]
   OPS01 --> OPS02[OPS-02 agent tooling]
+  OPS02 --> OPS08[OPS-08 architecture guide] --> OPS09[OPS-09 backend archcheck]
+  BE03 --> OPS09
+  OPS08 --> OPS10[OPS-10 prompt version lock]
+  OPS08 & FE02 & FE03 & FE06 --> OPS11[OPS-11 frontend layer rules]
   BE01 --> BE02[BE-02 server skeleton] --> BE03[BE-03 WS transport] --> BE05[BE-05 rooms]
   BE02 --> BE04[BE-04 matchmaker] --> BE05
   BE05 --> BE06[BE-06 resume] 
@@ -67,7 +71,7 @@ the frontend checks the screen against the real server and fixes gaps in its nex
 |---|---|---|
 | Backend | BE-01 → BE-02 → BE-03 → BE-04 → BE-05 → BE-07 → BE-06 → BE-08 → BE-10 → BE-09 → BE-11 → BE-12 → BE-13 → BE-14 → BE-15 → BE-16 → BE-17 → BE-18 → BE-19 → BE-20 | BE-08, BE-10 and BE-19 need only BE-02 and may be pulled earlier by a second backend agent. BE-07 before BE-06 so the whole loop runs end to end early. |
 | Frontend | FE-00 → FE-01 → FE-02 → FE-03 → FE-04 → FE-06 → FE-05 → FE-07 → FE-08 | FE-00 can start before BE-01 merges; FE-05 needs only the stats shape from BE-01. |
-| Ops | OPS-02 any time after OPS-01 · OPS-03 once BE-07 and FE-04 are done · OPS-04 → OPS-05 → OPS-06 → OPS-07 at the end | OPS-04 may start once the server runs end to end (after BE-11). |
+| Ops | OPS-02 any time after OPS-01 · OPS-08, then OPS-09 and OPS-10 (guardrails, any time) · OPS-11 once FE-02, FE-03 and FE-06 are done · OPS-03 once BE-07 and FE-04 are done · OPS-04 → OPS-05 → OPS-06 → OPS-07 at the end | OPS-04 may start once the server runs end to end (after BE-11). OPS-09 merges after the open backend PRs and fixes or marks what it flags in the same PR. |
 | Owner | P-01, P-02, P-03, P-04, P-05 | Start early: P-01–P-03 gate FE-07, FE-08 and launch; P-04 can wait for launch data; P-05 runs once BE-11, BE-13 and FE-04 are ready. |
 
 **Milestones** (plan §7): M1 = BE-01–03, FE-00–01, OPS-02 · M2 = BE-04–07, FE-02–04, FE-06, OPS-03 · M3 = BE-08–13 ·
@@ -137,6 +141,7 @@ D1–D12, ADR-0001.
 | **Ops** | Agent tooling, CI, end-to-end browser test | D10 | OPS-02, OPS-03 |
 | | VPS 8 GB, `GOMEMLIMIT=5600MiB`, TLS, drain deploys, backups, security headers | D8, plan §5.1 | OPS-04 |
 | | Load test on the VPS, metrics, monitoring, spend limits, launch checklist | plan §7.2 | BE-19, BE-20, OPS-05–07 |
+| | Deterministic architecture checks: import rules, env, init, package state, loggers, prompt versions, frontend layers | this backlog | OPS-08–11 |
 
 "This backlog" rows were added after the plan, from a review of what the plan left out.
 
@@ -286,6 +291,52 @@ D1–D12, ADR-0001.
 - **Acceptance:** the reducer handles every server event in the schema; a dropped socket (or page reload) resumes with
   the token + `lastSeq` without duplicate bubbles and retries un-acked messages; no component touches `WebSocket` (lint).
 - **Tests:** reducer table tests per event and phase; socket hook with the MSW WebSocket server.
+
+---
+
+## Guardrails — deterministic architecture checks
+
+Rules that a program can check move out of prompts and into CI, so every agent (Claude, Codex, Cursor) gets the same
+answer every run. The architecture reviewer keeps the judgement calls. These tasks don't block any milestone.
+
+### OPS-08 — Architecture guide · `Done (PR #21)`
+- **Objective:** one guide for people and agents that says where code goes and what may import what, with one named
+  rule per check, so OPS-09 and OPS-11 enforce text that already exists.
+- **Deps:** OPS-02. **Modules:** `docs/architecture.md` (new), `AGENTS.md` (pointer only).
+- **Scope:** in: the backend package map (existing and planned packages from plan §1.2), the forbidden-imports table,
+  the named rules (`imports`, `env-access`, `init-func`, `package-state`, `process-exit`, `logger`, `package-doc`,
+  `prompt-version`), and the `//archcheck:allow <rule>: <reason>` exception form. Out: the checker (OPS-09) and the
+  frontend layer rules (OPS-11).
+- **Acceptance:** every rule OPS-09 will check is stated in one sentence; current `main` and the open BE-03 PR break no
+  import rule in the table.
+
+### OPS-09 — Backend architecture check in CI · `Todo`
+- **Objective:** a deterministic check of the backend rules in [architecture.md](architecture.md), run locally and in CI.
+- **Deps:** OPS-08, BE-03. Merge after the backend PRs open at the time, and fix or mark what it flags in the same PR.
+  **Modules:** `backend/cmd/archcheck/` (standard library only: `go/parser`, `go/ast`), `.github/workflows/ci.yml`,
+  `AGENTS.md` §1, `.claude/settings.json`, `.claude/commands/do-task.md`, `.claude/agents/architecture-reviewer.md`.
+- **Scope:** in: the rules `imports`, `env-access`, `init-func`, `package-state`, `process-exit`, `logger`, `package-doc`;
+  `//archcheck:allow` comments, which need a reason; `file:line: rule: what's wrong, how to fix` output and GitHub
+  `::error` annotations in CI; the reviewer drops the rules the check now covers. Existing hits (`obs.forbiddenKeys`,
+  `config.Keys`, `protocol.strict`) are fixed or marked. Out: a baseline file, a PR comment bot, labels.
+- **Acceptance:** `go run ./cmd/archcheck` passes on `main`; each rule has a failing fixture; a CI run fails on a new
+  violation with an annotation on its line.
+- **Tests:** a table test per rule over small fixture packages (pass, fail, allowed with reason, allowed without reason).
+
+### OPS-10 — Lock shipped prompt versions · `Todo`
+- **Objective:** CI fails when a change edits or deletes a `prompts/<name>.vN.md` that is already on `main`
+  (`prompt-version`, AGENTS.md §2).
+- **Deps:** OPS-08. **Modules:** `.github/workflows/ci.yml` (or a small script it calls), `AGENTS.md` §1.
+- **Acceptance:** a PR that adds `partner.v3.md` passes; one that changes `partner.v2.md` fails and names the file.
+
+### OPS-11 — Frontend layer rules · `Todo`
+- **Objective:** the frontend equivalent of OPS-09, in ESLint: which of `app/`, `features/<name>/` and `shared/` may
+  import which, written into [architecture.md](architecture.md) first.
+- **Deps:** OPS-08, FE-02, FE-03, FE-06 (the rules describe the imports the phase screens actually use).
+  **Modules:** `frontend/eslint.config.js`, `docs/architecture.md`.
+- **Scope:** in: `shared/` never imports `features/` or `app/`; how one feature may use another (for example `game`'s
+  state, `stats`' teaser); messages that name the rule. Out: a separate TypeScript checker.
+- **Acceptance:** `npm run lint` passes on `main` and fails on a fixture import that breaks each rule.
 
 ---
 
