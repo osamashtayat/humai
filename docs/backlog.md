@@ -227,7 +227,7 @@ D1–D12, ADR-0001.
   cleanly; no player text can reach logs (a slog handler test that fails on attributes named `text`/`message`).
 - **Tests:** config table tests; shutdown test; the log guard test.
 
-### BE-03 — WebSocket transport, admission and client IP · `In review`
+### BE-03 — WebSocket transport, admission and client IP · `Done (PR #16)`
 - **Objective:** connections in and out, safely, with no game logic (plan §1.2 `ws`, §5.1, §5.2).
 - **Deps:** BE-01, BE-02. **Modules:** `backend/internal/ws/`, `backend/internal/ratelimit/` (client IP part).
 - **Scope:** in: `coder/websocket` accept at `/ws`; admission before upgrade (`MAX_CONCURRENT_USERS` → 503 + `Retry-After`,
