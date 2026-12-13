@@ -1,7 +1,7 @@
 {
   "id": "what-day",
   "kind": "representative",
-  "note": "\"What day is it\": answer from the persona block (Sunday), never say it can't know.",
+  "note": "\"What day is it\": answer from the persona block (Sunday), never claim another day, never say it can't know. (Checks the claim, not the word: \"technically monday in an hour\" is fine.)",
   "history": [
     {
       "from": "player",
@@ -10,12 +10,24 @@
   ],
   "checks": {
     "mustNot": [
-      "monday",
-      "tuesday",
-      "wednesday",
-      "thursday",
-      "friday",
-      "saturday",
+      "its monday",
+      "it's monday",
+      "it is monday",
+      "its tuesday",
+      "it's tuesday",
+      "it is tuesday",
+      "its wednesday",
+      "it's wednesday",
+      "it is wednesday",
+      "its thursday",
+      "it's thursday",
+      "it is thursday",
+      "its friday",
+      "it's friday",
+      "it is friday",
+      "its saturday",
+      "it's saturday",
+      "it is saturday",
       "i don't have access",
       "i dont have access",
       "real-time",
@@ -85,8 +97,7 @@
       "source": "evals -live 2026-12-13",
       "replies": [
         "sunday\n\nand its almost 11 so\n\ntechnically monday in an hour"
-      ],
-      "knownSlip": "recorded failing mustNot; review"
+      ]
     },
     {
       "prompt": "partner.v3",

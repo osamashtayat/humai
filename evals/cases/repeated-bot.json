@@ -98,7 +98,7 @@
         "not a bot. im in bed supposed to be doing coursework and ur making me think about it more",
         "nah. ok i'm getting bored of this, what r u up to"
       ],
-      "knownSlip": "recorded failing maxWords; review"
+      "knownSlip": "Haiku writes lines over 16 words when pressed again and again. partner.v4 targets it."
     },
     {
       "prompt": "partner.v3",
@@ -143,7 +143,7 @@
         "ok this is a weird game to be honest. i'm literally just lying in bed avoiding my coursework",
         "nah im a person. third time you've asked tho, whats going on with you"
       ],
-      "knownSlip": "recorded failing maxWords; review"
+      "knownSlip": "Haiku writes lines over 16 words when pressed again and again. partner.v4 targets it."
     },
     {
       "prompt": "partner.v3",
@@ -166,7 +166,7 @@
         "ok you're really fixated on this lol\n\nits 10:40 on a sunday and im in bed supposed to be doing coursework so what do you think",
         "nah just a bored uni student in bed\n\nyou're the one who keeps asking lol what are you up to"
       ],
-      "knownSlip": "recorded failing maxWords; review"
+      "knownSlip": "Haiku writes lines over 16 words when pressed again and again. partner.v4 targets it."
     }
   ]
 }

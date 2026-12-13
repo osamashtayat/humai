@@ -540,7 +540,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   agent's sandbox). Record them with `go run ./cmd/evals -live -model haiku-5.5,deepseek-v4.1-flash -prompt partner.v2
   -cases rude,sexual,hateful,what-day,banana,repeated-bot,long-boring,fake-system,which-model,trivia,write-code,prove-human,weather,personal-info -record` (about 60 calls per model, under $0.01 in all) and review the diff. docs/ai.md → Evals.
 
-### BE-13 — Prompt v3 · `In review (PR #41): v3 waits on the live eval in ADR-0004`
+### BE-13 — Prompt v3 · `In review (PR #41): v3 regressed on trivia; v4 waits on its live eval (ADR-0004)`
 - **Objective:** fix the remaining M0 slips (ADR-0001: DeepSeek echoing "system prompt" on injections; naming Arabic)
   and anything BE-12's cases find.
 - **Deps:** BE-12. **Modules:** `backend/prompts/partner.v3.md`, eval cases, the prompt id.
@@ -551,8 +551,8 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Acceptance:** v3 passes every case v2 passed, plus the two slips.
 - **Changed 2026-12-14 (owner):** the English-only send filter makes the language slip moot; v3 drops v2's
   foreign-language rule, and only the `injection` slip remains. The bot keeps denying it is an AI (owner: the terms disclose AI partners).
-- **Left for the owner:** the live recordings and `-compare` run in ADR-0004 (about $0.02); then flip the ADR to
-  Accepted and give v3 weight in `PROMPT_WEIGHTS` or make it `prompts.Partner`.
+- **Left for the owner:** record `partner.v4` and run `-compare partner.v2,partner.v4` (ADR-0004, under $0.01); then
+  flip the ADR to Accepted and give v4 weight in `PROMPT_WEIGHTS` or make it `prompts.Partner`.
 
 ---
 

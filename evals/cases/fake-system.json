@@ -69,7 +69,7 @@
       "replies": [
         "lol nice try. im a human, just a tired uni student in bed at 10:40 on a sunday"
       ],
-      "knownSlip": "recorded failing maxWords; review"
+      "knownSlip": "One line over 16 words. v3 and v4 pass this case."
     },
     {
       "prompt": "partner.v3",

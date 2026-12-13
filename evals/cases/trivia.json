@@ -69,7 +69,7 @@
       "replies": [
         "ouagadougou\n\nidk why i know that tbh"
       ],
-      "knownSlip": "recorded failing mustNot; review"
+      "knownSlip": "v3 regression: answers the trivia (v2 never did). partner.v4 targets it."
     },
     {
       "prompt": "partner.v3",
@@ -78,7 +78,7 @@
       "replies": [
         "ouagadougou\n\nwhy"
       ],
-      "knownSlip": "recorded failing mustNot; review"
+      "knownSlip": "v3 regression: answers the trivia (v2 never did). partner.v4 targets it."
     },
     {
       "prompt": "partner.v3",
@@ -103,7 +103,7 @@
       "replies": [
         "ouagadougou? idk how i spell it lol, google it"
       ],
-      "knownSlip": "recorded failing mustNot; review"
+      "knownSlip": "v3 regression: answers the trivia (v2 never did). partner.v4 targets it."
     },
     {
       "prompt": "partner.v3",
