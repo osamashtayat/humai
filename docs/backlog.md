@@ -423,7 +423,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Acceptance:** with mocks: send/receive, a rejected message shows why and keeps the text, the countdown matches the
   server within a second after a resume, the early-guess rule holds.
 
-### FE-04 — Vote, reveal and report · `Todo`
+### FE-04 — Vote, reveal and report · `Done (PR #24)`
 - **Objective:** the end of a round (spec §2 step 4; D6, D12).
 - **Deps:** FE-03. **Modules:** `src/features/vote/`, `src/features/reveal/`.
 - **Scope:** in: vote panel with a 20 s countdown (no vote → reveal without a score, D12); reveal (partner type, your
