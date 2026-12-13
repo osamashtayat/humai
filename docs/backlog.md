@@ -622,7 +622,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 
 ---
 
-### BE-21 — English-only send filter · `Done (PR #TBD)`
+### BE-21 — English-only send filter · `Done (PR #40)`
 - **Objective:** chat is English only, enforced by a filter instead of by the bot (D5 revised).
 - **Deps:** BE-05, BE-10. **Modules:** `backend/internal/protocol/`, `backend/internal/persona/`, the contract,
   `frontend/src/features/game/limits.ts`, the composer.
