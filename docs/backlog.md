@@ -90,7 +90,7 @@ change opens an issue labelled `contract` and keeps going on mocks of what exist
 - **Objective:** this file, so any agent can pick up the next task without the conversation that produced the plan.
 - **Modules:** `docs/backlog.md`, `AGENTS.md`.
 
-### P-01 — Visual design direction · `Done`
+### P-01 — Visual design direction · `Done (PR #3)`
 - **Objective:** a look for HUMAI (colours, type, chat bubble style, logo/wordmark) so FE-08 has something to build to.
 - **Result:** direction A "Ink & Paper" in [design.md](design.md): black and white on warm paper, Instrument Serif +
   Geist, own bubbles ink and partner bubbles white, a reveal that turns the screen ink (AI) or white (human). Tokens,
