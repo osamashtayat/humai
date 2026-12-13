@@ -38,7 +38,8 @@ type Queue interface {
 	Requeue(ctx context.Context, t matchmaker.Ticket, queuedAt, deadline time.Time) error
 }
 
-// Moderator checks a message before it is relayed. BE-16 provides the real filter; until then everything passes.
+// Moderator checks a message before it is relayed, from either seat (BE-16: moderation.Filter). Nil lets everything
+// through, for tests. A seat repeating one message more than twice in a row is refused by the room itself.
 type Moderator interface {
 	Allow(text string) bool
 }

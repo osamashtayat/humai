@@ -3,7 +3,9 @@ package session
 import (
 	"context"
 	"crypto/rand"
+	"hash/fnv"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/osamashtayat/humai/backend/internal/analytics"
@@ -11,6 +13,9 @@ import (
 	"github.com/osamashtayat/humai/backend/internal/protocol"
 	"github.com/osamashtayat/humai/backend/internal/ws"
 )
+
+// maxRepeats is how many identical messages in a row a seat may send; the next one is spam (BE-16).
+const maxRepeats = 2
 
 // maxAcks bounds the clientMsgIds a seat remembers for retries. The chat rate limit (2/s) and the 120 s clock keep a
 // real round far below it.
@@ -39,6 +44,8 @@ type seat struct {
 	voteEndsAt time.Time
 	guess      *protocol.Guess
 	typing     typingNormalizer // this seat's typing, as its partner sees it
+	lastText   uint64           // hash of the seat's last message, case and spacing folded (never the text)
+	repeats    int              // how many times in a row it was sent
 	stopWatch  func() bool
 
 	// For the analytics outcome (BE-14), set when this seat's chat closes.
@@ -322,7 +329,12 @@ func (r *Room) chat(s, o *seat, ev protocol.ChatMessage, now time.Time) {
 		s.send(ack) // a retry: acked again, never relayed twice
 		return
 	}
-	if !r.lobby.opts.Moderator.Allow(ev.Text) {
+	if h := repeatHash(ev.Text); h == s.lastText {
+		s.repeats++
+	} else {
+		s.lastText, s.repeats = h, 1
+	}
+	if s.repeats > maxRepeats || !r.lobby.opts.Moderator.Allow(ev.Text) {
 		s.send(protocol.MessageRejected{ClientMsgID: ev.ClientMsgID, Code: protocol.ErrChatBlockedContent})
 		return
 	}
@@ -457,6 +469,18 @@ func (r *Room) start(now time.Time) {
 			ResumeToken:     rand.Text(), // BE-06 makes it resume something; until then it is only unguessable
 		})
 	}
+}
+
+// repeatHash identifies a message up to case and spacing, so a seat can't flood one line (BE-16).
+func repeatHash(text string) uint64 {
+	h := fnv.New64a()
+	for i, w := range strings.Fields(strings.ToLower(text)) {
+		if i > 0 {
+			h.Write([]byte{' '})
+		}
+		h.Write([]byte(w))
+	}
+	return h.Sum64()
 }
 
 // record hands the analytics writer this human seat's outcome (BE-14): counts, times and kinds only, never text or

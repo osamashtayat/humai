@@ -169,12 +169,13 @@ D1–D12, ADR-0001.
 
 ## Owner tasks (start early)
 
-### P-02 — Legal review and policy texts · `Todo`
+### P-02 — Legal review and policy texts · `In review (PR #33)`
 - **Objective:** the launch blockers from plan §0.3: terms of use (18+, D7), privacy notice (what's kept: nothing,
   except reported chats for 14 days encrypted, D6; that player messages in AI rounds go to AI providers; IP handling as
   salted in-memory hashes), the AI disclosure line, UK Online Safety Act / EU DSA duties, provider usage policies for a
   bot posing as a human in a consented game.
 - **Deps:** none. **Owner:** names who reviews; agents may draft texts in `docs/legal/` for that review.
+- **Drafts:** [docs/legal/](legal/README.md) (terms, privacy notice, AI disclosure, compliance memo). Not approved.
 - **Output:** approved texts for FE-07, and a list of any countries to block at launch.
 
 ### P-03 — Who reviews reported chats · `Todo`
@@ -585,7 +586,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 
 ## M5 — Safety
 
-### BE-16 — Moderation filter · `Todo`
+### BE-16 — Moderation filter · `Done (PR #37)`
 - **Objective:** block slurs, abuse, spam and links before relay, and check bot output too (plan §0.3; spec §9).
 - **Deps:** BE-05. **Modules:** `backend/internal/moderation/`.
 - **Scope:** in: normalization (NFKC, case, leetspeak, spacing and repeated letters) before matching; word lists kept in
