@@ -523,7 +523,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Tests:** `synctest` state-machine tests for every interruption point (plan §7.1 bot rows); a request-history
   assertion on the fake; `goleak`.
 
-### BE-12 — Evals runner · `Done (PR #PRNUM)`
+### BE-12 — Evals runner · `Done (PR #36)`
 - **Objective:** prompt and model changes are measured before they ship (plan §4.7; Ithaca `evals/`).
 - **Deps:** BE-08, BE-10. **Modules:** `backend/cmd/evals/`, `evals/cases/`.
 - **Scope:** in: cases as JSON (`id`, `kind`: representative / edge / adversarial, history, checks, `recordedResponse`
