@@ -6,8 +6,12 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/goleak"
+
 	"github.com/osamashtayat/humai/backend/internal/ai"
 )
+
+func TestMain(m *testing.M) { goleak.VerifyTestMain(m) }
 
 var spec = ai.ModelSpec{ID: "fake-a"}
 

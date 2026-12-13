@@ -12,6 +12,7 @@ package ai
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -137,13 +138,19 @@ func Grouped(h []Turn) []Turn {
 
 // errLastTurnIsBot: a request must end on a user-side turn; ending on the bot would be assistant prefill, which
 // Haiku 5.5 rejects and which would make the bot continue its own message.
-var errLastTurnIsBot = errors.New("ai: history must end with a player or note turn")
+var (
+	errLastTurnIsBot = errors.New("ai: history must end with a player or note turn")
+	errNoSystem      = errors.New("ai: the static system prompt is empty")
+)
 
 // Validate checks a request before it leaves the process.
 func (r Request) Validate() error {
+	if strings.TrimSpace(r.System.Static) == "" {
+		return fmt.Errorf("%w: %w", ErrBadRequest, errNoSystem)
+	}
 	g := Grouped(r.History)
 	if len(g) == 0 || g[len(g)-1].Role == Bot {
-		return errLastTurnIsBot
+		return fmt.Errorf("%w: %w", ErrBadRequest, errLastTurnIsBot)
 	}
 	return nil
 }

@@ -113,15 +113,13 @@ func (r *Router) Complete(ctx context.Context, modelID string, req Request, rng 
 			if err != nil {
 				return Reply{}, errors.Join(lastErr, err)
 			}
+			r.stats[first].failovers.Add(1) // counted when the retry starts, whether or not it succeeds
 			modelID = next
 		}
 		tried[modelID] = true
 		reply, err := r.call(ctx, modelID, req)
 		if err == nil {
 			reply.FailedOver = modelID != first
-			if reply.FailedOver {
-				r.stats[first].failovers.Add(1)
-			}
 			return reply, nil
 		}
 		if ctx.Err() != nil || !failsOver(err) {
@@ -138,7 +136,8 @@ func (r *Router) call(ctx context.Context, modelID string, req Request) (Reply, 
 		return Reply{}, fmt.Errorf("%w: unknown model %q", ErrNoModel, modelID)
 	}
 	b := r.breakers[modelID]
-	if !b.allow(r.now()) {
+	ok, probe := b.allow(r.now())
+	if !ok {
 		return Reply{}, fmt.Errorf("%w: %s breaker open", ErrUnavailable, modelID)
 	}
 	st := r.stats[modelID]
@@ -153,20 +152,22 @@ func (r *Router) call(ctx context.Context, modelID string, req Request) (Reply, 
 	}
 	switch {
 	case ctx.Err() != nil: // the caller gave up: not the model's fault, and not a success either
-		b.release()
+		b.release(probe)
 		return Reply{}, ctx.Err()
 	case err != nil:
 		if timedOut && !errors.Is(err, ErrUnavailable) {
 			err = fmt.Errorf("%w: timeout after %s: %w", ErrUnavailable, r.timeout, err)
 		}
 		if failsOver(err) {
-			b.record(r.now(), true)
+			b.record(r.now(), true, probe)
 			st.failures.Add(1)
+		} else {
+			b.release(probe) // our own bad request says nothing about the model's health
 		}
 		r.log.Warn("model call failed", "model", modelID, "err", err) // errors never carry player text
 		return Reply{}, err
 	}
-	b.record(r.now(), false)
+	b.record(r.now(), false, probe)
 	reply.Model = modelID
 	st.microUSD.Add(int64(reply.Usage.CostUSD * 1e6))
 	return reply, nil

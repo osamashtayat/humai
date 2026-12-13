@@ -451,7 +451,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 
 ## M3 — The AI partner
 
-### BE-08 — LLM providers and router · `Todo`
+### BE-08 — LLM providers and router · `In review`
 - **Objective:** one door to the models, with failover (plan §4.1, §4.2; D3, D4; ADR-0001).
 - **Deps:** BE-02. **Modules:** `backend/internal/ai/`, `ai/anthropic/`, `ai/openaicompat/`, `ai/fake/`.
 - **Scope:** in: `ai.Request`/`ai.Reply` (bubbles, the model that answered, usage incl. cached and reasoning tokens);

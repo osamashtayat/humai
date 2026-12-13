@@ -99,6 +99,9 @@ func ValidateModels(ms []ModelSpec) error {
 			if m.ReasoningEffort != "none" {
 				bad(`openrouter models need "reasoningEffort": "none" (ADR-0001)`)
 			}
+			if m.DataCollection != "deny" {
+				bad(`openrouter models need "dataCollection": "deny": player messages must not reach providers that keep or train on them (docs/ai.md)`)
+			}
 		default:
 			bad("provider %q is not anthropic or openrouter", m.Provider)
 		}

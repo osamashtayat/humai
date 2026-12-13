@@ -37,7 +37,7 @@ func TestGroupedAndValidate(t *testing.T) {
 	if (Request{}).Validate() == nil {
 		t.Fatal("empty history accepted")
 	}
-	if err := (Request{History: []Turn{{Note, OpenerNote}}}).Validate(); err != nil {
+	if err := (Request{System: System{Static: "s"}, History: []Turn{{Note, OpenerNote}}}).Validate(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -95,7 +95,7 @@ func (c *clock) add(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unloc
 
 func models() []ModelSpec {
 	return []ModelSpec{
-		{ID: "a", Provider: ProviderOpenRouter, Model: "a", Weight: 55, ReasoningEffort: "none"},
+		{ID: "a", Provider: ProviderOpenRouter, Model: "a", Weight: 55, ReasoningEffort: "none", DataCollection: "deny"},
 		{ID: "b", Provider: ProviderAnthropic, Model: "b", Weight: 45, Thinking: "disabled"},
 	}
 }
@@ -110,7 +110,7 @@ func router(t *testing.T, s *stub, c *clock) *Router {
 	return r
 }
 
-var req = Request{History: []Turn{{Player, "hi"}}, Session: "room1"}
+var req = Request{System: System{Static: "rules"}, History: []Turn{{Player, "hi"}}, Session: "room1"}
 
 func rng() *rand.Rand { return rand.New(rand.NewPCG(1, 2)) }
 
@@ -282,7 +282,7 @@ func TestErrorsNeverCarryPlayerText(t *testing.T) {
 	secret := "my phone number is 555"
 	s := &stub{fn: func(context.Context, ModelSpec) (Reply, error) { return Reply{}, ErrUnavailable }}
 	r := router(t, s, &clock{t: time.Unix(0, 0)})
-	_, err := r.Complete(context.Background(), "a", Request{History: []Turn{{Player, secret}}}, rng())
+	_, err := r.Complete(context.Background(), "a", Request{System: System{Static: "rules"}, History: []Turn{{Player, secret}}}, rng())
 	if err == nil || strings.Contains(err.Error(), "555") {
 		t.Fatalf("err %v", err)
 	}
@@ -299,3 +299,81 @@ func TestNoHealthyModel(t *testing.T) {
 		t.Fatalf("Pick with every breaker open = %v", err)
 	}
 }
+
+func TestValidateNeedsStaticPrompt(t *testing.T) {
+	if err := (Request{History: []Turn{{Player, "hi"}}}).Validate(); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("err = %v, want ErrBadRequest", err)
+	}
+}
+
+func TestModelsNeedDataCollectionDeny(t *testing.T) {
+	m := DefaultModels()
+	m[0].DataCollection = ""
+	if err := ValidateModels(m); err == nil || !strings.Contains(err.Error(), "dataCollection") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// A half-open probe that comes back as our own bad request must free the probe slot, not strand the model.
+func TestBadRequestProbeDoesNotStrandModel(t *testing.T) {
+	clk := &clock{t: time.Unix(0, 0)}
+	var mode atomicErr
+	mode.set(ErrUnavailable)
+	s := &stub{fn: func(context.Context, ModelSpec) (Reply, error) {
+		if err := mode.get(); err != nil {
+			return Reply{}, err
+		}
+		return Reply{Bubbles: []string{"ok"}}, nil
+	}}
+	r := router(t, s, clk)
+	b := r.breakers["a"]
+	for range breakerConsecutive {
+		b.record(clk.now(), true, false)
+	}
+	if !b.isOpen() {
+		t.Fatal("breaker should be open")
+	}
+	clk.add(breakerOpenFor + time.Second)
+	mode.set(ErrBadRequest)
+	if _, err := r.call(context.Background(), "a", req); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("probe err = %v", err)
+	}
+	mode.set(nil)
+	if _, err := r.call(context.Background(), "a", req); err != nil {
+		t.Fatalf("after a bad-request probe the next call must be allowed as a new probe: %v", err)
+	}
+	if b.isOpen() || !b.healthy(clk.now()) {
+		t.Fatal("a successful probe should close the breaker")
+	}
+}
+
+// A call that started before the breaker tripped must not decide the half-open state when it returns late.
+func TestStaleResultDoesNotDecideProbe(t *testing.T) {
+	var b breaker
+	now := time.Unix(0, 0)
+	ok, probe := b.allow(now) // a slow call starts while closed
+	if !ok || probe {
+		t.Fatal("closed breaker should allow a non-probe call")
+	}
+	b.trip(now)
+	now = now.Add(breakerOpenFor)
+	if ok, p := b.allow(now); !ok || !p {
+		t.Fatal("want the half-open probe")
+	}
+	b.record(now, false, false) // the stale call succeeds
+	if !b.isOpen() {
+		t.Fatal("a stale success closed the breaker")
+	}
+	b.release(false)
+	if ok, _ := b.allow(now); ok {
+		t.Fatal("a stale release let a second probe through")
+	}
+}
+
+type atomicErr struct {
+	mu  sync.Mutex
+	err error
+}
+
+func (a *atomicErr) set(err error) { a.mu.Lock(); a.err = err; a.mu.Unlock() }
+func (a *atomicErr) get() error    { a.mu.Lock(); defer a.mu.Unlock(); return a.err }

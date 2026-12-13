@@ -8,14 +8,16 @@ notice (P-02) is written from this page, so keep it current when `AI_MODELS` or 
 - **Models** come from `AI_MODELS` (a JSON array of `ai.ModelSpec`) or, when it is empty, `ai.DefaultModels()`:
   DeepSeek V4.1 Flash through OpenRouter at weight 55, Claude Haiku 5.5 direct from Anthropic at 45 (D3, D4).
   Startup fails, naming `AI_MODELS`, if the JSON doesn't parse or a model breaks an ADR-0001 rule: Anthropic models
-  must say `"thinking": "disabled"`, OpenRouter models `"reasoningEffort": "none"`.
+  must say `"thinking": "disabled"`, OpenRouter models `"reasoningEffort": "none"` and `"dataCollection": "deny"`.
 - **One model per room**, picked by weight among models whose breaker is closed (`Router.Pick`). The room keeps it.
 - **Each call** has a 2.5 s timeout. On 429, 5xx, a timeout, a refusal or invalid output (no usable line), the router
   tries **once** on another healthy model and the reply says `FailedOver`. A 4xx that is our fault (`ErrBadRequest`)
-  doesn't fail over and doesn't count against the model. A cancelled caller context counts as neither.
+  doesn't fail over and doesn't count against the model. A cancelled caller context counts as neither. Each attempt
+  has its own timeout, so a turn can take up to about 5 s in the worst case; BE-11's pacing has to allow for that.
 - **Circuit breaker per model** (plan §4.1): over the last 20 calls, at least 10 calls and a failure rate of 50% or
   more, or 5 failures in a row, open it for 30 s. Then one probe call is let through; success closes it, failure
-  opens it for another 30 s.
+  opens it for another 30 s. Only the probe's own result decides: a slow call that started before the breaker tripped
+  can't close or re-open it.
 - **Usage** (input, cached, cache-write, reasoning and output tokens, cost in USD) comes back on every reply. OpenRouter
   reports the real cost; for Anthropic it is computed from the prices in the model spec.
 - **Metrics** on the admin listener: `humai_llm_calls_total{model}`, `humai_llm_failures_total{model}`,

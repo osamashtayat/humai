@@ -46,12 +46,12 @@ func Params(m ai.ModelSpec, req ai.Request) sdk.MessageNewParams {
 	p := sdk.MessageNewParams{
 		Model:     sdk.Model(m.Model),
 		MaxTokens: int64(maxOut),
-		System: []sdk.TextBlockParam{
-			{Text: req.System.Static, CacheControl: sdk.NewCacheControlEphemeralParam()},
-			{Text: req.System.Persona},
-		},
+		System:    []sdk.TextBlockParam{{Text: req.System.Static, CacheControl: sdk.NewCacheControlEphemeralParam()}},
 		// Always disabled, whatever the spec says: ValidateModels already refuses anything else.
 		Thinking: sdk.ThinkingConfigParamUnion{OfDisabled: &sdk.ThinkingConfigDisabledParam{}},
+	}
+	if strings.TrimSpace(req.System.Persona) != "" { // the API rejects an empty text block
+		p.System = append(p.System, sdk.TextBlockParam{Text: req.System.Persona})
 	}
 	for _, t := range ai.Grouped(req.History) {
 		block := sdk.NewTextBlock(t.Text)
@@ -104,7 +104,7 @@ func mapError(err error) error {
 	var apiErr *sdk.Error
 	if errors.As(err, &apiErr) {
 		switch code := apiErr.StatusCode; {
-		case code == http.StatusTooManyRequests || code >= 500 || code == 529:
+		case code == http.StatusTooManyRequests || code == http.StatusRequestTimeout || code >= 500: // 529 = overloaded
 			return fmt.Errorf("%w: anthropic %d", ai.ErrUnavailable, code)
 		default:
 			return fmt.Errorf("%w: anthropic %d", ai.ErrBadRequest, code)

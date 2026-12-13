@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/osamashtayat/humai/backend/internal/ai"
 )
@@ -76,7 +77,7 @@ func BuildBody(m ai.ModelSpec, req ai.Request) Body {
 	b := Body{
 		Model: m.Model,
 		// One system message: the static part first, byte-identical, so the provider's prefix cache applies.
-		Messages:  []message{{Role: "system", Content: req.System.Static + "\n\n" + req.System.Persona}},
+		Messages:  []message{{Role: "system", Content: strings.TrimRight(req.System.Static+"\n\n"+req.System.Persona, "\n")}},
 		MaxTokens: maxOut,
 		Reasoning: reasoning{Effort: "none"}, // always: ValidateModels refuses anything else
 		User:      req.Session,

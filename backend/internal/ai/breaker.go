@@ -34,26 +34,28 @@ type breaker struct {
 	probing   bool
 }
 
-// allow reports whether a call may go to this model now. In half-open state exactly one probe is let through.
-func (b *breaker) allow(now time.Time) bool {
+// allow reports whether a call may go to this model now, and whether that call is the half-open probe. In
+// half-open state exactly one probe is let through; only the probe's result decides the breaker's next state, so a
+// call that started before the breaker tripped can't close or re-open it when it finally returns.
+func (b *breaker) allow(now time.Time) (ok, probe bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	switch b.state {
 	case open:
 		if now.Before(b.openUntil) {
-			return false
+			return false, false
 		}
 		b.state = halfOpen
 		b.probing = false
 		fallthrough
 	case halfOpen:
 		if b.probing {
-			return false
+			return false, false
 		}
 		b.probing = true
-		return true
+		return true, true
 	}
-	return true
+	return true, false
 }
 
 // healthy is allow without taking the half-open probe: used when choosing a model for a new room.
@@ -63,16 +65,23 @@ func (b *breaker) healthy(now time.Time) bool {
 	return b.state == closed || (b.state == open && !now.Before(b.openUntil))
 }
 
-func (b *breaker) record(now time.Time, failed bool) {
+// record counts a call's result. probe is what allow returned for that call.
+func (b *breaker) record(now time.Time, failed, probe bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.state == halfOpen {
+	if probe {
+		if b.state != halfOpen {
+			return
+		}
 		b.probing = false
 		if failed {
 			b.trip(now)
 		} else {
 			b.reset()
 		}
+		return
+	}
+	if b.state != closed { // a stale call from before the breaker tripped: the probe decides, not this
 		return
 	}
 	b.results[b.next] = failed
@@ -94,11 +103,17 @@ func (b *breaker) record(now time.Time, failed bool) {
 	}
 }
 
-// release frees a half-open probe slot without a verdict (the caller cancelled).
-func (b *breaker) release() {
+// release ends a call without a verdict on the model (the caller cancelled, or the request was our fault). If it
+// was the probe, the slot frees up so the next call can probe.
+func (b *breaker) release(probe bool) {
+	if !probe {
+		return
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.probing = false
+	if b.state == halfOpen {
+		b.probing = false
+	}
 }
 
 func (b *breaker) trip(now time.Time) {

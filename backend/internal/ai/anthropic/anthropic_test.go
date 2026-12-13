@@ -11,8 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/goleak"
+
 	"github.com/osamashtayat/humai/backend/internal/ai"
 )
+
+func TestMain(m *testing.M) { goleak.VerifyTestMain(m) }
 
 var haiku = ai.ModelSpec{ID: "haiku", Provider: ai.ProviderAnthropic, Model: "claude-haiku-5-5", Weight: 1,
 	Thinking: "disabled", InPerM: 1, OutPerM: 5, CacheReadPerM: 0.1, CacheWritePerM: 1.25}

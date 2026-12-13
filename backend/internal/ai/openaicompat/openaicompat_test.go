@@ -11,8 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/goleak"
+
 	"github.com/osamashtayat/humai/backend/internal/ai"
 )
+
+func TestMain(m *testing.M) { goleak.VerifyTestMain(m) }
 
 var deepseek = ai.ModelSpec{ID: "deepseek", Provider: ai.ProviderOpenRouter, Model: "deepseek/deepseek-v4.1-flash",
 	Weight: 1, ReasoningEffort: "none", ProviderOrder: []string{"deepinfra/fp8", "fireworks"}, AllowFallbacks: true,
