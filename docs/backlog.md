@@ -358,7 +358,7 @@ D1–D12, ADR-0001.
   (`cancel_search`) and no fake progress or time estimate. Out: final visuals (FE-08).
 - **Acceptance:** can't search without confirming age; cancel returns to landing and the server drops the ticket.
 
-### FE-03 — Chat room · `Todo`
+### FE-03 — Chat room · `Done (PR #17)`
 - **Objective:** the two-minute chat (spec §2 step 3; D2, D11).
 - **Deps:** FE-01. **Modules:** `src/features/chat/`.
 - **Scope:** in: message list with partner and own bubbles; composer with the 512-byte limit counted in UTF-8 after NFC
