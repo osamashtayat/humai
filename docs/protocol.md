@@ -75,8 +75,11 @@ What the server does in a round, beyond the event tables above.
 | Your partner left (`round_end{partner_left}`) before 45 s | you are in the vote window; a `leave_session` then gets `leave.too_early` and changes nothing, so vote or wait |
 | Server shutting down | `find_session` gets `error{server.busy, retryAfterSec}`; a round already running finishes |
 
-Until BE-07 seats a bot, a player whose outcome is an AI round gets `error{server.ai_capacity, retryAfterSec}`, and a
-`resume` always gets `error{session.expired}` (BE-06). `report` is ignored until BE-18.
+An AI round (BE-07) runs through the same room with the bot in the other seat: the bot receives the same events a player
+would and acts with the same client events, under the same rules (45 s and 2 messages each before an early vote, 45 s
+before leaving), so the player's event stream has the same shape for both partner kinds. Only `reveal_result.partner`
+differs. When no bot can be seated the player gets `error{server.ai_capacity, retryAfterSec}`. A `resume` always gets
+`error{session.expired}` until BE-06, and `report` is ignored until BE-18.
 
 ## Client → server
 

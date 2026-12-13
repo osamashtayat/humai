@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/osamashtayat/humai/backend/internal/bot"
 	"github.com/osamashtayat/humai/backend/internal/config"
 	"github.com/osamashtayat/humai/backend/internal/matchmaker"
 	"github.com/osamashtayat/humai/backend/internal/obs"
@@ -47,7 +48,11 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 
 	// Lobby → matchmaker → rooms (BE-04, BE-05). The lobby is the matchmaker's sink and the matchmaker is the lobby's
 	// queue, so one is built first and handed the other.
-	lobby := session.NewLobby(session.Options{Logger: logger})
+	lobby := session.NewLobby(session.Options{
+		Logger: logger,
+		// BE-07: the scripted fake bot plays every AI round, whatever AI_PROVIDER says. BE-11 swaps in the LLM driver.
+		NewBot: func(seed uint64) session.Bot { return bot.NewFake(seed) },
+	})
 	mm := matchmaker.New(matchmaker.Config{TargetShare: cfg.AITargetShare}, lobby)
 	lobby.UseQueue(mm)
 	mmCtx, stopMM := context.WithCancel(context.Background()) // outlives SIGTERM: queued players still get outcomes
@@ -86,7 +91,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		}
 		return 0
 	})
-	metrics.GaugeFunc("humai_rooms_open", "Running human rounds.", func() float64 { return float64(lobby.RoomsOpen()) })
+	metrics.GaugeFunc("humai_rooms_open", "Running rounds, human and AI.", func() float64 { return float64(lobby.RoomsOpen()) })
 	metrics.GaugeFunc("humai_queue_length", "Players waiting for a partner.", func() float64 {
 		return float64(mm.Stats().QueueLen)
 	})
