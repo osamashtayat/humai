@@ -323,7 +323,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   violation with an annotation on its line.
 - **Tests:** a table test per rule over small fixture packages (pass, fail, allowed with reason, allowed without reason).
 
-### OPS-10 — Lock shipped prompt versions · `Todo`
+### OPS-10 — Lock shipped prompt versions · `In review (PR #?)`
 - **Objective:** CI fails when a change edits or deletes a `prompts/<name>.vN.md` that is already on `main`
   (`prompt-version`, AGENTS.md §2).
 - **Deps:** OPS-08. **Modules:** `.github/workflows/ci.yml` (or a small script it calls), `AGENTS.md` §1.
