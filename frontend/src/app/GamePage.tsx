@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ChatRoom, RoundEndNotice } from '../features/chat'
 import { gameErrorText } from '../features/game/errorText'
 import { type UseGameOptions, useGame } from '../features/game/useGame'
 import { Landing } from '../features/landing'
@@ -24,13 +25,16 @@ export function GamePage({ game }: { game?: UseGameOptions }) {
       )
     case 'searching':
       return <Searching onCancel={actions.cancelSearch} />
+    case 'chatting':
+      return <ChatRoom state={state} actions={actions} />
     default:
-      // Placeholders until their screens land: chat (FE-03), vote and reveal (FE-04), errors (FE-06).
+      // Placeholders until their screens land: vote and reveal (FE-04), errors (FE-06).
       return (
         <main className="screen">
           <header>
             <Wordmark />
           </header>
+          {state.phase === 'voting' && state.roundEnd ? <RoundEndNotice reason={state.roundEnd.reason} /> : null}
           <p>
             {state.phase === 'error' && state.error ? gameErrorText(state.error.code) : `Phase: ${state.phase}`}
           </p>

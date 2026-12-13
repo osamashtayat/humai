@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { statsStore } from '../features/stats/useStats'
@@ -77,5 +77,55 @@ describe('searching', () => {
     await user.click(screen.getByRole('checkbox', { name: "I'm 18 or older" }))
     await user.click(screen.getByRole('button', { name: 'Find my session' }))
     await waitFor(() => expect(screen.queryByText(/Looking for/)).not.toBeInTheDocument())
+  })
+})
+
+async function startChat(scenario: Scenario, timing: MockTiming = fast) {
+  const user = userEvent.setup()
+  renderGame(scenario, timing)
+  await user.click(screen.getByRole('checkbox', { name: "I'm 18 or older" }))
+  await user.click(screen.getByRole('button', { name: 'Find my session' }))
+  await screen.findByRole('textbox', { name: 'Message' })
+  return user
+}
+
+describe('chat (with the mock server)', () => {
+  it('sends and receives, then an early guess opens the vote', async () => {
+    const user = await startChat('human')
+    const list = () => screen.getByRole('list', { name: 'Conversation' })
+    expect(await within(list()).findByText('hey')).toBeInTheDocument()
+    const input = screen.getByRole('textbox', { name: 'Message' })
+    await user.type(input, 'hello there{Enter}')
+    expect(await within(list()).findByText('haha yeah')).toBeInTheDocument()
+    await user.type(input, 'how are you{Enter}')
+    expect(await within(list()).findByText('wait really?')).toBeInTheDocument()
+
+    const guess = screen.getByRole('button', { name: "I'm ready to guess" })
+    await waitFor(() => expect(guess).toBeEnabled())
+    await user.click(guess)
+    expect(await screen.findByText('Phase: voting')).toBeInTheDocument()
+  })
+
+  it('shows why a message was rejected and keeps its text', async () => {
+    const user = await startChat('rejects')
+    const input = screen.getByRole('textbox', { name: 'Message' })
+    await user.type(input, 'first{Enter}')
+    await user.type(input, 'second{Enter}')
+    expect(await screen.findByText("That message can't be sent.")).toBeInTheDocument()
+    expect(screen.getByText('second')).toBeInTheDocument()
+  })
+
+  it('tells the player when the partner left', async () => {
+    const user = await startChat('partner_leaves')
+    const input = screen.getByRole('textbox', { name: 'Message' })
+    await user.type(input, 'one{Enter}')
+    await user.type(input, 'two{Enter}')
+    expect(await screen.findByText('Your partner left the chat.')).toBeInTheDocument()
+  })
+
+  it('skip ends the round with no reveal and returns to the landing page (D13)', async () => {
+    const user = await startChat('human')
+    await user.click(screen.getByRole('button', { name: 'Skip' }))
+    expect(screen.getByRole('button', { name: 'Find my session' })).toBeInTheDocument()
   })
 })
