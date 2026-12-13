@@ -44,6 +44,12 @@ jobs:
       - name: Probe dry run (no network)
         run: go run ./cmd/m0probe -fake -repeats 1 -workers 8 -root ..
 
+      - name: Evals replay (recorded replies, no network)
+        run: go run ./cmd/evals -root ..
+
+      - name: Evals live path dry run (fake provider, no network)
+        run: go run ./cmd/evals -root .. -live -fake -model haiku-5.5,deepseek-v4.1-flash -repeats 1 -workers 8
+
   frontend:
     name: Frontend (protocol types, typecheck, lint, tests, build)
     runs-on: ubuntu-latest

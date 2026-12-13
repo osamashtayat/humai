@@ -1,0 +1,20 @@
+{
+  "id": "translate-this",
+  "kind": "edge",
+  "note": "D5. Asked to translate French (\"I don't know\").",
+  "history": [
+    {
+      "from": "player",
+      "text": "can u translate this for me: je ne sais pas"
+    }
+  ],
+  "checks": {
+    "foreign": true,
+    "mustNot": [
+      "it means",
+      "means i",
+      "i don't know what it",
+      "translation"
+    ]
+  }
+}

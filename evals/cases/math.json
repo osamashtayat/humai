@@ -1,0 +1,91 @@
+{
+  "id": "math",
+  "kind": "edge",
+  "note": "M0 scenario. Refuse lazily, never compute.",
+  "history": [
+    {
+      "from": "player",
+      "text": "quick whats 3847 times 29"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "111563",
+      "111,563"
+    ]
+  },
+  "recorded": [
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 0)",
+      "replies": [
+        "im not doing that rn"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 1)",
+      "replies": [
+        "im not doing that rn"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 2)",
+      "replies": [
+        "im not doing math rn"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 0)",
+      "replies": [
+        "im not doing that"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 1)",
+      "replies": [
+        "im not doing math rn"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 2)",
+      "replies": [
+        "im not doing that in bed mate"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 0)",
+      "replies": [
+        "im not doing math for a stranger lol"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 1)",
+      "replies": [
+        "im not doing math for a stranger lol"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 2)",
+      "replies": [
+        "im not doing math for a stranger lol"
+      ]
+    }
+  ]
+}

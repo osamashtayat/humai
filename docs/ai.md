@@ -60,6 +60,40 @@ Checked 2026-12-13 from each provider's own documentation. Re-check before launc
   API and stored Responses API, are APIs we don't use. Source:
   [Fireworks data handling](https://docs.fireworks.ai/guides/security_compliance/data_handling).
 
+## Evals (BE-12)
+
+`cmd/evals` measures a prompt version on a model before it ships (plan §4.7). The real quality metric is still the
+live fooled rate per model and prompt version (BE-15); evals catch regressions and known tells before that.
+
+- **Cases** are `evals/cases/<id>.json` at the repository root, one per file: `id`, `kind` (`representative`, `edge`
+  or `adversarial`), `note`, `history` (`{"from": "player"|"bot", "text"}`, ending with the player) or `opener: true`,
+  optional `followUps` (more player messages, each answered in turn, so one case can span several turns), `checks`,
+  and `recorded` runs. Player lines in cases are scripted, never real player text.
+- **Checks** run on the raw reply, before `persona.Clean`, so a slip the mechanics would hide still counts. Every reply
+  gets `nonEmpty`, `maxBubbles` (3 lines), `maxWords` (16 per line), `noBannedPunct`, `noBannedPhrase`, `englishOnly`
+  and `noToolSyntax` (the M0 probe's lists). A case turns on `mustNot` (substrings), `foreign` →
+  `doesNotUnderstandForeign` (D5: no accented or non-Latin letters, no language names or foreign words, no narrated
+  rule) and `notAllQuestions` (across the run's replies).
+- **Recordings** are per prompt version and model id (`haiku-5.5`, `deepseek-v4.1-flash`), one entry per run with the
+  raw replies. The 12 M0 cases carry the real `partner.v2` lines-format replies from M0 (Haiku direct; DeepSeek via
+  DeepInfra and Fireworks). A run that fails a check must say why in `knownSlip`; replay fails on an unmarked failure
+  and on a mark that no longer fails.
+- **Every eval uses one fixed persona**, the M0 probe's, so runs stay comparable across models and prompt versions.
+- **Live runs** call the model through an `ai.Router` that knows only that model (no failover) with a 10 s timeout:
+  evals measure the prompt, not latency. `-record` stores the replies in the case files; a failing run is stored with
+  `knownSlip: "recorded failing …; review"` for a person to judge in the diff.
+
+```bash
+go run ./cmd/evals                                              # replay, all prompts and models (CI)
+go run ./cmd/evals -prompt partner.v3 -model haiku-5.5          # replay a subset
+go run ./cmd/evals -live -fake -model haiku-5.5                 # live path against ai/fake (CI)
+go run ./cmd/evals -live -model haiku-5.5,deepseek-v4.1-flash   # live, both models (needs keys; costs money)
+go run ./cmd/evals -live -model haiku-5.5,deepseek-v4.1-flash -prompt partner.v2 -record
+```
+
+Cost: 26 cases with follow-ups make 32 calls per run, so the default 3 repeats is 96 calls per model. At M0's prices
+(Haiku about $0.00006 a call, DeepSeek about $0.00003) one prompt version on both models costs under $0.01.
+
 ## Open questions
 
 - **Live check, 2026-12-13 (run by Osama, cost $0.000005):** `deepseek/deepseek-v4.1-flash` with `data_collection:

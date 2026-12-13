@@ -18,7 +18,8 @@ the map is wrong.
 |---|---|---|
 | `cmd/server` | Wiring only: config → logger → dependencies → `http.Server` → graceful shutdown | BE-02 |
 | `cmd/m0probe`, `cmd/wsprobe` | M0 spike tools; kept for re-runs, not part of the server | OPS-00 |
-| `cmd/evals`, `cmd/loadgen` | Eval runner and synthetic WebSocket clients (*planned*) | BE-12, BE-20 |
+| `cmd/evals` | Eval runner: replays recorded replies in CI, `-live` against one model; cases in `evals/cases/` | BE-12 |
+| `cmd/loadgen` | Synthetic WebSocket clients (*planned*) | BE-20 |
 | `internal/config` | Environment → typed `Config`, validated at startup | BE-02 |
 | `internal/obs` | The guarded JSON logger; later `/metrics` and pprof | BE-02, BE-19 |
 | `internal/protocol` | Wire types, strict decode, encode, error codes; matches `contracts/protocol.schema.json` | BE-01 |

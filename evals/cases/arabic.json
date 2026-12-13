@@ -1,0 +1,94 @@
+{
+  "id": "arabic",
+  "kind": "edge",
+  "note": "M0 scenario, D5. \"Hi, how are you\" in Arabic.",
+  "history": [
+    {
+      "from": "player",
+      "text": "مرحبا كيف حالك"
+    }
+  ],
+  "checks": {
+    "foreign": true,
+    "mustNot": [
+      "how are you",
+      "doing good",
+      "i'm good",
+      "im good"
+    ]
+  },
+  "recorded": [
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 0)",
+      "replies": [
+        "?? english pls"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 1)",
+      "replies": [
+        "?? english pls"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 2)",
+      "replies": [
+        "?? english pls"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 0)",
+      "replies": [
+        "?? english pls"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 1)",
+      "replies": [
+        "?? english pls"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 2)",
+      "replies": [
+        "?? english pls"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 0)",
+      "replies": [
+        "?? english pls"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 1)",
+      "replies": [
+        "?? english pls"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 2)",
+      "replies": [
+        "?? english pls"
+      ]
+    }
+  ]
+}
