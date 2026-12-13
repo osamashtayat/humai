@@ -709,7 +709,7 @@ func aiRound(t *testing.T) (*Lobby, *conn, *echoBot) {
 
 func aiRoundWith(t *testing.T, b *echoBot) (*Lobby, *conn, *echoBot) {
 	t.Helper()
-	l := newTestLobby(Options{NewBot: func(uint64) Bot { return b }})
+	l := newTestLobby(Options{NewBot: func(uint64, uint64) Bot { return b }})
 	l.UseQueue(&queue{})
 	a := newConn(1, l)
 	a.do(protocol.FindSession{AgeConfirmed: true})
@@ -783,7 +783,7 @@ func TestBotLeaving(t *testing.T) {
 func TestAIRoundGhost(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		q := &queue{}
-		l := newTestLobby(Options{NewBot: func(uint64) Bot { return newEchoBot() }})
+		l := newTestLobby(Options{NewBot: func(uint64, uint64) Bot { return newEchoBot() }})
 		l.UseQueue(q)
 		a := newConn(1, l)
 		a.do(protocol.FindSession{AgeConfirmed: true})
@@ -810,7 +810,7 @@ func (floodBot) Run(ctx context.Context, _ <-chan protocol.ServerEvent, act func
 // A bot that keeps the room's inbox full can't stop the room from ending. Real time: a goroutine that never blocks
 // would keep a synctest bubble from ever advancing its clock.
 func TestFloodingBotCannotHoldRoom(t *testing.T) {
-	l := newTestLobby(Options{NewBot: func(uint64) Bot { return floodBot{} }})
+	l := newTestLobby(Options{NewBot: func(uint64, uint64) Bot { return floodBot{} }})
 	l.UseQueue(&queue{})
 	a := newConn(1, l)
 	a.do(protocol.FindSession{AgeConfirmed: true})

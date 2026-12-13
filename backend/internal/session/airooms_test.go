@@ -29,7 +29,7 @@ func (r *rooms) Acquire() (func(), time.Duration, bool) {
 func TestAIRoomsGuard(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		guard := &rooms{retry: 50*time.Minute + 300*time.Millisecond}
-		l := NewLobby(Options{AIRooms: guard, NewBot: func(uint64) Bot { return newEchoBot() }})
+		l := NewLobby(Options{AIRooms: guard, NewBot: func(uint64, uint64) Bot { return newEchoBot() }})
 		l.UseQueue(&queue{})
 		a := newConn(1, l)
 		defer a.cancel()

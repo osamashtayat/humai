@@ -184,7 +184,7 @@ func TestReportAIPartner(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		sink, bl := &reportSink{}, &blocker{}
 		bot := reportingBot{newEchoBot()}
-		l := newTestLobby(Options{Reports: sink, Blocker: bl, NewBot: func(uint64) Bot { return bot }})
+		l := newTestLobby(Options{Reports: sink, Blocker: bl, NewBot: func(uint64, uint64) Bot { return bot }})
 		l.UseQueue(&queue{})
 		a := newConn(1, l)
 		t.Cleanup(a.cancel)

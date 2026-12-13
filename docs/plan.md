@@ -418,6 +418,22 @@ Idle ──player msg──► Settling(wait until player stopped typing + 0.7�
 - **Caps:** at most ~20 LLM calls per room and at most 40 history entries. After the cap the bot goes quiet with a scripted "gtg in a sec" near the end.
 - **Determinism for tests:** the driver takes a `rand.Source` and a clock. Tests use `testing/synctest` so all the sleeps run instantly and deterministically.
 
+> As built (BE-11, `bot.Driver`): one goroutine per AI room with a single timer, fed by the room's events; the model
+> call runs on its own goroutine and reports back on a channel, tagged with its turn so a late answer to an
+> interrupted turn is dropped. A bubble enters the history only when the room acks it (`message_ack`), so a bubble
+> that was never sent, or that moderation blocked (`message_rejected`), is never in it. Settling waits while the
+> player's typing indicator is on (up to 8 s) and in ~15% of turns waits 3–5 s more for one more message; typing
+> shows at the persona's `MsPerChar` ±15% per bubble (at least 0.6 s) with a typing-stop-typing pause in ~12% of
+> bubbles; `SlowReplyChance` adds 3–8 s to the reading delay. A reply that `persona.Clean` rejects is regenerated once
+> on the same model, then replaced by a scripted filler. A model failure gets one scripted
+> filler per room, then silence; the 20-call cap ends with one "gtg in a sec" (sent when the cap is hit, not timed to
+> the end of the round), and later messages get no reply. A bubble acked after a player message that crossed it in the
+> room goes before that message in the history. A round that started with every breaker open picks a model again at
+> its first call. History keeps the last 40 turns of at
+> most 512 bytes and never starts with a bot turn. The persona is drawn in `Factory.New` on the matchmaker goroutine,
+> which owns the per-player `persona.Memory` (keyed by the salted IP hash). The decide-early and leave rates are the
+> fake bot's (15% and 5%).
+
 ### 4.6 Cost estimate (to set budgets, not a promise)
 
 Per AI round: ~10 bot turns × (~900 static + ~100 persona + ~300 history on average ≈ 1,300 input tokens) ≈ 13k input and ~600 output tokens.

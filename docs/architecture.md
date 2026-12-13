@@ -28,7 +28,7 @@ the map is wrong.
 | `internal/ws` | Upgrade, admission, read and write pumps, the per-connection `Player` handle | BE-03 |
 | `internal/matchmaker` | The queue actor, pairing, fallback timing | BE-04 |
 | `internal/session` | The lobby (matchmaker sink and first owner of every connection) and rooms: seats, clock, votes, reveal; resume (*planned*, BE-06) | BE-05, BE-06 |
-| `internal/bot` | Plays the AI seat through `session.Bot`: the scripted `Fake` (BE-07); the LLM driver with pacing, interruption, opener and leaving (*planned*, BE-11) | BE-07, BE-11 |
+| `internal/bot` | Plays the AI seat through `session.Bot`: the scripted `Fake` (BE-07); the LLM driver `Driver` with pacing, interruption, opener and leaving (BE-11), built per round by `Factory` | BE-07, BE-11 |
 | `internal/persona` | Persona tuples, prompt rendering, message mechanics (*planned*) | BE-10 |
 | `internal/ai` | `Request`, `Reply`, `Provider`, the router and breaker; budget (*planned*, BE-09). See [ai.md](ai.md) | BE-08, BE-09 |
 | `internal/ai/openaicompat`, `internal/ai/anthropic`, `internal/ai/fake` | One provider adapter each | BE-08 |

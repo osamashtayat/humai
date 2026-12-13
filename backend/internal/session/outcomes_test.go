@@ -140,7 +140,7 @@ func TestOutcomesAIRound(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		rec := &recorder{}
 		bot := reportingBot{newEchoBot()}
-		l := newTestLobby(Options{Outcomes: rec, NewBot: func(uint64) Bot { return bot }})
+		l := newTestLobby(Options{Outcomes: rec, NewBot: func(uint64, uint64) Bot { return bot }})
 		l.UseQueue(&queue{})
 		a := newConn(1, l)
 		t.Cleanup(a.cancel)
@@ -197,7 +197,7 @@ func TestOutcomesGhost(t *testing.T) {
 func TestRevealCarriesGlobalAccuracy(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		acc := 0.61
-		l := newTestLobby(Options{GlobalAccuracy: func() *float64 { return &acc }, NewBot: func(uint64) Bot { return newEchoBot() }})
+		l := newTestLobby(Options{GlobalAccuracy: func() *float64 { return &acc }, NewBot: func(uint64, uint64) Bot { return newEchoBot() }})
 		l.UseQueue(&queue{})
 		a := newConn(1, l)
 		t.Cleanup(a.cancel)
