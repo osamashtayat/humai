@@ -26,6 +26,8 @@ const (
 )
 
 // errorCodes lists every code, in schema order.
+//
+//archcheck:allow package-state: read-only list of codes in schema order
 var errorCodes = []ErrorCode{
 	ErrServerBusy, ErrServerAICapacity, ErrRateLimited, ErrProtocolInvalid, ErrSessionExpired,
 	ErrChatBlockedContent, ErrChatTooFast, ErrChatTooLong, ErrVoteTooEarly, ErrVoteAlreadyCast,

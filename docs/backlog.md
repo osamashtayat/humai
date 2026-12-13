@@ -310,7 +310,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Acceptance:** every rule OPS-09 will check is stated in one sentence; current `main` and the open BE-03 PR break no
   import rule in the table.
 
-### OPS-09 — Backend architecture check in CI · `Todo`
+### OPS-09 — Backend architecture check in CI · `Done (PR #25)`
 - **Objective:** a deterministic check of the backend rules in [architecture.md](architecture.md), run locally and in CI.
 - **Deps:** OPS-08, BE-03. Merge after the backend PRs open at the time, and fix or mark what it flags in the same PR.
   **Modules:** `backend/cmd/archcheck/` (standard library only: `go/parser`, `go/ast`), `.github/workflows/ci.yml`,

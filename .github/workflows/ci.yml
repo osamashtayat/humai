@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (format, vet, tests)
+    name: Backend (format, vet, architecture, tests)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -34,6 +34,9 @@ jobs:
 
       - name: Vet
         run: go vet ./...
+
+      - name: Architecture rules (docs/architecture.md)
+        run: go run ./cmd/archcheck
 
       - name: Tests (race detector)
         run: go test -race ./...

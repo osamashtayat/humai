@@ -8,6 +8,8 @@ import (
 
 // strict makes json/v2 reject unknown members. json/v2 is also case-sensitive and rejects duplicate names,
 // invalid UTF-8 and trailing data by default, which is what the schema's `additionalProperties: false` means.
+//
+//archcheck:allow package-state: immutable json/v2 option value
 var strict = json.RejectUnknownMembers(true)
 
 type validator interface{ validate() *Error }

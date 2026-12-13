@@ -46,6 +46,8 @@ const (
 )
 
 // Keys lists every key Load reads, in .env.example order.
+//
+//archcheck:allow package-state: read-only list of keys, written once here and read by tests
 var Keys = []string{
 	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
 	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins,
