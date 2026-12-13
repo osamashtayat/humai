@@ -41,6 +41,13 @@ npm run build                    # fails on mock code or third-party URLs in dis
 npm run dev                      # MSW mocks on; VITE_MOCKS=off proxies /ws and /api to the Go server
 ```
 
+From `e2e/` (after `npm run build` in `frontend/`; details in [e2e/README.md](e2e/README.md)):
+
+```bash
+npm ci && npx playwright install chromium
+npm test                         # starts two fake-AI servers and two SPA previews, plays three rounds (~1 min)
+```
+
 From the repository root:
 
 ```bash
@@ -48,7 +55,7 @@ From the repository root:
 ```
 
 CI (`.github/workflows/ci.yml`) runs the backend checks (format, vet, architecture, race tests, fake probe run), the frontend
-checks and the prompt-version check above on every PR and push to `main`.
+checks, the end-to-end smoke test and the prompt-version check above on every PR and push to `main`.
 
 ## 2. Rules that already apply
 

@@ -90,3 +90,43 @@ jobs:
       - name: No shipped prompt version changed (prompt-version)
         # A PR is compared with its base branch, a push to main with the commit before it.
         run: .github/scripts/check-prompt-versions.sh "${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}"
+
+  e2e:
+    name: End-to-end smoke (browser against the fake-AI server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            e2e/package-lock.json
+
+      - name: Build the SPA
+        working-directory: frontend
+        run: npm ci && npm run build
+
+      - name: Install Playwright and Chromium
+        working-directory: e2e
+        run: npm ci && npx playwright install --with-deps chromium
+
+      - name: Build the server
+        working-directory: backend
+        run: go build -o /dev/null ./cmd/server   # warms the build cache for go run in the test
+
+      - name: Typecheck the tests
+        working-directory: e2e
+        run: npm run typecheck
+
+      - name: Play the game (human round, fake-bot round, dropped socket)
+        working-directory: e2e
+        run: npm test
