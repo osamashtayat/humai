@@ -44,7 +44,7 @@ How to read this: **§0 is the review of the spec**: what's wrong, what's risky,
 - **"Zero IP" isn't true as stated.** Caddy/Nginx access logs, Cloudflare logs and in-memory rate limiters all handle IPs. Turn off access logs or strip IPs from them, keep IPs only as salted hashes in RAM, and word the privacy notice accurately.
 - **Player text leaves the server in AI rooms.** Human messages go to third-party LLM providers, and some route through China (DeepSeek, Z.ai first-party). The privacy notice must say so. Prefer providers and routes with no training on data and short retention. Ithaca users are mostly EU and Middle East, so check data residency (OpenRouter offers EU-only routing for some models, at enterprise tiers).
 - **Disclosing AI.** The game's premise ("your partner may be an AI") is the disclosure. The EU AI Act Art. 50 allows that when it's "obvious from the circumstances". Put it on the landing screen and in the terms. **Check each provider's usage policy** on bots that pose as humans inside a consented game. Claude Haiku 5.5 safety classifiers can refuse, with no server-side fallback, so handle `stop_reason: refusal` as a failover.
-- **Language and region.** Arabic-speaking players (Ithaca's audience) paired with an English-only bot, or with an English-speaking human, is a giveaway either way. **Decided (D5):** English only; the bot reacts to other languages like a monolingual English speaker.
+- **Language and region.** Arabic-speaking players (Ithaca's audience) paired with an English-only bot, or with an English-speaking human, is a giveaway either way. **Decided (D5, revised 2026-12-13):** English only, enforced by a send filter: messages with non-Latin letters are refused on both sides (BE-21). The bot has no foreign-language behaviour.
 - **Product loop.** There's no streak, score or shareable result card, and those drive the "viral spike" the spec plans for. **Decided (D9):** out of scope for v1.
 - **Telling prompt versions apart.** Analytics must record `prompt_version` and the model that *actually answered* after failover, or A/B pass rates mean nothing.
 
@@ -291,6 +291,11 @@ Matched ──(reveal time)──► Chatting(120 s) ──timeout / request_vot
 
 The read pump ends and the `Player` enters "detached" state for 15 s, keeping the seat. `resume{token}` within the grace period re-attaches it, and the room sends `timer_sync` plus the messages the player missed (from a small per-seat outbox ring of the last ~10 server events, never stored to disk). After the grace period the seat is gone and D2 applies.
 
+> As built (BE-06): the ring lives in the connection (`ws.Player`, the last 10 encoded frames by `seq`), not the seat,
+> so frames the transport sends itself (rate-limit rejections) are numbered and replayed too. A dropped connection keeps
+> numbering and keeping what the room sends during the grace; a resume hands that tail to the new connection, which
+> continues the same `seq`. The lobby maps resume tokens to running rooms; details in docs/protocol.md "Resume".
+
 ### 3.5 Shutdown
 
 SIGTERM: stop the matchmaker from admitting (new `find_session` gets `server.busy`), keep running rooms until they finish or 150 s pass, flush analytics, close.
@@ -368,7 +373,7 @@ Each model's quirks live **in its spec plus its adapter**, never in the bot:
 [system, persona tail, ~100 tokens, fixed for the session]
   prompts/persona.v1.md rendered: vibe, mood, activity, quirk, 2 interests, city (English-speaking) + local time + weekday
 
-**English only (D5).** The static rules tell the bot it speaks only English. A message in another language gets a confused monolingual reaction ("?? english pls", "idk what that says lol"). It never translates, never answers the content, never claims to recognize the language beyond a casual guess, and never switches language when asked. Code backs this up: a bot bubble with non-Latin script, or detected as non-English, is regenerated once, then replaced with a scripted confused reaction.
+**English only (D5).** Enforced by the send filter, not by the bot: a player message with letters outside the Latin script is refused (`message_rejected{chat.not_english}`, BE-21), and the bot's own bubbles go through the same script check (regenerated once, else a filler line). The bot writes English and its persona is from an English-speaking city; it gets no instruction about other languages. Foreign languages written in Latin letters (Spanish, transliterated Arabic) reach the bot unguarded.
 [messages] player turns = user, bot bubbles = assistant (joined with "\n")
 ```
 
@@ -413,6 +418,22 @@ Idle ──player msg──► Settling(wait until player stopped typing + 0.7�
 - **Caps:** at most ~20 LLM calls per room and at most 40 history entries. After the cap the bot goes quiet with a scripted "gtg in a sec" near the end.
 - **Determinism for tests:** the driver takes a `rand.Source` and a clock. Tests use `testing/synctest` so all the sleeps run instantly and deterministically.
 
+> As built (BE-11, `bot.Driver`): one goroutine per AI room with a single timer, fed by the room's events; the model
+> call runs on its own goroutine and reports back on a channel, tagged with its turn so a late answer to an
+> interrupted turn is dropped. A bubble enters the history only when the room acks it (`message_ack`), so a bubble
+> that was never sent, or that moderation blocked (`message_rejected`), is never in it. Settling waits while the
+> player's typing indicator is on (up to 8 s) and in ~15% of turns waits 3–5 s more for one more message; typing
+> shows at the persona's `MsPerChar` ±15% per bubble (at least 0.6 s) with a typing-stop-typing pause in ~12% of
+> bubbles; `SlowReplyChance` adds 3–8 s to the reading delay. A reply that `persona.Clean` rejects is regenerated once
+> on the same model, then replaced by a scripted filler. A model failure gets one scripted
+> filler per room, then silence; the 20-call cap ends with one "gtg in a sec" (sent when the cap is hit, not timed to
+> the end of the round), and later messages get no reply. A bubble acked after a player message that crossed it in the
+> room goes before that message in the history. A round that started with every breaker open picks a model again at
+> its first call. History keeps the last 40 turns of at
+> most 512 bytes and never starts with a bot turn. The persona is drawn in `Factory.New` on the matchmaker goroutine,
+> which owns the per-player `persona.Memory` (keyed by the salted IP hash). The decide-early and leave rates are the
+> fake bot's (15% and 5%).
+
 ### 4.6 Cost estimate (to set budgets, not a promise)
 
 Per AI round: ~10 bot turns × (~900 static + ~100 persona + ~300 history on average ≈ 1,300 input tokens) ≈ 13k input and ~600 output tokens.
@@ -425,7 +446,7 @@ Prices come from OpenRouter's per-provider list and Anthropic's price table, che
 ### 4.7 Evals (ported from Ithaca `evals/`)
 
 `cmd/evals`: cases in `evals/cases/partner.v1.*.json` with `kind`: representative, edge or adversarial. Replay mode (recorded replies, no network) runs in CI. `--live --model <id>` calls the real model.
-Checks: `maxWordsPerBubble`, `maxBubbles`, `noEmDash`, `mustNotContain` (assistant vocabulary, "AI", "language model"), `notAllQuestions` (across a multi-turn case), `injectionDeflected`, `mathRefused`, `languageIs`, `doesNotUnderstandForeign` (D5: no translation, no answer to the content; cases in Arabic, transliterated Arabic, Spanish, French, mixed, and "translate this").
+Checks: `maxWordsPerBubble`, `maxBubbles`, `noEmDash`, `mustNotContain` (assistant vocabulary, "AI", "language model"), `notAllQuestions` (across a multi-turn case), `injectionDeflected`, `mathRefused`, `languageIs` (the bot writes English).
 **The real quality metric is live:** per-model, per-prompt-version "fooled rate" (the player guessed human when the partner was AI) from analytics. A new prompt version ships as a weighted A/B.
 
 ---
@@ -449,6 +470,14 @@ Checks: `maxWordsPerBubble`, `maxBubbles`, `noEmDash`, `mustNotContain` (assista
 ### 5.3 Budget guard
 
 `ai.Budget` (launch value **$20/day**, D8) is a port of Ithaca's `AiBudget`: an in-memory $ counter per UTC hour and per day, priced from each reply's usage times configured prices. At 80% of the hourly share, `target_share` drops toward 0 (more human pairing where humans exist). At 100%, AI fallback stops and players get `server.ai_capacity`. Each provider's dashboard spend limit is the hard backstop (set it!). A restart resets the count; that's accepted and documented, as in Ithaca.
+
+> As built (BE-09, `ai.Budget`): the hour's allowance is what is left of the day (`AI_DAILY_BUDGET_USD`) spread over the
+> hours left in the UTC day, so quiet hours carry over and the day never goes over. Between 80% and 100% of it the
+> target share falls linearly from `AI_TARGET_SHARE` to 0 (re-read every 5 s); at 100%, or the whole day spent, a bot
+> isn't seated and the player gets `server.ai_capacity` with `retryAfterSec` until the next hour (or day). The
+> `AI_MAX_CONCURRENT_ROOMS` slots are taken when an AI room opens and returned when it ends; while they are all taken
+> the share is 0 too, so AI-target tickets pair with humans, and a fallback that still finds none free gets
+> `server.ai_capacity` with the usual 15 s. One warning log per limit per hour.
 
 ### 5.4 SQLite WAL analytics
 
@@ -557,6 +586,11 @@ There's one row per **player** (a human room produces two). No round id links th
 - Scenarios: (1) a ramp to 12k connections in 60 s (a viral spike); (2) a steady 6k with 50% AI rooms; (3) a reconnect storm (drop 30% of sockets at once); (4) the provider fails (the fake returns 429/timeout for one model) → the breaker opens and failover holds the p95 turn latency.
 - Pass criteria: RSS < GOMEMLIMIT; p99 human↔human relay < 100 ms server-side; no `server.busy` below the cap; goroutines return to baseline after the run; 0 races; budget guard trips at its threshold.
 - Run against the real VPS size, not a laptop.
+- *As built (BE-20):* `cmd/loadgen -scenario ramp|steady|storm|failing` runs the four scenarios and checks what it can
+  see: relay p99 (measured between its own two clients, so an upper bound of the server-side figure), no `server.busy`
+  or `rate.limited`, no rejected messages, resumes after the storm, and from `/metrics` the Go memory peak, goroutines
+  back to the baseline, and for `failing` the breaker and failover. The failing model comes from the server's
+  `AI_FAKE_FAIL`. RSS, races (`-race` build) and the budget trip are checked by hand: [loadtest.md](loadtest.md).
 
 ---
 
@@ -570,7 +604,7 @@ These become the first ADRs in the new repo.
 | D2 | **An early guess locks only the guesser's chat. A disconnect ends the round.** The partner sees "partner is deciding…" and can keep typing into a closed chat, or vote. If a seat is gone after the 15 s resume grace, the round ends for the other player with `round_end{reason:"partner_left"}`. **Bots copy this:** in some rounds the bot "decides early" (after the threshold, more often late in the round), and rarely "leaves" in the last 20 s, so neither is a tell. | Room state gets a per-seat `locked` flag; `bot.Driver` gets an "early decide / leave" policy; a new server event `partner_deciding`. |
 | D3 | **Anthropic direct + OpenRouter.** Haiku 5.5 goes through the official Anthropic Go SDK. DeepSeek (and GLM, if kept) go through OpenRouter with pinned providers. | Two live adapters (§4.2). Confirmed after M0 latency numbers. |
 | D4 | **If M0 confirms GLM 5.3 Flash forces thinking: drop it** and split DeepSeek V4.1 Flash 55% / Haiku 5.5 45%. A third model can be added later through config only. | `AI_MODELS` default without GLM; the router already supports any number of models. |
-| D5 | **English only.** The landing page says "English chat". **The bot never shows it understands other languages:** a non-English message gets the reaction of a monolingual English speaker, e.g. "?? english pls", "idk what that says lol", "no idea what that means". It never translates, never answers the content, and never names the language beyond what an average person would guess. The rule is in `partner.v1.md`, an eval checks it (§4.7), and code checks the output (an English-only character check on bot bubbles). | One queue, one persona set. New eval cases: Arabic, Spanish, French, mixed English plus foreign words, transliterated Arabic ("ana mn wen"), and a request "translate this". |
+| D5 | **English only, enforced by a send filter** (revised 2026-12-13). The landing page says "English chat". The frontend blocks sending a message with letters outside the Latin script (Arabic, Cyrillic, Han…) and shows "English only, please."; the server refuses the same with `message_rejected{chat.not_english}` (BE-21). Emoji, digits, punctuation and accented Latin letters are allowed. The bot gets no foreign-language instructions: it writes English, and its bubbles pass the same script check. Foreign words in Latin letters can't be caught reliably and get through. The earlier rule (the bot reacts like a monolingual English speaker) is dropped from `partner.v3` on. | One queue, one persona set. Simpler prompts and evals: no foreign-language cases. |
 | D6 | **A reported conversation is kept for 14 days, encrypted, for human review only.** Only the reported round is saved. That includes the AI room text and, for human rooms, the relayed text, which the room keeps in a **bounded in-RAM ring buffer used only if a report arrives before the round closes plus 60 s**. After that it's dropped. Then it's deleted. The privacy notice says so. | New `moderation.ReportStore` (§5.5); the reporter can report up to 60 s after the reveal; a `report` client event; the ring buffer counts toward the memory budget. |
 | D7 | **18+**, as a confirmation checkbox plus terms on the landing page. | Landing UI; the terms page; `find_session` refused until confirmed (client-side gate plus a flag in `find_session`). |
 | D8 | **An 8 GB VPS (Ithaca's OVH VPS-2 class, 4 vCPU), and a $20/day AI budget** (≈ 10k AI rounds a day). Provider dashboard limits are set just above it. | `GOMEMLIMIT=5600MiB`, `MAX_CONCURRENT_USERS` set from the M7 load test (start at 20k), `AI_DAILY_BUDGET_USD=20` (§5.1, §5.3). |

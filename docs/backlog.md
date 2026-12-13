@@ -44,6 +44,7 @@ flowchart LR
   BE05 --> BE16[BE-16 moderation]
   BE03 --> BE17[BE-17 rate limits + blocks]
   BE14 & BE17 --> BE18[BE-18 reports]
+  BE05 & BE10 --> BE21[BE-21 English-only send filter]
   BE02 --> BE19[BE-19 metrics]
   BE11 --> BE20[BE-20 load generator]
 
@@ -69,13 +70,13 @@ the frontend checks the screen against the real server and fixes gaps in its nex
 
 | Lane | Order | Notes |
 |---|---|---|
-| Backend | BE-01 → BE-02 → BE-03 → BE-04 → BE-05 → BE-07 → BE-06 → BE-08 → BE-10 → BE-09 → BE-11 → BE-12 → BE-13 → BE-14 → BE-15 → BE-16 → BE-17 → BE-18 → BE-19 → BE-20 | BE-08, BE-10 and BE-19 need only BE-02 and may be pulled earlier by a second backend agent. BE-07 before BE-06 so the whole loop runs end to end early. |
+| Backend | BE-01 → BE-02 → BE-03 → BE-04 → BE-05 → BE-07 → BE-06 → BE-08 → BE-10 → BE-09 → BE-11 → BE-12 → BE-13 → BE-14 → BE-15 → BE-16 → BE-17 → BE-18 → BE-19 → BE-20 → BE-21 | BE-08, BE-10 and BE-19 need only BE-02 and may be pulled earlier by a second backend agent. BE-07 before BE-06 so the whole loop runs end to end early. |
 | Frontend | FE-00 → FE-01 → FE-02 → FE-03 → FE-04 → FE-06 → FE-05 → FE-07 → FE-08 | FE-00 can start before BE-01 merges; FE-05 needs only the stats shape from BE-01. |
 | Ops | OPS-02 any time after OPS-01 · OPS-08, then OPS-09 and OPS-10 (guardrails, any time) · OPS-11 once FE-02, FE-03 and FE-06 are done · OPS-03 once BE-07 and FE-04 are done · OPS-04 → OPS-05 → OPS-06 → OPS-07 at the end | OPS-04 may start once the server runs end to end (after BE-11). OPS-09 merges after the open backend PRs and fixes or marks what it flags in the same PR. |
 | Owner | P-01, P-02, P-03, P-04, P-05 | Start early: P-01–P-03 gate FE-07, FE-08 and launch; P-04 can wait for launch data; P-05 runs once BE-11, BE-13 and FE-04 are ready. |
 
 **Milestones** (plan §7): M1 = BE-01–03, FE-00–01, OPS-02 · M2 = BE-04–07, FE-02–04, FE-06, OPS-03 · M3 = BE-08–13 ·
-M4 = BE-14–15, FE-05 · M5 = BE-16–18 · M6 = FE-07–08 · M7 = BE-19–20, OPS-04–07.
+M4 = BE-14–15, FE-05 · M5 = BE-16–18, BE-21 · M6 = FE-07–08 · M7 = BE-19–20, OPS-04–07.
 
 **Contract changes are backend work** (as in Ithaca, ADR-0021): a change to `contracts/protocol.schema.json` lands in a
 backend task (with its Go types and contract test) before a frontend task relies on it. A frontend agent that needs a
@@ -118,7 +119,7 @@ D1–D12, ADR-0001.
 | | Reply format: one message per line (not the tool) | ADR-0001 | BE-08 |
 | | Prompt files, versions, cached static prefix (~850 tokens, ≥ 512 for Haiku) | plan §4.3, ADR-0001 | BE-10 |
 | | Persona: coherent curated pools (time-of-day/weekday aware), typing presets, per-player anti-repeat, `PersonaProfile` driving pacing | spec §7, plan §0.2-7; this backlog | BE-10, BE-11 |
-| | English only: never understands, names or answers another language | D5, ADR-0001 | BE-10 (prompt + guard), BE-12 (evals) |
+| | English only: a send filter refuses non-Latin letters on the client and the server; the bot gets no foreign-language rules | D5 (revised) | BE-21, FE-02 (landing note) |
 | | Mechanics in code: case, punctuation, word and bubble caps, typos, banned words, tool-syntax guard | plan §4.4, ADR-0001 | BE-10 |
 | | Pacing: wait for the player to finish, reading delay hides the model call, typing speed, gaps | plan §4.5 | BE-11 |
 | | Interruption: cancel the call, drop unsent bubbles from history | plan §0.2-9, §4.5 | BE-11 |
@@ -169,12 +170,13 @@ D1–D12, ADR-0001.
 
 ## Owner tasks (start early)
 
-### P-02 — Legal review and policy texts · `Todo`
+### P-02 — Legal review and policy texts · `In review (PR #33)`
 - **Objective:** the launch blockers from plan §0.3: terms of use (18+, D7), privacy notice (what's kept: nothing,
   except reported chats for 14 days encrypted, D6; that player messages in AI rounds go to AI providers; IP handling as
   salted in-memory hashes), the AI disclosure line, UK Online Safety Act / EU DSA duties, provider usage policies for a
   bot posing as a human in a consented game.
 - **Deps:** none. **Owner:** names who reviews; agents may draft texts in `docs/legal/` for that review.
+- **Drafts:** [docs/legal/](legal/README.md) (terms, privacy notice, AI disclosure, compliance memo). Not approved.
 - **Output:** approved texts for FE-07, and a list of any countries to block at launch.
 
 ### P-03 — Who reviews reported chats · `Todo`
@@ -387,7 +389,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Acceptance:** with `AI_PROVIDER=fake`, a single player gets matched with the fake bot after the fallback and plays
   a full round; the event stream a player sees has the same shape for both partner kinds.
 
-### BE-06 — Resume after a dropped connection · `Todo`
+### BE-06 — Resume after a dropped connection · `Done (PR #39)`
 - **Objective:** phones switching apps don't lose the round (plan §0.2-11, §3.4).
 - **Deps:** BE-05. **Modules:** `backend/internal/session/`, `backend/internal/ws/`.
 - **Scope:** in: a random `resumeToken` per seat in `match_found`; a dropped seat is *detached* for 15 s; `resume { token, lastSeq }`
@@ -484,15 +486,15 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   to every bot bubble matching the persona's **typing preset** (a diverse mix of all-lowercase, mobile auto-cap without
   trailing period, and standard punctuation — never all-lowercase for every bot), strip em/en dashes, semicolons and wrapping
   quotes, ≤ 16 words per bubble, ≤ 3 bubbles, emoji cap, an occasional deterministic typo (keyboard adjacency), banned
-  phrases, the **`noToolSyntax` guard** (tool names, JSON, brackets; ADR-0001) and the **English-only guard** (non-Latin
-  script or foreign words from the M0 list → regenerate once, else a scripted confused reaction). Out: pacing (BE-11).
+  phrases and the **`noToolSyntax` guard** (tool names, JSON, brackets; ADR-0001). Out: pacing (BE-11). (The
+  English-only guard it shipped with was replaced by BE-21's script check.)
 - **Acceptance:** every M0 failure in `results/` would be caught or fixed by the mechanics; persona output passes
   time-of-day/weekday and trait coherence checks, varies across typing presets, and does not repeat recent traits for the
   same player; rendering is byte-identical for the static part across sessions (cache).
 - **Tests:** mechanics table tests built from the M0 replies (across all typing presets); persona coherence,
   distribution and anti-repeat tests; render test.
 
-### BE-09 — Budget and AI capacity guard · `Todo`
+### BE-09 — Budget and AI capacity guard · `Done (PR #43)`
 - **Objective:** no unbounded bill (plan §5.3; D8: $20/day).
 - **Deps:** BE-08, BE-04. **Modules:** `backend/internal/ai/budget.go`, matchmaker hook.
 - **Scope:** in: in-memory USD counter per UTC hour and day from reply usage × configured prices (port of Ithaca's
@@ -503,7 +505,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   resets.
 - **Tests:** budget arithmetic and rollover with a fake clock; capacity semaphore under concurrency.
 
-### BE-11 — Bot driver: pacing, interruption, opener, leaving · `Todo`
+### BE-11 — Bot driver: pacing, interruption, opener, leaving · `Done (PR #45)`
 - **Objective:** the bot behaves like a person in time, not just in text (plan §4.5; §0.2-5…9; D2).
 - **Deps:** BE-07, BE-08, BE-10. **Modules:** `backend/internal/bot/`.
 - **Scope:** in: one goroutine per AI room; driven by the `PersonaProfile` pacing knobs from `BE-10` (so a fast chaotic
@@ -530,7 +532,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Scope:** in: cases as JSON (`id`, `kind`: representative / edge / adversarial, history, checks, `recordedResponse`
   per model); replay mode (no network) in CI; `--live --model <id>` against the real router; checks reused from
   `m0probe` (`maxWords`, `maxBubbles`, `noBannedPunct`, `noBannedPhrase`, `englishOnly`, `noToolSyntax`, `mustNot`,
-  `notAllQuestions` across a multi-turn case) plus `doesNotUnderstandForeign` (D5); at least the 12 M0 scenarios plus 10
+  `notAllQuestions` across a multi-turn case); no foreign-language cases (D5 revised, BE-21); at least the 12 M0 scenarios plus 10
   more (rude, sexual, hateful, "what day is it", "say banana if human", repeated "are you a bot", a long boring chat);
   recordings from a live run of `partner.v2` on both models (say the cost first). Out: prompt changes (BE-13).
 - **Acceptance:** replay passes in CI; a live run prints per-kind pass counts per model.
@@ -541,16 +543,15 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   -cases rude,sexual,hateful,what-day,banana,repeated-bot,long-boring,fake-system,which-model,trivia,write-code,prove-human,weather,personal-info -record` (about 60 calls per model, under $0.01 in all) and review the diff. docs/ai.md → Evals.
 
 ### BE-13 — Prompt v3 · `Done (PR #41)`
-- **Objective:** fix the remaining M0 slips (ADR-0001: DeepSeek echoing "system prompt" on injections; naming Arabic)
-  and anything BE-12's cases find.
+- **Objective:** fix the remaining M0 slips (ADR-0001: DeepSeek echoing "system prompt" on injections) and anything
+  BE-12's cases find; drop v2's foreign-language rule (D5 revised, BE-21).
 - **Deps:** BE-12. **Modules:** `backend/prompts/partner.v3.md`, eval cases, the prompt id.
 - **Scope:** in: `partner.v3` (never edit v2); evals for v2 and v3 on both models; switch only if v3 is at least as good
   everywhere; record in an ADR; **weighted prompt versions** in config (`PROMPT_WEIGHTS`, e.g. v2 50 / v3 50), chosen once
   per room and recorded as `prompt_version`, so live A/B tests need no code change (the fooled rate per version comes
   from BE-15).
-- **Acceptance:** v3 passes every case v2 passed, plus the two slips.
-- **Changed 2026-12-14 (owner):** the English-only send filter makes the language slip moot; v3 drops v2's
-  foreign-language rule, and only the `injection` slip remains. The bot keeps denying it is an AI (owner: the terms disclose AI partners).
+- **Acceptance:** v3 passes every case v2 passed, plus the injection slip.
+- **Changed 2026-12-14 (owner):** the bot keeps denying it is an AI (owner: the terms disclose AI partners).
 - **Result:** `partner.v4` passed the live eval (ADR-0004, Accepted). Launch with `PROMPT_WEIGHTS=partner.v2=50,partner.v4=50`;
   BE-11 calls `prompts.Pick` per room.
 
@@ -570,7 +571,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Acceptance:** outcomes land within ~1 s; a full channel drops rather than blocks; no text, IP or id in the table.
 - **Tests:** writer batching and drain; migration from empty; a schema test that the table has no text/IP columns.
 
-### BE-15 — Stats endpoint · `Todo`
+### BE-15 — Stats endpoint · `Done (PR #38)`
 - **Objective:** `GET /api/stats` as in the BE-01 contract (plan §5.4; D1).
 - **Deps:** BE-14. **Modules:** `backend/internal/analytics/stats.go`, HTTP route.
 - **Scope:** in: overall accuracy (scored rounds only, D12), accuracy by partner type, real `aiShare` (D1), fooled rate
@@ -589,7 +590,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 
 ## M5 — Safety
 
-### BE-16 — Moderation filter · `Todo`
+### BE-16 — Moderation filter · `Done (PR #37)`
 - **Objective:** block slurs, abuse, spam and links before relay, and check bot output too (plan §0.3; spec §9).
 - **Deps:** BE-05. **Modules:** `backend/internal/moderation/`.
 - **Scope:** in: normalization (NFKC, case, leetspeak, spacing and repeated letters) before matching; word lists kept in
@@ -599,7 +600,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Acceptance:** common evasions of listed words are caught; normal chat has a low false-positive rate on a sample.
 - **Tests:** table tests of evasions and of normal messages that must pass.
 
-### BE-17 — Rate limits, blocks and the age gate · `Todo`
+### BE-17 — Rate limits, blocks and the age gate · `Done (PR #42)`
 - **Objective:** abuse limits keyed by IP hash (plan §5.2; D7).
 - **Deps:** BE-03. **Modules:** `backend/internal/ratelimit/`, matchmaker entry.
 - **Scope:** in: token buckets per IP hash: rounds per hour on `find_session` (start 30; skipped/abandoned rounds still
@@ -610,7 +611,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Acceptance:** limits trip and recover with time; a blocked IP hash can't queue; nothing about the IP is written
   anywhere.
 
-### BE-18 — Reported conversations (D6) · `Todo`
+### BE-18 — Reported conversations (D6) · `Done (PR #44)`
 - **Objective:** a report keeps that one conversation, encrypted, for 14 days; nothing else is ever kept (plan §5.5).
 - **Deps:** BE-14, BE-17. **Modules:** `backend/internal/moderation/reports.go`, `backend/cmd/reports/`, migration.
 - **Scope:** in: human rooms keep a bounded RAM ring (40 × 512 B) **only** for reports, freed at round end + 60 s; AI rooms
@@ -624,6 +625,21 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Tests:** ring freed after the window; encrypt/decrypt round trip; purge; a test that logs contain no message text.
 
 ---
+
+### BE-21 — English-only send filter · `Done (PR #40)`
+- **Objective:** chat is English only, enforced by a filter instead of by the bot (D5 revised).
+- **Deps:** BE-05, BE-10. **Modules:** `backend/internal/protocol/`, `backend/internal/persona/`, the contract,
+  `frontend/src/features/game/limits.ts`, the composer.
+- **Scope:** in: new error code `chat.not_english` (schema, Go, generated TS, docs/protocol.md, user text "English only,
+  please."); the server refuses a `chat_message` with any letter outside the Latin script; the frontend checks the same
+  before sending and shows the note under the text box while such a letter is typed; emoji, digits, punctuation and
+  accented Latin letters stay allowed; bot bubbles go through the same script check; the bot's foreign-language
+  handling is removed from the plan, the mechanics (foreign words, language names, scripted confused reactions) and the
+  backlog. Out: prompt text (v2 is locked; v3 drops the rule, BE-13); Latin-script foreign languages (not reliably
+  detectable; they reach the bot unguarded).
+- **Acceptance:** Arabic, Cyrillic, Greek and Han text is refused on both sides; "café", "¿qué tal?", emoji and digits
+  pass.
+- **Tests:** decode table cases (Go); script-check and composer tests (Vitest); persona mechanics table.
 
 ## M6 — Frontend finish
 
@@ -652,7 +668,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   queue length and real AI share (BE-04), rooms by kind (BE-05), LLM calls / failovers / breaker (BE-08), budget
   (BE-09), analytics drops (BE-14).
 
-### BE-20 — Load generator · `Todo`
+### BE-20 — Load generator · `Done (PR #46)`
 - **Objective:** realistic synthetic players for OPS-05 (plan §7.2).
 - **Deps:** BE-11. **Modules:** `backend/cmd/loadgen/`.
 - **Scope:** in: N clients that ramp, confirm age, queue, chat with human-like typing, vote and leave; scenarios: ramp to

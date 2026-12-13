@@ -24,7 +24,8 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatalf("Load with empty env: %v", err)
 	}
 	want := Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, ShutdownGrace: 150 * time.Second, AIProvider: AIProviderFake,
-		MaxConcurrentUsers: 12000, MaxConnsPerIP: 3, AITargetShare: 0.5, MetricsAddr: "127.0.0.1:9090",
+		MaxConcurrentUsers: 12000, MaxConnsPerIP: 3, RoundsPerHour: 30, AITargetShare: 0.5, AIDailyBudgetUSD: 20,
+		AIMaxConcurrentRooms: 6000, MetricsAddr: "127.0.0.1:9090",
 		AnalyticsDB: "humai.db"}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("defaults = %+v, want %+v", cfg, want)
@@ -85,6 +86,21 @@ func TestLoad(t *testing.T) {
 		{name: "target share out of range", env: map[string]string{KeyAITargetShare: "50"}, wantErr: []string{KeyAITargetShare}},
 		{name: "target share NaN", env: map[string]string{KeyAITargetShare: "NaN"}, wantErr: []string{KeyAITargetShare}},
 		{name: "target share not a number", env: map[string]string{KeyAITargetShare: "half"}, wantErr: []string{KeyAITargetShare}},
+		{name: "budget", env: map[string]string{KeyAIDailyBudgetUSD: "2.5", KeyAIMaxConcurrentRooms: "10"},
+			check: func(t *testing.T, c Config) { eq(t, c.AIDailyBudgetUSD, 2.5); eq(t, c.AIMaxConcurrentRooms, 10) }},
+		{name: "budget zero", env: map[string]string{KeyAIDailyBudgetUSD: "0"}, wantErr: []string{KeyAIDailyBudgetUSD}},
+		{name: "budget Inf", env: map[string]string{KeyAIDailyBudgetUSD: "Inf"}, wantErr: []string{KeyAIDailyBudgetUSD}},
+		{name: "ai rooms zero", env: map[string]string{KeyAIMaxConcurrentRooms: "0"}, wantErr: []string{KeyAIMaxConcurrentRooms}},
+		{name: "fake fail", env: map[string]string{KeyAIFakeFail: "deepseek-v4.1-flash=1, haiku-5.5=0.25"},
+			check: func(t *testing.T, c Config) {
+				eq(t, len(c.AIFakeFail), 2)
+				eq(t, c.AIFakeFail["deepseek-v4.1-flash"], 1.0)
+				eq(t, c.AIFakeFail["haiku-5.5"], 0.25)
+			}},
+		{name: "fake fail bad share", env: map[string]string{KeyAIFakeFail: "x=2"}, wantErr: []string{KeyAIFakeFail}},
+		{name: "fake fail no id", env: map[string]string{KeyAIFakeFail: "=1"}, wantErr: []string{KeyAIFakeFail}},
+		{name: "fake fail with live", env: map[string]string{KeyAIProvider: "live", KeyAnthropicAPIKey: "a",
+			KeyOpenRouterAPIKey: "b", KeyAIFakeFail: "x=1"}, wantErr: []string{KeyAIFakeFail}},
 		{name: "metrics addr", env: map[string]string{KeyMetricsAddr: "10.0.0.2:9100"},
 			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "10.0.0.2:9100") }},
 		{name: "ai models kept raw", env: map[string]string{KeyAIModels: ` [{"id":"x"}] `},
@@ -94,6 +110,11 @@ func TestLoad(t *testing.T) {
 		{name: "analytics off", env: map[string]string{KeyAnalyticsDB: "off"},
 			check: func(t *testing.T, c Config) { eq(t, c.AnalyticsDB, "") }},
 		{name: "analytics db with a query", env: map[string]string{KeyAnalyticsDB: "a.db?mode=memory"}, wantErr: []string{KeyAnalyticsDB}},
+		{name: "rounds per hour", env: map[string]string{KeyRoundsPerHour: "60"},
+			check: func(t *testing.T, c Config) { eq(t, c.RoundsPerHour, 60) }},
+		{name: "rounds per hour bad", env: map[string]string{KeyRoundsPerHour: "0"}, wantErr: []string{KeyRoundsPerHour}},
+		{name: "reports key without analytics", env: map[string]string{KeyReportsPublicKey: "age1x", KeyAnalyticsDB: "off"},
+			wantErr: []string{KeyReportsPublicKey}},
 		{name: "metrics off", env: map[string]string{KeyMetricsAddr: "OFF"},
 			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "") }},
 		{name: "metrics on the public port", env: map[string]string{KeyMetricsAddr: ":8080"}, wantErr: []string{KeyMetricsAddr}},

@@ -39,15 +39,21 @@ const (
 	KeyMaxConnsPerIP      = "MAX_CONNS_PER_IP"
 	KeyTrustedProxies     = "TRUSTED_PROXIES"
 	KeyAllowedOrigins     = "ALLOWED_ORIGINS"
+	// Per-client limits (BE-17).
+	KeyRoundsPerHour = "ROUNDS_PER_HOUR"
 	// Matchmaker (BE-04).
-	KeyAITargetShare = "AI_TARGET_SHARE"
-	KeyAIModels      = "AI_MODELS"
-	// Prompt A/B (BE-13).
-	KeyPromptWeights = "PROMPT_WEIGHTS"
+	KeyAITargetShare        = "AI_TARGET_SHARE"
+	KeyAIModels             = "AI_MODELS"
+	KeyPromptWeights        = "PROMPT_WEIGHTS" // BE-13
+	KeyAIDailyBudgetUSD     = "AI_DAILY_BUDGET_USD"
+	KeyAIMaxConcurrentRooms = "AI_MAX_CONCURRENT_ROOMS"
+	KeyAIFakeFail           = "AI_FAKE_FAIL"
 	// Metrics and profiling (BE-19).
 	KeyMetricsAddr = "METRICS_ADDR"
 	// Analytics (BE-14).
 	KeyAnalyticsDB = "ANALYTICS_DB"
+	// Reported conversations (BE-18).
+	KeyReportsPublicKey = "REPORTS_PUBLIC_KEY"
 )
 
 // Keys lists every key Load reads, in .env.example order.
@@ -55,10 +61,11 @@ const (
 //archcheck:allow package-state: read-only list of keys, written once here and read by tests
 var Keys = []string{
 	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
-	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins,
-	KeyAITargetShare, KeyAIModels, KeyPromptWeights,
+	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins, KeyRoundsPerHour,
+	KeyAITargetShare, KeyAIModels, KeyPromptWeights, KeyAIDailyBudgetUSD, KeyAIMaxConcurrentRooms, KeyAIFakeFail,
 	KeyMetricsAddr,
 	KeyAnalyticsDB,
+	KeyReportsPublicKey,
 }
 
 // Defaults.
@@ -68,7 +75,10 @@ const (
 
 	DefaultMaxConcurrentUsers = 12000            // plan §0.1: the launch target for one VPS
 	DefaultMaxConnsPerIP      = 3                // plan §5.2
+	DefaultRoundsPerHour      = 30               // plan §5.2: rounds one client IP hash may start per hour
 	DefaultAITargetShare      = 0.5              // D1: a real 50% mix
+	DefaultAIDailyBudgetUSD   = 20.0             // D8
+	DefaultAIMaxRooms         = 6000             // plan §0.1: provider rate limits, not memory; OPS-05 sets it
 	DefaultMetricsAddr        = "127.0.0.1:9090" // loopback: /metrics and pprof never face the internet by default
 	DefaultAnalyticsDB        = "humai.db"       // relative to the working directory; OPS-04 points it at the data volume
 )
@@ -87,6 +97,8 @@ type Config struct {
 	MaxConcurrentUsers int
 	// MaxConnsPerIP caps open WebSockets per client IP hash.
 	MaxConnsPerIP int
+	// RoundsPerHour caps find_session per client IP hash; skipped rounds count too (BE-17).
+	RoundsPerHour int
 	// TrustedProxies are the ranges whose X-Forwarded-For is believed. Empty: none, the TCP peer is the client.
 	TrustedProxies []netip.Prefix
 	// AllowedOrigins are extra Origin host patterns allowed to open a WebSocket (coder/websocket OriginPatterns,
@@ -100,10 +112,20 @@ type Config struct {
 	// PromptWeights is the raw partner prompt mix, e.g. "partner.v2=50,partner.v4=50" (BE-13). Empty means the live
 	// version for every room. cmd/server parses it with prompts.ParseWeights.
 	PromptWeights string
+	// AIFakeFail is the share of calls that fail per model id with AI_PROVIDER=fake: the load test's failing-model
+	// scenario (plan §7.2, BE-20). Empty means none fail.
+	AIFakeFail map[string]float64
+	// AIDailyBudgetUSD caps model spend per UTC day (D8, plan §5.3).
+	AIDailyBudgetUSD float64
+	// AIMaxConcurrentRooms caps running AI rounds (plan §4.6).
+	AIMaxConcurrentRooms int
 	// MetricsAddr is the admin listener for /metrics (and pprof when it is a loopback address). Empty: disabled.
 	MetricsAddr string
 	// AnalyticsDB is the SQLite file for anonymous round outcomes (plan §5.4). Empty: analytics off.
 	AnalyticsDB string
+	// ReportsPublicKey is the age public key reports are encrypted to (D6); the private key is never on the server.
+	// Empty: a report still blocks the partner, but no conversation is kept. cmd/server parses it (moderation).
+	ReportsPublicKey string
 }
 
 // Load reads the configuration through getenv (os.Getenv in main, a map in tests) and validates it.
@@ -119,12 +141,16 @@ func Load(getenv func(string) string) (Config, error) {
 		OpenRouterAPIKey: get(KeyOpenRouterAPIKey),
 		AIModels:         get(KeyAIModels),
 		PromptWeights:    get(KeyPromptWeights),
+		ReportsPublicKey: get(KeyReportsPublicKey),
 
-		MaxConcurrentUsers: DefaultMaxConcurrentUsers,
-		MaxConnsPerIP:      DefaultMaxConnsPerIP,
-		AITargetShare:      DefaultAITargetShare,
-		MetricsAddr:        DefaultMetricsAddr,
-		AnalyticsDB:        DefaultAnalyticsDB,
+		MaxConcurrentUsers:   DefaultMaxConcurrentUsers,
+		MaxConnsPerIP:        DefaultMaxConnsPerIP,
+		RoundsPerHour:        DefaultRoundsPerHour,
+		AITargetShare:        DefaultAITargetShare,
+		AIDailyBudgetUSD:     DefaultAIDailyBudgetUSD,
+		AIMaxConcurrentRooms: DefaultAIMaxRooms,
+		MetricsAddr:          DefaultMetricsAddr,
+		AnalyticsDB:          DefaultAnalyticsDB,
 	}
 	var errs []error
 	bad := func(key, format string, args ...any) {
@@ -215,6 +241,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	positive(KeyMaxConcurrentUsers, 1_000_000, &cfg.MaxConcurrentUsers)
 	positive(KeyMaxConnsPerIP, 1000, &cfg.MaxConnsPerIP)
+	positive(KeyRoundsPerHour, 100_000, &cfg.RoundsPerHour)
 
 	for _, item := range list(get(KeyTrustedProxies)) {
 		p, err := netip.ParsePrefix(item)
@@ -245,6 +272,41 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 
+	if v := get(KeyAIDailyBudgetUSD); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f <= 0 {
+			bad(KeyAIDailyBudgetUSD, "%q is not a number of dollars above 0 (use AI_TARGET_SHARE=0 for no AI)", v)
+		} else {
+			cfg.AIDailyBudgetUSD = f
+		}
+	}
+	if v := get(KeyAIMaxConcurrentRooms); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			bad(KeyAIMaxConcurrentRooms, "%q is not a whole number of at least 1", v)
+		} else {
+			cfg.AIMaxConcurrentRooms = n
+		}
+	}
+	if v := get(KeyAIFakeFail); v != "" {
+		if cfg.AIProvider != AIProviderFake {
+			bad(KeyAIFakeFail, "only works with %s=fake", KeyAIProvider)
+		}
+		cfg.AIFakeFail = map[string]float64{}
+		for _, item := range list(v) {
+			id, rate, ok := strings.Cut(item, "=")
+			f, err := strconv.ParseFloat(strings.TrimSpace(rate), 64)
+			if id = strings.TrimSpace(id); !ok || id == "" || err != nil || f < 0 || f > 1 {
+				bad(KeyAIFakeFail, "%q is not model-id=share with a share from 0 to 1", item)
+				continue
+			}
+			cfg.AIFakeFail[id] = f
+		}
+	}
+	if cfg.ReportsPublicKey != "" && cfg.AnalyticsDB == "" {
+		bad(KeyReportsPublicKey, "reports are stored in the %s database, which is off", KeyAnalyticsDB)
+	}
+
 	if cfg.MetricsAddr != "" && cfg.MetricsAddr == cfg.HTTPAddr && !strings.HasSuffix(cfg.HTTPAddr, ":0") {
 		bad(KeyMetricsAddr, "must not be the public %s: /metrics and pprof would be on the internet", KeyHTTPAddr)
 	}
@@ -268,11 +330,16 @@ func (c Config) LogValue() slog.Value {
 		slog.String("promptWeights", c.PromptWeights),
 		slog.Int("maxConcurrentUsers", c.MaxConcurrentUsers),
 		slog.Int("maxConnsPerIP", c.MaxConnsPerIP),
+		slog.Int("roundsPerHour", c.RoundsPerHour),
 		slog.Any("trustedProxies", c.TrustedProxies),
 		slog.Any("allowedOrigins", c.AllowedOrigins),
 		slog.Float64("aiTargetShare", c.AITargetShare),
+		slog.Float64("aiDailyBudgetUSD", c.AIDailyBudgetUSD),
+		slog.Int("aiMaxConcurrentRooms", c.AIMaxConcurrentRooms),
+		slog.Any("aiFakeFail", c.AIFakeFail),
 		slog.String("metricsAddr", c.MetricsAddr),
 		slog.String("analyticsDB", c.AnalyticsDB),
+		slog.Bool("reportsKeySet", c.ReportsPublicKey != ""),
 	)
 }
 

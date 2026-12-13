@@ -26,8 +26,10 @@ go run ./cmd/archcheck           # architecture rules in docs/architecture.md (a
 go run ./cmd/server              # game server on :8080 (AI_PROVIDER=fake by default; keys in .env.example)
 go run ./cmd/evals               # eval replay over evals/cases (no network); -live -model <id> costs money
 go run ./cmd/m0probe -fake       # model probe, no network
+go run ./cmd/reports list -db humai.db   # reported conversations (D6); `show` needs the reviewer's private key
 go run ./cmd/m0probe             # live: needs ANTHROPIC_API_KEY / OPENROUTER_API_KEY in ../.env (costs money)
 go run ./cmd/wsprobe server      # WebSocket capacity probe (then `client` in another terminal)
+go run ./cmd/loadgen -scenario steady   # load test against a running server (OPS-05); see docs/loadtest.md
 ```
 
 From `frontend/` (Node 22; details in [frontend/README.md](frontend/README.md)):

@@ -10,6 +10,7 @@ import (
 
 	"github.com/osamashtayat/humai/backend/internal/analytics"
 	"github.com/osamashtayat/humai/backend/internal/matchmaker"
+	"github.com/osamashtayat/humai/backend/internal/moderation"
 	"github.com/osamashtayat/humai/backend/internal/protocol"
 	"github.com/osamashtayat/humai/backend/internal/ws"
 )
@@ -20,6 +21,8 @@ const (
 	DefaultEarliestGuess = 45 * time.Second
 	DefaultVoteWindow    = 20 * time.Second
 	DefaultRetryAfter    = 15 * time.Second
+	DefaultResumeGrace   = 15 * time.Second // a dropped seat is held this long for a resume (BE-06)
+	DefaultTimerSync     = 30 * time.Second // timer_sync interval while chatting
 )
 
 // Conn is the connection a seat talks to; *ws.Player implements it. Its methods are safe for concurrent use.
@@ -29,6 +32,10 @@ type Conn interface {
 	Context() context.Context
 	Send(protocol.ServerEvent) bool
 	SetOwner(ws.Owner)
+	Close(cause error)
+	// Sent and Continue carry a seat's event stream over to a resumed connection (BE-06); see ws.Player.
+	Sent(after uint64) (last uint64, frames []ws.Frame, ok bool)
+	Continue(after uint64, frames []ws.Frame) bool
 }
 
 // Queue is the part of the matchmaker the lobby uses.
@@ -38,7 +45,8 @@ type Queue interface {
 	Requeue(ctx context.Context, t matchmaker.Ticket, queuedAt, deadline time.Time) error
 }
 
-// Moderator checks a message before it is relayed. BE-16 provides the real filter; until then everything passes.
+// Moderator checks a message before it is relayed, from either seat (BE-16: moderation.Filter). Nil lets everything
+// through, for tests. A seat repeating one message more than twice in a row is refused by the room itself.
 type Moderator interface {
 	Allow(text string) bool
 }
@@ -46,6 +54,12 @@ type Moderator interface {
 type allowAll struct{}
 
 func (allowAll) Allow(string) bool { return true }
+
+// AIRooms admits AI rounds (BE-09: the budget and the AI room cap). Acquire must be quick: it runs on the matchmaker
+// goroutine under the lobby's lock. When it refuses, retryAfter is when to try again (0: Options.RetryAfter).
+type AIRooms interface {
+	Acquire() (release func(), retryAfter time.Duration, ok bool)
+}
 
 // Recorder takes one anonymous outcome per human seat when that seat's round ends (BE-14). It must not block: the
 // analytics writer drops rather than waits.
@@ -57,19 +71,61 @@ type discard struct{}
 
 func (discard) Record(analytics.Outcome) {}
 
+// Limiter gates find_session per client IP hash (BE-17): rounds per hour and the temporary block list.
+// ratelimit.Limits implements it. Both methods are cheap and never call back into the lobby.
+type Limiter interface {
+	// StartRound takes a round for the hash, or says how long until it may try again.
+	StartRound(ipHash uint64) (retryAfter time.Duration, ok bool)
+	// CancelRound gives the round back when the search ended without one.
+	CancelRound(ipHash uint64)
+}
+
+type noLimit struct{}
+
+func (noLimit) StartRound(uint64) (time.Duration, bool) { return 0, true }
+func (noLimit) CancelRound(uint64)                      {}
+
+// ReportSink stores a reported conversation (BE-18; moderation.ReportStore). Submit must not block.
+type ReportSink interface {
+	Submit(moderation.Report) bool
+}
+
+// Blocker puts a client IP hash on the temporary block list (BE-17/18; ratelimit.Limits).
+type Blocker interface {
+	Block(ipHash uint64)
+}
+
+type noBlock struct{}
+
+func (noBlock) Block(uint64) {}
+
+// ReportWindow is how long after its round ends a player may still report it (D6). The room, and the ring buffer of
+// its messages, lives that long after its last human seat is done.
+const ReportWindow = 60 * time.Second
+
 // Options configures a Lobby. Zero values take the defaults.
 type Options struct {
-	Moderator     Moderator
-	Outcomes      Recorder // nil: outcomes are not recorded
-	Logger        *slog.Logger
-	RoundLength   time.Duration
-	EarliestGuess time.Duration
-	VoteWindow    time.Duration
-	RetryAfter    time.Duration // on server.busy and server.ai_capacity
-	// NewBot builds the bot for one AI round from a per-round seed (BE-07: the fake bot; BE-11: the LLM driver).
+	Moderator Moderator
+	Limiter   Limiter  // nil: no per-client limits
+	Outcomes  Recorder // nil: outcomes are not recorded
+	AIRooms   AIRooms  // nil: no limit on AI rounds
+	// Reports stores reported conversations (D6). Nil: a report still blocks the partner and is acked, but nothing is
+	// kept (REPORTS_PUBLIC_KEY unset, for development).
+	Reports        ReportSink
+	Blocker        Blocker         // nil: reports block nobody
+	GlobalAccuracy func() *float64 // reveal_result's stats (BE-15); must not block. Nil: null.
+	Logger         *slog.Logger
+	RoundLength    time.Duration
+	EarliestGuess  time.Duration
+	VoteWindow     time.Duration
+	RetryAfter     time.Duration // on server.busy and server.ai_capacity
+	ResumeGrace    time.Duration
+	TimerSync      time.Duration
+	// NewBot builds the bot for one AI round from a per-round seed (BE-07: the fake bot; BE-11: the LLM driver) and
+	// the player's key (the salted IP hash, for the persona's per-player anti-repeat).
 	// Nil means AI outcomes are refused with server.ai_capacity. It runs on the matchmaker goroutine under the lobby's
 	// lock, so it must be cheap: no I/O, no waiting (BE-11 starts its work in Run).
-	NewBot func(seed uint64) Bot
+	NewBot func(seed, playerKey uint64) Bot
 }
 
 // Lobby owns every connection that is not in a round, turns find_session into matchmaker tickets and starts a Room
@@ -82,10 +138,14 @@ type Lobby struct {
 	stop context.CancelFunc
 	wg   sync.WaitGroup
 
-	mu       sync.Mutex // a routing table, not game state (ADR-0003); nothing slow happens under it
-	waiting  map[uint64]Conn
-	inRoom   map[uint64]*Room
-	draining bool // shutdown: no new rooms, so the drain waits for a fixed set
+	mu        sync.Mutex // a routing table, not game state (ADR-0003); nothing slow happens under it
+	waiting   map[uint64]Conn
+	inRoom    map[uint64]*Room
+	tokens    map[string]*Room      // resume tokens of running rounds (BE-06)
+	recent    map[uint64]recentRoom // connections whose round ended less than ReportWindow ago (D6)
+	lastSweep time.Time
+	draining  bool          // shutdown: no new rooms, so the drain waits for a fixed set
+	drainc    chan struct{} // closed with draining: rooms end their report windows early
 
 	roomsOpen atomic.Int64
 	botIDs    atomic.Uint64 // bot seat ids count down from the top, far from ws player ids
@@ -99,6 +159,12 @@ var (
 // NewLobby returns a lobby. Call UseQueue before the first connection arrives: the matchmaker needs the lobby as its
 // Sink, so the two are built one after the other.
 func NewLobby(o Options) *Lobby {
+	if o.Blocker == nil {
+		o.Blocker = noBlock{}
+	}
+	if o.Limiter == nil {
+		o.Limiter = noLimit{}
+	}
 	if o.Moderator == nil {
 		o.Moderator = allowAll{}
 	}
@@ -120,8 +186,15 @@ func NewLobby(o Options) *Lobby {
 	if o.RetryAfter <= 0 {
 		o.RetryAfter = DefaultRetryAfter
 	}
+	if o.ResumeGrace <= 0 {
+		o.ResumeGrace = DefaultResumeGrace
+	}
+	if o.TimerSync <= 0 {
+		o.TimerSync = DefaultTimerSync
+	}
 	ctx, stop := context.WithCancel(context.Background())
-	return &Lobby{opts: o, ctx: ctx, stop: stop, waiting: map[uint64]Conn{}, inRoom: map[uint64]*Room{}}
+	return &Lobby{opts: o, ctx: ctx, stop: stop, waiting: map[uint64]Conn{}, inRoom: map[uint64]*Room{},
+		tokens: map[string]*Room{}, recent: map[uint64]recentRoom{}, drainc: make(chan struct{})}
 }
 
 // UseQueue sets the matchmaker. It must be called once, before any event arrives.
@@ -134,7 +207,10 @@ func (l *Lobby) RoomsOpen() int64 { return l.roomsOpen.Load() }
 // matchmaker still makes is refused the same way), so Wait has a fixed set of rooms to wait for.
 func (l *Lobby) StopAdmitting(context.Context) error {
 	l.mu.Lock()
-	l.draining = true
+	if !l.draining {
+		l.draining = true
+		close(l.drainc)
+	}
 	l.mu.Unlock()
 	return nil
 }
@@ -182,6 +258,11 @@ func (l *Lobby) handle(c Conn, ev protocol.ClientEvent) {
 			c.Send(l.busy())
 			return
 		}
+		if wait, ok := l.opts.Limiter.StartRound(c.IPHash()); !ok {
+			l.mu.Unlock()
+			c.Send(protocol.ErrorEvent{Code: protocol.ErrRateLimited, RetryAfterSec: ceilSeconds(wait)})
+			return
+		}
 		l.waiting[c.ID()] = c
 		l.mu.Unlock()
 		c.Send(protocol.Searching{})
@@ -189,6 +270,7 @@ func (l *Lobby) handle(c Conn, ev protocol.ClientEvent) {
 			l.mu.Lock()
 			delete(l.waiting, c.ID())
 			l.mu.Unlock()
+			l.opts.Limiter.CancelRound(c.IPHash())
 			if !errors.Is(err, context.Canceled) {
 				c.Send(l.busy())
 			}
@@ -197,11 +279,33 @@ func (l *Lobby) handle(c Conn, ev protocol.ClientEvent) {
 		delete(l.waiting, c.ID())
 		l.mu.Unlock()
 		if queued {
-			l.cancel(c.ID())
+			l.cancel(c)
+		}
+	case protocol.Report:
+		rr, ok := l.recent[c.ID()]
+		l.mu.Unlock()
+		// The room answers (report_ack or window_closed). If it is gone or the window passed, the lobby does.
+		if !ok || !time.Now().Before(rr.until) || !rr.room.post(roomMsg{from: c.ID(), ev: ev}) {
+			c.Send(protocol.ErrorEvent{Code: protocol.ErrReportWindowClosed})
 		}
 	case protocol.Resume:
+		res := ev.(protocol.Resume)
+		r := l.tokens[res.Token]
+		if queued || r == nil {
+			l.mu.Unlock()
+			c.Continue(res.LastSeq, nil) // numbered after lastSeq, so the client reads it
+			c.Send(protocol.ErrorEvent{Code: protocol.ErrSessionExpired})
+			return
+		}
+		// The connection is routed to the room from now on, so what the client sends right after resume (retried
+		// chat messages, a vote) follows it there in order. The room gives it back to the lobby if it refuses.
+		l.inRoom[c.ID()] = r
 		l.mu.Unlock()
-		c.Send(protocol.ErrorEvent{Code: protocol.ErrSessionExpired}) // BE-06 adds resume
+		if !r.post(roomMsg{from: c.ID(), ev: ev, conn: c}) {
+			l.release(c, nil)
+			c.Continue(res.LastSeq, nil)
+			c.Send(protocol.ErrorEvent{Code: protocol.ErrSessionExpired})
+		}
 	default:
 		l.mu.Unlock() // round events outside a round: nothing to do
 	}
@@ -216,14 +320,18 @@ func (l *Lobby) gone(c Conn) {
 	}
 	_, queued := l.waiting[c.ID()]
 	delete(l.waiting, c.ID())
+	delete(l.recent, c.ID())
 	l.mu.Unlock()
 	if queued {
-		l.cancel(c.ID())
+		l.cancel(c)
 	}
 }
 
-func (l *Lobby) cancel(id uint64) {
-	if err := l.queue.Cancel(l.ctx, id); err != nil {
+// cancel takes a search out of the queue and gives its round back to the limiter: no round came of it. A ticket the
+// matchmaker paired a moment earlier gets no refund, because the lobby already handed it to a room (take).
+func (l *Lobby) cancel(c Conn) {
+	l.opts.Limiter.CancelRound(c.IPHash())
+	if err := l.queue.Cancel(l.ctx, c.ID()); err != nil {
 		l.opts.Logger.Warn("cancel ticket", "err", err)
 	}
 }
@@ -235,6 +343,7 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 	a := l.take(o.A.ID)
 	var b Conn
 	var bot Bot
+	releaseAI := func() {}
 	if o.Partner == matchmaker.TargetAI {
 		if a == nil { // left before the outcome: nothing to start
 			l.mu.Unlock()
@@ -251,8 +360,21 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 			a.Send(protocol.ErrorEvent{Code: protocol.ErrServerAICapacity, RetryAfterSec: l.retryAfter()})
 			return
 		}
+		if l.opts.AIRooms != nil {
+			rel, retry, ok := l.opts.AIRooms.Acquire()
+			if !ok {
+				l.mu.Unlock()
+				sec := l.retryAfter()
+				if retry > 0 {
+					sec = int((retry + time.Second - 1) / time.Second)
+				}
+				a.Send(protocol.ErrorEvent{Code: protocol.ErrServerAICapacity, RetryAfterSec: sec})
+				return
+			}
+			releaseAI = rel
+		}
 		id := ^l.botIDs.Add(1) + 1 // 2^64-1, 2^64-2, …
-		bot = l.opts.NewBot(id ^ a.ID())
+		bot = l.opts.NewBot(id^a.ID(), a.IPHash())
 		b = newBotConn(id)
 	} else {
 		b = l.take(o.B.ID)
@@ -279,8 +401,34 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 	go func() {
 		defer l.wg.Done()
 		defer l.roomsOpen.Add(-1)
+		defer releaseAI()
 		r.run(l.ctx)
 	}()
+}
+
+// addTokens registers a started round's resume tokens; forget drops them when the round ends.
+func (l *Lobby) addTokens(r *Room, tokens ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, t := range tokens {
+		l.tokens[t] = r
+	}
+}
+
+func (l *Lobby) forget(tokens ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, t := range tokens {
+		delete(l.tokens, t)
+	}
+}
+
+// moved records that a resumed seat's round now talks to c instead of old.
+func (l *Lobby) moved(r *Room, old, c Conn) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.inRoom, old.ID())
+	l.inRoom[c.ID()] = r
 }
 
 // take removes a waiting connection; nil if it left before its ticket was paired. The caller holds l.mu.
@@ -290,13 +438,31 @@ func (l *Lobby) take(id uint64) Conn {
 	return c
 }
 
-// release gives a connection back to the lobby after its round (or its part in one) is over.
-func (l *Lobby) release(c Conn) {
+type recentRoom struct {
+	room  *Room
+	until time.Time
+}
+
+// release gives a connection back to the lobby after its round (or its part in one) is over. For ReportWindow a
+// report from it still goes to that room (D6).
+func (l *Lobby) release(c Conn, from *Room) {
 	if c == nil {
 		return
 	}
+	now := time.Now()
 	l.mu.Lock()
 	delete(l.inRoom, c.ID())
+	if from != nil {
+		l.recent[c.ID()] = recentRoom{room: from, until: now.Add(ReportWindow)}
+	}
+	if now.Sub(l.lastSweep) > ReportWindow {
+		l.lastSweep = now
+		for id, rr := range l.recent {
+			if !now.Before(rr.until) {
+				delete(l.recent, id)
+			}
+		}
+	}
 	l.mu.Unlock()
 	c.SetOwner(l)
 }
@@ -328,3 +494,8 @@ func (l *Lobby) busy() protocol.ErrorEvent {
 }
 
 func (l *Lobby) retryAfter() int { return int(l.opts.RetryAfter / time.Second) }
+
+// ceilSeconds rounds a wait up to whole seconds for retryAfterSec, at least 1.
+func ceilSeconds(d time.Duration) int {
+	return max(1, int((d+time.Second-1)/time.Second))
+}

@@ -16,7 +16,7 @@ import (
 
 // newRouter builds the model router (BE-08). With AI_PROVIDER=fake every provider is the fake, so the same model
 // list, weights and breakers run without network or cost; live uses the real adapters with the keys from config.
-func newRouter(cfg config.Config, logger *slog.Logger) (*ai.Router, error) {
+func newRouter(cfg config.Config, onSpend func(usd float64), logger *slog.Logger) (*ai.Router, error) {
 	models, err := ai.ParseModels(cfg.AIModels)
 	if err != nil {
 		return nil, fmt.Errorf("config: %s: %w", config.KeyAIModels, err)
@@ -31,11 +31,11 @@ func newRouter(cfg config.Config, logger *slog.Logger) (*ai.Router, error) {
 		providers[ai.ProviderAnthropic] = anthropic.New(cfg.AnthropicAPIKey, "", httpClient)
 		providers[ai.ProviderOpenRouter] = openaicompat.New(cfg.OpenRouterAPIKey, "", httpClient)
 	default:
-		f := fake.New(fake.Options{Seed: uint64(time.Now().UnixNano())})
+		f := fake.New(fake.Options{Seed: uint64(time.Now().UnixNano()), FailModels: cfg.AIFakeFail})
 		providers[ai.ProviderAnthropic] = f
 		providers[ai.ProviderOpenRouter] = f
 	}
-	r, err := ai.NewRouter(ai.RouterOptions{Models: models, Providers: providers, Logger: logger})
+	r, err := ai.NewRouter(ai.RouterOptions{Models: models, Providers: providers, Logger: logger, OnSpend: onSpend})
 	if err != nil {
 		return nil, fmt.Errorf("config: %s: %w", config.KeyAIModels, err)
 	}

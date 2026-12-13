@@ -60,6 +60,10 @@ func Open(ctx context.Context, path string) (*DB, error) {
 	return &DB{w: w, r: r}, nil
 }
 
+// WriteConn is the single write connection, for the reports table (BE-18), which lives in the same file and must
+// share its one writer. Nothing else should write through it.
+func (d *DB) WriteConn() *sql.DB { return d.w }
+
 // Close closes both pools. Close the Writer first, so its last batch is written.
 func (d *DB) Close() error {
 	return errors.Join(d.w.Close(), d.r.Close())

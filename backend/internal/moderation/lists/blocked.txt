@@ -1,0 +1,79 @@
+# Blocked words and phrases (BE-16). Player and bot messages that contain one are not relayed (chat.blocked_content).
+#
+# One entry per line, lower case ASCII; # starts a comment.
+#   word      the whole word, with any letter repeated ("niiigger"), leetspeak, spacing and lookalike letters undone
+#   word*     any word that starts with it
+#   two words a phrase of whole words, in order
+#
+# Scope: slurs, targeted abuse, self-harm incitement and sexual harassment. Ordinary swearing is not here on purpose:
+# people swear in casual chat, and blocking it would make humans easier to tell from the bot.
+# Before adding a short word, check it isn't part of a normal word as a whole word (the tests have a sample).
+
+# Racial and ethnic slurs
+nigger*
+nigga*
+niggah
+chink*
+gook*
+spic
+spics
+wetback*
+kike*
+beaner*
+raghead*
+towelhead*
+sandnigger*
+coon
+coons
+jigaboo*
+porchmonkey*
+paki
+pakis
+gyppo*
+zipperhead*
+
+# Homophobic and transphobic slurs
+fag
+fags
+faggot*
+faggy
+dyke
+dykes
+tranny*
+shemale*
+
+# Ableist slurs
+retard
+retards
+retarded
+tard
+tards
+
+# Misogynist abuse
+cunt*
+whore*
+slut*
+
+# Self-harm incitement and threats
+kys
+kill yourself
+kill urself
+kill your self
+hang yourself
+neck yourself
+i will kill you
+im going to kill you
+i will find you
+rape
+raped
+rapes
+raping
+rapist*
+
+# Sexual harassment
+send nudes
+send noods
+show me your tits
+show your tits
+suck my dick
+suck my cock

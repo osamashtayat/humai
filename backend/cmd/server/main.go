@@ -13,11 +13,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/osamashtayat/humai/backend/internal/ai"
 	"github.com/osamashtayat/humai/backend/internal/analytics"
 	"github.com/osamashtayat/humai/backend/internal/bot"
 	"github.com/osamashtayat/humai/backend/internal/config"
 	"github.com/osamashtayat/humai/backend/internal/matchmaker"
+	"github.com/osamashtayat/humai/backend/internal/moderation"
 	"github.com/osamashtayat/humai/backend/internal/obs"
+	"github.com/osamashtayat/humai/backend/internal/persona"
 	"github.com/osamashtayat/humai/backend/internal/ratelimit"
 	"github.com/osamashtayat/humai/backend/internal/session"
 	"github.com/osamashtayat/humai/backend/internal/ws"
@@ -33,6 +36,9 @@ func main() {
 	}
 }
 
+// personaMemory is how many players the persona anti-repeat remembers (a few hundred bytes each, RAM only).
+const personaMemory = 50_000
+
 // run starts the server and blocks until ctx is cancelled (SIGTERM / SIGINT) and shutdown has finished.
 func run(ctx context.Context, getenv func(string) string, logOut io.Writer) error {
 	cfg, err := config.Load(getenv)
@@ -41,7 +47,11 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	}
 	logger := obs.NewLogger(logOut, cfg.LogLevel)
 
-	router, err := newRouter(cfg, logger) // BE-11's bot driver takes it; built now so a bad AI_MODELS fails at startup
+	// The AI spend and capacity guard (BE-09): the router reports every reply's cost to it, the lobby asks it before
+	// seating a bot, and steerShare below lowers the matchmaker's AI share as the hour's allowance runs out.
+	budget := ai.NewBudget(ai.BudgetOptions{DailyUSD: cfg.AIDailyBudgetUSD, MaxRooms: cfg.AIMaxConcurrentRooms, Logger: logger})
+
+	router, err := newRouter(cfg, budget.Spend, logger)
 	if err != nil {
 		return err
 	}
@@ -56,11 +66,17 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 
 	srv := newServer(cfg, logger)
 
+	filter, err := moderation.New(moderation.Options{}) // BE-16: every message, the bot's too, before relay
+	if err != nil {
+		return err
+	}
+
 	// Anonymous round outcomes (BE-14): rooms record, the writer batches into SQLite on its own goroutine.
 	var outcomes session.Recorder // nil with ANALYTICS_DB=off: nothing is recorded
 	var writer *analytics.Writer
+	var db *analytics.DB // nil with ANALYTICS_DB=off: /api/stats answers with zero counts
 	if cfg.AnalyticsDB != "" {
-		db, err := analytics.Open(ctx, cfg.AnalyticsDB)
+		db, err = analytics.Open(ctx, cfg.AnalyticsDB)
 		if err != nil {
 			return err
 		}
@@ -70,20 +86,51 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		defer writer.Close(context.Background()) // an early return still stops it; after the flush hook it's a no-op
 		outcomes = writer
 	}
+	stats := analytics.NewStats(db, analytics.StatsOptions{Logger: logger}) // BE-15: 30 s cache, single-flight refresh
+	defer stats.Wait()                                                      // before db.Close: no query left running
+	srv.handleTimed("GET /api/stats", stats)
+
+	// Reported conversations (BE-18): encrypted on their own goroutine, purged after 14 days.
+	var reports session.ReportSink // nil without REPORTS_PUBLIC_KEY: reports block but keep nothing
+	var reportStore *moderation.ReportStore
+	if cfg.ReportsPublicKey != "" {
+		reportStore, err = moderation.NewReportStore(db.WriteConn(), moderation.ReportStoreOptions{
+			Recipient: cfg.ReportsPublicKey, Logger: logger})
+		if err != nil {
+			return fmt.Errorf("config: %s: %w", config.KeyReportsPublicKey, err)
+		}
+		go reportStore.Run()
+		defer reportStore.Close(context.Background())
+		reports = reportStore
+	} else {
+		logger.Warn("REPORTS_PUBLIC_KEY is not set: reports block the reported player but keep no conversation")
+	}
+
+	bots := bot.NewFactory(bot.FactoryOptions{Router: router, Memory: persona.NewMemory(personaMemory)})
 
 	// Lobby → matchmaker → rooms (BE-04, BE-05). The lobby is the matchmaker's sink and the matchmaker is the lobby's
 	// queue, so one is built first and handed the other.
+	limits := ratelimit.NewLimits(ratelimit.LimitsOptions{RoundsPerHour: cfg.RoundsPerHour}) // BE-17, RAM only
 	lobby := session.NewLobby(session.Options{
-		Logger:   logger,
-		Outcomes: outcomes,
-		// BE-07: the scripted fake bot plays every AI round, whatever AI_PROVIDER says. BE-11 swaps in the LLM driver.
-		NewBot: func(seed uint64) session.Bot { return bot.NewFake(seed) },
+		Limiter:   limits,
+		Blocker:   limits,
+		Reports:   reports,
+		Logger:    logger,
+		Moderator: filter,
+		Outcomes:  outcomes,
+		// reveal_result's globalAccuracy: the cached value, never a query on a room goroutine.
+		GlobalAccuracy: stats.GlobalAccuracy,
+		AIRooms:        budget,
+		// BE-11: the LLM driver plays every AI round through the router (fake providers unless AI_PROVIDER=live).
+		// The persona memory belongs to the matchmaker goroutine, which is where NewBot runs.
+		NewBot: bots.New,
 	})
 	mm := matchmaker.New(matchmaker.Config{TargetShare: cfg.AITargetShare}, lobby)
 	lobby.UseQueue(mm)
 	mmCtx, stopMM := context.WithCancel(context.Background()) // outlives SIGTERM: queued players still get outcomes
 	defer stopMM()
 	go mm.Run(mmCtx)
+	go steerShare(mmCtx, budget, mm.SetTargetShare, cfg.AITargetShare, shareEvery, logger)
 
 	hasher := ratelimit.NewIPHasher() // fresh salt per process; hashes are never stored
 	sockets := ws.NewHandler(ws.Options{
@@ -106,7 +153,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 
 	// Metrics (BE-19). Each feature registers its own numbers here as it lands, from its Stats() or counters:
 	//   ws: humai_connections_open, humai_rejected_messages_total{code}   matchmaker: humai_queue_length,
-	//   humai_rounds_total{partner}, humai_ai_share_real   rooms: humai_rooms_open   budget: humai_ai_spend_usd_today
+	//   humai_rounds_total{partner}, humai_ai_share_real   rooms: humai_rooms_open   budget: humai_ai_spend_usd_today and the rest in budget.go
 	//   analytics: humai_analytics_dropped_total
 	metrics := obs.NewRegistry()
 	obs.RegisterRuntime(metrics, time.Now())
@@ -129,6 +176,32 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		return mm.Stats().RealAIShare
 	})
 	registerAIMetrics(metrics, router)
+	registerBudgetMetrics(metrics, budget)
+	metrics.GaugeFunc("humai_ratelimit_tracked", "Client IP hashes with a round limit in use.", func() float64 {
+		tracked, _ := limits.Counts()
+		return float64(tracked)
+	})
+	metrics.GaugeFunc("humai_ratelimit_blocked", "Client IP hashes on the temporary block list.", func() float64 {
+		_, blocked := limits.Counts()
+		return float64(blocked)
+	})
+	metrics.CounterVecFunc("humai_moderation_blocked_total", "Chat messages blocked by the moderation filter, by rule.",
+		"rule", func() map[string]float64 {
+			out := map[string]float64{}
+			for r, n := range filter.Blocked() {
+				out[string(r)] = float64(n)
+			}
+			return out
+		})
+	if reportStore != nil {
+		srv.onFlush("reports", reportStore.Close) // after the rooms stopped, like analytics
+		metrics.CounterVecFunc("humai_reports_total", "Reports by what happened to them.", "result",
+			func() map[string]float64 {
+				st := reportStore.Stats()
+				return map[string]float64{"stored": float64(st.Stored), "dropped": float64(st.Dropped),
+					"failed": float64(st.Failed), "purged": float64(st.Purged)}
+			})
+	}
 	if writer != nil {
 		srv.onFlush("analytics", writer.Close) // after the rooms stopped: nothing records after this
 		metrics.CounterFunc("humai_analytics_dropped_total", "Round outcomes dropped because the buffer was full.",
