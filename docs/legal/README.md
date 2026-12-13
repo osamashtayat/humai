@@ -23,12 +23,11 @@
   whenever `AI_MODELS` or a provider changes.
 - Strip all `>` review notes before publishing.
 
-## Decisions the owner has to make (summary; details in the memo)
+## Owner decisions (Osama, 2026-12-14)
 
-1. **The bot says "lol no" when asked if it is an AI** (`backend/prompts/partner.v2.md`). That active denial is the
-   biggest risk under both the Anthropic usage policy and the EU AI Act guidance. Options are in memo §4.
-2. **Who the operator is** (person or company, which country). This decides governing law, GDPR representatives and
-   which regulator is "home".
-3. **Whether to launch in the UK** with only an 18+ tick box, since Ofcom treats self-declaration as not effective.
-4. **Countries to block at launch** (memo §6).
-5. **Who reviews reports** (P-03): the terms and privacy notice name this role.
+Accepted: the bot deflects and never denies being an AI (`partner.v3`); the UK is geoblocked at launch; the
+countries in memo §6 are blocked; the privacy notice names AI providers by category and hosting logs keep no IPs;
+chat is English only, and messages in non-Latin scripts can't be sent.
+
+Still open before these texts go live: the operator's identity and the other placeholders, who reviews reports
+(P-03), `partner.v3` shipped, the geoblock and English-only send filter built, and OPS-04 hosting with IP-free logs.

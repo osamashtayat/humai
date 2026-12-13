@@ -21,16 +21,18 @@ game where you live. If we have reason to think a player is under 18, we will bl
 
 - You are put in an anonymous, two-minute text chat with a partner. At the end you guess whether your partner was a
   **human or an AI**, and then we show you the answer.
-- **Your partner may be an AI.** When it is, the AI is designed to act like a human player, and it may say it is
-  human if you ask. That is the game. By playing, you agree to this.
+- **Your partner may be an AI.** When it is, the AI is designed to chat like a human player. It will never tell you
+  it is a human, and it won't tell you whether it is an AI until the reveal. That is the game. By playing, you agree
+  to this.
 - When your partner is a person, they are another anonymous player we don't control.
-- Chats are in English.
+- **Chats are English only.** Messages written in other scripts (for example Arabic, Cyrillic or Chinese characters)
+  can't be sent.
 - There are no accounts, scores or profiles. The game can be busy, slow or unavailable, and we may change or stop
   it at any time.
+- HUMAI is not available in some countries (see section 11).
 
-> GUESS: “it may say it is human if you ask” matches today's prompt (`partner.v2.md` answers “lol no”). If the owner
-> changes the bot to deflect without denying (memo §4), change this sentence to “it won't tell you whether it is an
-> AI until the reveal”.
+> CHECK: “never tell you it is a human” depends on `partner.v3` (decided 2026-12-14; the evals thread is writing it).
+> Don't publish this sentence while `partner.v2` (“lol no”) is live. The English-only send filter is a backend task.
 
 ## 3. Rules
 
@@ -53,7 +55,8 @@ offensive, and they are never advice.
 So that you know what to expect (this section also describes how we moderate content):
 
 - **Automatic filter.** Every message, from players and from the AI, is checked by an automatic text filter before
-  it is delivered. Messages it flags (for example slurs, sexual content, contact details or links) are not
+  it is delivered. Messages it flags (for example slurs, sexual content, contact details, links or non-English
+  scripts) are not
   delivered. This is automated. No person reads chats unless a chat is reported.
 - **Rate limits and temporary blocks.** We limit how many rounds and connections can come from one network. Breaking
   the limits, or being reported, can lead to an automatic temporary block (normally 24 hours) of your network.
@@ -113,7 +116,16 @@ These terms are governed by the law of `[[GOVERNING LAW]]`, and disputes go to t
 live in the UK or the EU, you also keep the protection of the mandatory consumer law of your country and may bring a
 claim in your local courts.
 
-## 11. Contact
+## 11. Where HUMAI is available
+
+HUMAI is not offered in the United Kingdom, Australia, mainland China, Hong Kong or Macau, countries and regions
+under comprehensive sanctions, or places our AI providers don't serve. We block access from these places based on
+your network's location. Don't use a VPN or other means to get around this.
+
+> CHECK: the exact list (sanctions and the providers' supported-country lists) is in compliance-memo.md §6 and must be
+> re-checked before launch.
+
+## 12. Contact
 
 `[[OPERATOR NAME]]`, `[[OPERATOR ADDRESS]]`, `[[CONTACT EMAIL]]`.
 

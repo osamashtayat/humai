@@ -15,9 +15,15 @@
 | Anthropic usage policy | Yes | Low (prompt change) | “Bots that claim to be human” is a listed example of a prohibited use. |
 | OpenRouter / DeepInfra / Fireworks terms | Yes | Low | Generic “no deceptive purpose / impersonation” clauses. |
 
-**Recommended before launch** (owner decisions): (1) change the bot from denying to deflecting (§4); (2) decide UK:
-real age assurance or geoblock (§2); (3) block the countries in §6; (4) do the written OSA risk assessments if the UK
-stays open; (5) name the operator and fill the placeholders.
+**Owner decisions (Osama, 2026-12-14), all four recommendations accepted:**
+1. The bot deflects and never denies being an AI (`partner.v3`, evals thread). §4.
+2. The UK is geoblocked at launch, so the OSA duties below don't apply for now. §2.
+3. Block the countries in §6: the UK, Australia, sanctioned places, China/Hong Kong/Macau, and anywhere the AI
+   providers don't serve.
+4. The privacy notice names AI providers by category, not fixed names, and hosting logs keep no IPs (OPS-04).
+
+Also decided: chat is English only, and messages in non-Latin scripts can't be sent (a send filter, backend task).
+Still open: name the operator and fill the placeholders.
 
 ## 2. UK Online Safety Act
 
@@ -49,7 +55,7 @@ services* to 16 with highly effective age checks, intended to start 26 May 2027,
 ([Ofcom](https://www.ofcom.org.uk/online-safety/protecting-children/raising-the-age-for-children-to-access-social-media-ofcom-sets-out-practical-industry-guidance-on-age-checks-at-16)).
 GUESS: HUMAI is probably not on the indicative list, but it must self-assess once the rules pass.
 
-**Options for the UK:**
+**Decided: option 1, geoblock the UK at launch.** The options were:
 1. **Geoblock the UK at launch** (cheapest; revisit with launch data). Note the IP-based block must use the trusted
    client IP (plan §5.2), and VPN users will still get through; that's generally accepted as reasonable steps.
 2. **Add highly effective age assurance for UK players** (a third-party age-estimation provider before
@@ -110,7 +116,7 @@ terms.
 | **Fireworks** ([Terms](https://fireworks.ai/terms-of-service)) | Not verified: the terms PDF couldn't be fetched from here. A third-party summary showed no bot-disclosure clause. | **Owner should read it.** |
 | **DeepSeek V4.1 Flash** (model licence) | GUESS: V4 was released under the MIT licence ([news](https://www.kucoin.com/news/flash/deepseek-v4-open-source-model-launches-with-1-6t-parameters-and-mit-license)); MIT has no use restrictions. V4.1 Flash's licence not checked. | Check the model card. |
 
-**Recommendation:** add `partner.v3.md` that never claims to be human and never confesses: deflect, joke or turn the
+**Decided (2026-12-14):** add `partner.v3.md` that never claims to be human and never confesses: deflect, joke or turn the
 question around (“are YOU”, “thats literally the game”, “guess at the end lol”). v2 already lists two of these; it's
 mainly dropping “lol no”. This is a product decision (it may lower the fooled rate), so it's the owner's call, then a
 BE-10-style prompt task with evals. Optionally, ask Anthropic for written confirmation that the game fits its policy.
@@ -121,7 +127,9 @@ US state chatbot-disclosure laws (for example California's), consumer law on the
 home-country law of the operator, accessibility law, and tax/company setup. GUESS: none of these change the launch
 plan, but a lawyer in the operator's country should glance at them.
 
-## 6. Countries to consider blocking at launch
+## 6. Countries to block at launch (decided 2026-12-14)
+
+All rows below are accepted. Re-check the sanctions and supported-country lists before launch.
 
 | Block | Reason | Confidence |
 |---|---|---|
@@ -132,8 +140,8 @@ plan, but a lawyer in the operator's country should glance at them.
 | **Anywhere else outside the AI providers' supported-country lists** | Using the API to serve users there may breach provider terms. | Check Anthropic's and OpenRouter's lists. |
 
 Keep the EU open: the DSA load is light. The block needs a GeoIP lookup on the trusted client IP at connection time,
-before `find_session`, and an honest “not available in your country” screen. That's a small BE + FE task once the
-list is decided.
+before `find_session`, and an honest “not available in your country” screen. That's a small BE + FE task
+(not in the backlog yet).
 
 > GUESS: Middle East countries are likely a large share of players (plan §0.3: Ithaca's users). None is on the list,
 > but some have broad cybercrime and content laws; if the operator is based in one, local advice matters more than

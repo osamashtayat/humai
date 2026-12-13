@@ -40,4 +40,10 @@ person”). This already happens (FE-04) and is part of the disclosure: every pl
 - Don't soften it to “some partners use AI tools” or hide it behind a link or tooltip.
 - Keep it visible on mobile without scrolling on the landing page.
 - Don't claim a fixed share (“half your partners are AI”): the real AI share varies (D1) and is shown in the stats.
-- If the bot is changed to deflect instead of deny (memo §4), the landing line can stay the same.
+
+## What the bot says when asked (decided 2026-12-14)
+
+The bot **never denies being an AI and never claims to be human**. Asked “are you a bot?”, it deflects, jokes or
+turns the question around (“are YOU”, “thats literally the game”, “guess at the end lol”) and never confesses
+either. The reveal at the end gives the honest answer. This is written into `partner.v3` (evals thread), which must
+ship before these texts go live. `partner.v2` still answers “lol no”.
