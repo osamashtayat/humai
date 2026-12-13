@@ -24,8 +24,12 @@ type conn struct {
 	cancel context.CancelFunc
 	owner  atomic.Value // ownerBox
 
-	mu  sync.Mutex
-	evs []protocol.ServerEvent
+	mu        sync.Mutex
+	evs       []protocol.ServerEvent // delivered and not taken yet
+	seq       uint64
+	delivered uint64                 // seq of the last event the client got: what it would send as lastSeq
+	sent      []protocol.ServerEvent // every event numbered on this conn, by seq-1 (a resumed conn starts with nils)
+	token     string                 // resume token from match_found (start)
 }
 
 type ownerBox struct{ ws.Owner }
@@ -41,11 +45,55 @@ func (c *conn) ID() uint64               { return c.id }
 func (c *conn) IPHash() uint64           { return c.id }
 func (c *conn) Context() context.Context { return c.ctx }
 func (c *conn) SetOwner(o ws.Owner)      { c.owner.Store(ownerBox{o}) }
+func (c *conn) Close(error)              { c.cancel() }
+
+// Send numbers every event, as ws.Player does, and delivers it only while the conn is open.
 func (c *conn) Send(ev protocol.ServerEvent) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.seq++
+	c.sent = append(c.sent, ev)
+	if c.ctx.Err() != nil {
+		return false
+	}
 	c.evs = append(c.evs, ev)
+	c.delivered = c.seq
 	return true
+}
+
+func (c *conn) Sent(after uint64) (uint64, []ws.Frame, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if after > c.seq || c.seq-after > ws.ReplayFrames {
+		return c.seq, nil, false
+	}
+	var out []ws.Frame
+	for s := after + 1; s <= c.seq; s++ {
+		data, err := protocol.Encode(s, c.sent[s-1])
+		if err != nil {
+			panic(err)
+		}
+		out = append(out, ws.Frame{Seq: s, Data: data})
+	}
+	return c.seq, out, true
+}
+
+func (c *conn) Continue(after uint64, frames []ws.Frame) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sent = append(c.sent[:0:0], make([]protocol.ServerEvent, after)...)
+	c.seq = after
+	for _, f := range frames {
+		seq, ev, err := protocol.DecodeServer(f.Data)
+		if err != nil || seq != c.seq+1 || f.Seq != seq {
+			return false
+		}
+		c.seq++
+		c.sent = append(c.sent, ev)
+		c.evs = append(c.evs, ev)
+		c.delivered = c.seq
+	}
+	return c.ctx.Err() == nil
 }
 
 // do delivers a client event the way the read pump does: to whoever owns the connection now.
@@ -122,7 +170,7 @@ func (q *queue) Requeue(_ context.Context, t matchmaker.Ticket, _, deadline time
 // pair starts two players, has them search and be paired with match_found due in 2 s.
 func pair(t *testing.T) (*Lobby, *queue, *conn, *conn) {
 	t.Helper()
-	l := NewLobby(Options{})
+	l := newTestLobby(Options{})
 	q := &queue{}
 	l.UseQueue(q)
 	a, b := newConn(1, l), newConn(2, l)
@@ -152,6 +200,7 @@ func start(t *testing.T) (*Lobby, *queue, *conn, *conn) {
 	if ma.ResumeToken == mb.ResumeToken || len(ma.ResumeToken) < protocol.MinTokenLen {
 		t.Fatal("resume tokens must be per seat and long enough")
 	}
+	a.token, b.token = ma.ResumeToken, mb.ResumeToken
 	return l, q, a, b
 }
 
@@ -171,7 +220,7 @@ func say(t *testing.T, from, to *conn, id, text string) {
 
 func finish(t *testing.T, l *Lobby) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), ReportWindow+time.Minute) // rooms outlive the round by the report window
 	defer cancel()
 	if err := l.Wait(ctx); err != nil {
 		t.Fatal("room still running")
@@ -320,6 +369,13 @@ func TestDisconnectEndsRoundForPartner(t *testing.T) {
 		time.Sleep(10 * time.Second) // no 45 s gate for a closed socket
 		a.cancel()
 		synctest.Wait()
+		time.Sleep(DefaultResumeGrace - time.Millisecond) // held for a resume (BE-06): the partner sees nothing yet
+		synctest.Wait()
+		if evs := b.take(); len(evs) != 0 {
+			t.Fatalf("partner saw %v during the grace", types(evs))
+		}
+		time.Sleep(time.Millisecond)
+		synctest.Wait()
 		if e := only[protocol.RoundEnd](t, b.take()); e.Reason != protocol.RoundEndPartnerLeft {
 			t.Fatalf("partner got %+v", e)
 		}
@@ -376,7 +432,7 @@ func TestGhostMatchRequeuesSurvivor(t *testing.T) {
 // A player who left before the pair arrived (its Cancel crossed the pairing) counts as gone from the start.
 func TestPairWithAbsentPlayer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		l := NewLobby(Options{})
+		l := newTestLobby(Options{})
 		q := &queue{}
 		l.UseQueue(q)
 		b := newConn(2, l)
@@ -395,7 +451,7 @@ func TestPairWithAbsentPlayer(t *testing.T) {
 
 func TestLobby(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		l := NewLobby(Options{})
+		l := newTestLobby(Options{})
 		q := &queue{}
 		l.UseQueue(q)
 		a := newConn(1, l)
@@ -653,7 +709,7 @@ func aiRound(t *testing.T) (*Lobby, *conn, *echoBot) {
 
 func aiRoundWith(t *testing.T, b *echoBot) (*Lobby, *conn, *echoBot) {
 	t.Helper()
-	l := NewLobby(Options{NewBot: func(uint64) Bot { return b }})
+	l := newTestLobby(Options{NewBot: func(uint64) Bot { return b }})
 	l.UseQueue(&queue{})
 	a := newConn(1, l)
 	a.do(protocol.FindSession{AgeConfirmed: true})
@@ -727,7 +783,7 @@ func TestBotLeaving(t *testing.T) {
 func TestAIRoundGhost(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		q := &queue{}
-		l := NewLobby(Options{NewBot: func(uint64) Bot { return newEchoBot() }})
+		l := newTestLobby(Options{NewBot: func(uint64) Bot { return newEchoBot() }})
 		l.UseQueue(q)
 		a := newConn(1, l)
 		a.do(protocol.FindSession{AgeConfirmed: true})
@@ -754,7 +810,7 @@ func (floodBot) Run(ctx context.Context, _ <-chan protocol.ServerEvent, act func
 // A bot that keeps the room's inbox full can't stop the room from ending. Real time: a goroutine that never blocks
 // would keep a synctest bubble from ever advancing its clock.
 func TestFloodingBotCannotHoldRoom(t *testing.T) {
-	l := NewLobby(Options{NewBot: func(uint64) Bot { return floodBot{} }})
+	l := newTestLobby(Options{NewBot: func(uint64) Bot { return floodBot{} }})
 	l.UseQueue(&queue{})
 	a := newConn(1, l)
 	a.do(protocol.FindSession{AgeConfirmed: true})
@@ -811,4 +867,13 @@ func TestSameShapeForBothPartners(t *testing.T) {
 	if strings.Join(human, ",") != strings.Join(ai, ",") {
 		t.Fatalf("human partner: %v\nbot partner:   %v", human, ai)
 	}
+}
+
+// newTestLobby is NewLobby with timer_sync pushed past any test's round, so event lists stay exact; TestTimerSync
+// covers it.
+func newTestLobby(o Options) *Lobby {
+	if o.TimerSync == 0 {
+		o.TimerSync = time.Hour
+	}
+	return NewLobby(o)
 }

@@ -34,7 +34,7 @@ func (r *recorder) take() []analytics.Outcome {
 func startRecorded(t *testing.T) (*Lobby, *recorder, *conn, *conn) {
 	t.Helper()
 	rec := &recorder{}
-	l := NewLobby(Options{Outcomes: rec})
+	l := newTestLobby(Options{Outcomes: rec})
 	l.UseQueue(&queue{})
 	a, b := newConn(1, l), newConn(2, l)
 	a.do(protocol.FindSession{AgeConfirmed: true})
@@ -115,6 +115,8 @@ func TestOutcomesEarlyGuessThenLeaveUnvoted(t *testing.T) {
 		synctest.Wait()
 		a.cancel() // leaves during its vote window without voting
 		synctest.Wait()
+		time.Sleep(DefaultResumeGrace) // held for a resume first (BE-06); the grace ends before the vote window
+		synctest.Wait()
 		got := rec.take()
 		if len(got) != 1 || got[0].EndReason != analytics.EndEarlyGuess || got[0].Guess != "" || got[0].MessageCount != 4 {
 			t.Fatalf("a's outcome %+v", got)
@@ -138,7 +140,7 @@ func TestOutcomesAIRound(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		rec := &recorder{}
 		bot := reportingBot{newEchoBot()}
-		l := NewLobby(Options{Outcomes: rec, NewBot: func(uint64) Bot { return bot }})
+		l := newTestLobby(Options{Outcomes: rec, NewBot: func(uint64) Bot { return bot }})
 		l.UseQueue(&queue{})
 		a := newConn(1, l)
 		t.Cleanup(a.cancel)
@@ -172,7 +174,7 @@ func TestOutcomesAIRound(t *testing.T) {
 func TestOutcomesGhost(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		rec := &recorder{}
-		l := NewLobby(Options{Outcomes: rec})
+		l := newTestLobby(Options{Outcomes: rec})
 		l.UseQueue(&queue{})
 		a, b := newConn(1, l), newConn(2, l)
 		a.do(protocol.FindSession{AgeConfirmed: true})
@@ -189,5 +191,26 @@ func TestOutcomesGhost(t *testing.T) {
 		if got := rec.take(); len(got) != 0 {
 			t.Fatalf("outcomes %+v", got)
 		}
+	})
+}
+
+func TestRevealCarriesGlobalAccuracy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		acc := 0.61
+		l := newTestLobby(Options{GlobalAccuracy: func() *float64 { return &acc }, NewBot: func(uint64) Bot { return newEchoBot() }})
+		l.UseQueue(&queue{})
+		a := newConn(1, l)
+		t.Cleanup(a.cancel)
+		a.do(protocol.FindSession{AgeConfirmed: true})
+		l.Matched(matchmaker.Outcome{Partner: matchmaker.TargetAI, Intended: matchmaker.TargetAI,
+			A: matchmaker.Ticket{ID: 1}, RevealAt: time.Now()})
+		time.Sleep(140 * time.Second)
+		synctest.Wait()
+		evs := a.take()
+		r, ok := evs[len(evs)-1].(protocol.RevealResult)
+		if !ok || r.Stats.GlobalAccuracy == nil || *r.Stats.GlobalAccuracy != 0.61 {
+			t.Fatalf("last event %+v", evs[len(evs)-1])
+		}
+		finish(t, l)
 	})
 }

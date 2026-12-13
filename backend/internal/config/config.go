@@ -39,6 +39,8 @@ const (
 	KeyMaxConnsPerIP      = "MAX_CONNS_PER_IP"
 	KeyTrustedProxies     = "TRUSTED_PROXIES"
 	KeyAllowedOrigins     = "ALLOWED_ORIGINS"
+	// Per-client limits (BE-17).
+	KeyRoundsPerHour = "ROUNDS_PER_HOUR"
 	// Matchmaker (BE-04).
 	KeyAITargetShare        = "AI_TARGET_SHARE"
 	KeyAIModels             = "AI_MODELS"
@@ -48,6 +50,8 @@ const (
 	KeyMetricsAddr = "METRICS_ADDR"
 	// Analytics (BE-14).
 	KeyAnalyticsDB = "ANALYTICS_DB"
+	// Reported conversations (BE-18).
+	KeyReportsPublicKey = "REPORTS_PUBLIC_KEY"
 )
 
 // Keys lists every key Load reads, in .env.example order.
@@ -55,10 +59,11 @@ const (
 //archcheck:allow package-state: read-only list of keys, written once here and read by tests
 var Keys = []string{
 	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
-	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins,
+	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins, KeyRoundsPerHour,
 	KeyAITargetShare, KeyAIModels, KeyAIDailyBudgetUSD, KeyAIMaxConcurrentRooms,
 	KeyMetricsAddr,
 	KeyAnalyticsDB,
+	KeyReportsPublicKey,
 }
 
 // Defaults.
@@ -68,6 +73,7 @@ const (
 
 	DefaultMaxConcurrentUsers = 12000            // plan §0.1: the launch target for one VPS
 	DefaultMaxConnsPerIP      = 3                // plan §5.2
+	DefaultRoundsPerHour      = 30               // plan §5.2: rounds one client IP hash may start per hour
 	DefaultAITargetShare      = 0.5              // D1: a real 50% mix
 	DefaultAIDailyBudgetUSD   = 20.0             // D8
 	DefaultAIMaxRooms         = 6000             // plan §0.1: provider rate limits, not memory; OPS-05 sets it
@@ -89,6 +95,8 @@ type Config struct {
 	MaxConcurrentUsers int
 	// MaxConnsPerIP caps open WebSockets per client IP hash.
 	MaxConnsPerIP int
+	// RoundsPerHour caps find_session per client IP hash; skipped rounds count too (BE-17).
+	RoundsPerHour int
 	// TrustedProxies are the ranges whose X-Forwarded-For is believed. Empty: none, the TCP peer is the client.
 	TrustedProxies []netip.Prefix
 	// AllowedOrigins are extra Origin host patterns allowed to open a WebSocket (coder/websocket OriginPatterns,
@@ -107,6 +115,9 @@ type Config struct {
 	MetricsAddr string
 	// AnalyticsDB is the SQLite file for anonymous round outcomes (plan §5.4). Empty: analytics off.
 	AnalyticsDB string
+	// ReportsPublicKey is the age public key reports are encrypted to (D6); the private key is never on the server.
+	// Empty: a report still blocks the partner, but no conversation is kept. cmd/server parses it (moderation).
+	ReportsPublicKey string
 }
 
 // Load reads the configuration through getenv (os.Getenv in main, a map in tests) and validates it.
@@ -121,9 +132,11 @@ func Load(getenv func(string) string) (Config, error) {
 		AnthropicAPIKey:  get(KeyAnthropicAPIKey),
 		OpenRouterAPIKey: get(KeyOpenRouterAPIKey),
 		AIModels:         get(KeyAIModels),
+		ReportsPublicKey: get(KeyReportsPublicKey),
 
 		MaxConcurrentUsers:   DefaultMaxConcurrentUsers,
 		MaxConnsPerIP:        DefaultMaxConnsPerIP,
+		RoundsPerHour:        DefaultRoundsPerHour,
 		AITargetShare:        DefaultAITargetShare,
 		AIDailyBudgetUSD:     DefaultAIDailyBudgetUSD,
 		AIMaxConcurrentRooms: DefaultAIMaxRooms,
@@ -219,6 +232,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	positive(KeyMaxConcurrentUsers, 1_000_000, &cfg.MaxConcurrentUsers)
 	positive(KeyMaxConnsPerIP, 1000, &cfg.MaxConnsPerIP)
+	positive(KeyRoundsPerHour, 100_000, &cfg.RoundsPerHour)
 
 	for _, item := range list(get(KeyTrustedProxies)) {
 		p, err := netip.ParsePrefix(item)
@@ -265,6 +279,9 @@ func Load(getenv func(string) string) (Config, error) {
 			cfg.AIMaxConcurrentRooms = n
 		}
 	}
+	if cfg.ReportsPublicKey != "" && cfg.AnalyticsDB == "" {
+		bad(KeyReportsPublicKey, "reports are stored in the %s database, which is off", KeyAnalyticsDB)
+	}
 
 	if cfg.MetricsAddr != "" && cfg.MetricsAddr == cfg.HTTPAddr && !strings.HasSuffix(cfg.HTTPAddr, ":0") {
 		bad(KeyMetricsAddr, "must not be the public %s: /metrics and pprof would be on the internet", KeyHTTPAddr)
@@ -288,6 +305,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Bool("aiModelsSet", c.AIModels != ""),
 		slog.Int("maxConcurrentUsers", c.MaxConcurrentUsers),
 		slog.Int("maxConnsPerIP", c.MaxConnsPerIP),
+		slog.Int("roundsPerHour", c.RoundsPerHour),
 		slog.Any("trustedProxies", c.TrustedProxies),
 		slog.Any("allowedOrigins", c.AllowedOrigins),
 		slog.Float64("aiTargetShare", c.AITargetShare),
@@ -295,6 +313,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Int("aiMaxConcurrentRooms", c.AIMaxConcurrentRooms),
 		slog.String("metricsAddr", c.MetricsAddr),
 		slog.String("analyticsDB", c.AnalyticsDB),
+		slog.Bool("reportsKeySet", c.ReportsPublicKey != ""),
 	)
 }
 

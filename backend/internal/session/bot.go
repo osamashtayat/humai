@@ -53,6 +53,11 @@ func (b *botConn) ID() uint64               { return b.id }
 func (b *botConn) IPHash() uint64           { return 0 }
 func (b *botConn) Context() context.Context { return b.ctx }
 func (b *botConn) SetOwner(ws.Owner)        {}
+func (b *botConn) Close(error)              {}
+
+// A bot seat never drops, so it is never resumed.
+func (b *botConn) Sent(uint64) (uint64, []ws.Frame, bool) { return 0, nil, false }
+func (b *botConn) Continue(uint64, []ws.Frame) bool       { return false }
 
 func (b *botConn) Send(ev protocol.ServerEvent) bool {
 	select {

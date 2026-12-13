@@ -70,7 +70,8 @@ func TestPlayerAgainstFakeBot(t *testing.T) {
 }
 
 // TestTwoClientsPlayARound runs the real server and two WebSocket clients from different addresses: they are paired,
-// chat both ways, one closes its tab, and the other gets partner_left, votes and sees the reveal (BE-05).
+// chat both ways, one drops and resumes on a new socket without losing a message (BE-06), then closes its tab for good,
+// and the other gets partner_left after the grace, votes and sees the reveal (BE-05).
 func TestTwoClientsPlayARound(t *testing.T) {
 	url := startRun(t, map[string]string{
 		config.KeyHTTPAddr:       "127.0.0.1:0",
@@ -102,7 +103,21 @@ func TestTwoClientsPlayARound(t *testing.T) {
 		t.Fatalf("a got %+v", m)
 	}
 
-	a.c.Close(websocket.StatusNormalClosure, "tab closed")
+	a.c.Close(websocket.StatusNormalClosure, "app switched")
+	b.send(t, protocol.ChatMessage{ClientMsgID: "b2", Text: "you there?"})
+	b.expect(t, "message_ack")
+	a2 := dial(t, url, "203.0.113.1")
+	a2.send(t, protocol.Resume{Token: ma.ResumeToken, LastSeq: a.seq})
+	if m := a2.expect(t, "chat_message").(protocol.PartnerChatMessage); m.Text != "you there?" || a2.seq != a.seq+1 {
+		t.Fatalf("replayed %+v at seq %d after %d", m, a2.seq, a.seq)
+	}
+	a2.send(t, protocol.ChatMessage{ClientMsgID: "a2", Text: "back"})
+	a2.expect(t, "message_ack")
+	if m := b.expect(t, "chat_message").(protocol.PartnerChatMessage); m.Text != "back" {
+		t.Fatalf("b got %+v", m)
+	}
+
+	a2.c.Close(websocket.StatusNormalClosure, "tab closed")
 	if e := b.expect(t, "round_end").(protocol.RoundEnd); e.Reason != protocol.RoundEndPartnerLeft {
 		t.Fatalf("round_end %+v", e)
 	}
@@ -114,7 +129,10 @@ func TestTwoClientsPlayARound(t *testing.T) {
 	b.c.Close(websocket.StatusNormalClosure, "")
 }
 
-type client struct{ c *websocket.Conn }
+type client struct {
+	c   *websocket.Conn
+	seq uint64 // of the last frame read
+}
 
 func dial(t *testing.T, url, ip string) *client {
 	t.Helper()
@@ -130,7 +148,7 @@ func dial(t *testing.T, url, ip string) *client {
 		resp.Body.Close()
 	}
 	t.Cleanup(func() { c.CloseNow() })
-	return &client{c}
+	return &client{c: c}
 }
 
 func (cl *client) send(t *testing.T, ev protocol.ClientEvent) {
@@ -154,10 +172,11 @@ func (cl *client) expect(t *testing.T, typ string) protocol.ServerEvent {
 		if err != nil {
 			t.Fatalf("waiting for %s: %v", typ, err)
 		}
-		_, ev, err := protocol.DecodeServer(frame)
+		seq, ev, err := protocol.DecodeServer(frame)
 		if err != nil {
 			t.Fatalf("decode %s: %v", frame, err)
 		}
+		cl.seq = seq
 		if strings.HasPrefix(ev.EventType(), "partner_typing") || ev.EventType() == "timer_sync" {
 			continue
 		}
@@ -166,4 +185,22 @@ func (cl *client) expect(t *testing.T, typ string) protocol.ServerEvent {
 		}
 		return ev
 	}
+}
+
+// TestStatsEndpoint: GET /api/stats answers JSON from the analytics database (BE-15), empty on a fresh one.
+func TestStatsEndpoint(t *testing.T) {
+	url := startRun(t, map[string]string{config.KeyHTTPAddr: "127.0.0.1:0", config.KeyMetricsAddr: "off"})
+	resp, err := http.Get("http://" + strings.TrimSuffix(strings.TrimPrefix(url, "ws://"), "/ws") + "/api/stats")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var body protocol.StatsResponse
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || resp.StatusCode != 200 {
+		t.Fatalf("GET /api/stats = %d, %v", resp.StatusCode, err)
+	}
+	if body.Accuracy.N != 0 || body.UpdatedAt == 0 {
+		t.Fatalf("stats %+v", body)
+	}
+	http.DefaultClient.CloseIdleConnections()
 }

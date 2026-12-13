@@ -15,7 +15,7 @@ var strict = json.RejectUnknownMembers(true)
 type validator interface{ validate() *Error }
 
 // Decode parses one inbound frame. It returns a value type (e.g. ChatMessage) or an *Error whose Code is
-// protocol.invalid, age.not_confirmed or chat.too_long. ChatMessage.Text comes back NFC-normalized.
+// protocol.invalid, age.not_confirmed, chat.too_long or chat.not_english. ChatMessage.Text comes back NFC-normalized.
 func Decode(frame []byte) (ClientEvent, error) {
 	if len(frame) > MaxFrameBytes {
 		return nil, invalid("frame exceeds MaxFrameBytes")

@@ -60,6 +60,11 @@ func newServer(cfg config.Config, logger *slog.Logger) *server {
 	return s
 }
 
+// handleTimed registers a plain HTTP route that main wires, bounded by the handler timeout like /healthz.
+func (s *server) handleTimed(pattern string, h http.Handler) {
+	s.mux.Handle(pattern, http.TimeoutHandler(h, handlerTimeout, ""))
+}
+
 // handle registers a route that main wires. It is not wrapped in the handler timeout: /ws is long-lived.
 func (s *server) handle(pattern string, h http.Handler) { s.mux.Handle(pattern, h) }
 

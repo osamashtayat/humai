@@ -24,12 +24,18 @@ what the schema can't say. Background and reasons: [plan.md §2](plan.md), owner
 | Inbound frame size | ≤ 1024 bytes (`MaxFrameBytes`) | the server closes the socket with 1009 (message too big); the transport's read limit, BE-03 |
 | Chat text size | ≤ 512 bytes of UTF-8 **after NFC normalization** (`MaxTextBytes`) | `message_rejected{chat.too_long}` |
 | Chat text content | not empty/whitespace-only; no control chars, BiDi override/isolate chars, or > 3 consecutive combining marks (Zalgo) | `message_rejected{protocol.invalid}` |
+| Chat text script (English only, BE-21) | no letter outside the Latin script: Arabic, Cyrillic, Greek, Hebrew, Han, Hangul, Devanagari… are refused. Accented Latin letters, digits, punctuation, symbols and emoji are allowed. Checked after the rules above | `message_rejected{chat.not_english}` |
 | JSON | valid UTF-8, one value, no duplicate keys, keys match case exactly | `error{protocol.invalid}` |
 
 The schema's `maxLength: 512` on `text` counts characters, so it's only an upper bound; the byte rule above is the real
 limit. The frontend checks the same numbers before sending (`new TextEncoder().encode(text.normalize('NFC')).length`).
 Escaping can push a frame past 1 KB even when the text fits (512 bytes of `"` escape to 1024), so the client checks the
 encoded frame too. The server normalizes to NFC before relaying: what the partner sees is the normalized text.
+
+English only is enforced by the script rule, not by the bot (BE-21). The frontend runs the same check before sending
+(`/(?!\p{Script=Latin})\p{L}/u`) and shows "English only, please." under the text box; the server's check backs it up.
+Foreign languages written in Latin letters (Spanish, French, transliterated Arabic) pass: they can't be told from English
+reliably, and the bot has no special handling for them. The bot's own replies go through the same script check.
 
 `Decode` rejects unknown `type`s, unknown or mis-cased fields, wrong value types and trailing data. When a
 `chat_message` parses but breaks a text rule, the server answers `message_rejected` with its `clientMsgId`; any other
@@ -48,7 +54,7 @@ The socket is `GET /ws` on the site's own origin.
 | Binary frame | `error{protocol.invalid}`, socket stays open |
 | Frame over 1 KB | socket closed with 1009 |
 | More than 6 chat messages in a burst, refilling at 2 per second | `message_rejected{chat.too_fast}` for each extra message |
-| Client stops answering pings (sent every 10 s, 5 s to answer) | socket closed; the seat waits out the 15 s resume grace (BE-06) |
+| Client stops answering pings (sent every 10 s, 5 s to answer) | socket closed; in a round the seat waits out the 15 s resume grace (see Resume) |
 | Client reads too slowly (64 queued frames) | socket closed |
 
 Refusals are in-band because a browser can't read the status or headers of a refused upgrade: it would see a 1006
@@ -70,7 +76,8 @@ What the server does in a round, beyond the event tables above.
 | `submit_guess` before your `round_end` | `error{vote.too_early}` |
 | `submit_guess` in the vote window | `reveal_result` at once, without waiting for the partner or the window |
 | No vote by `voteEndsAt` | `reveal_result` with `yourGuess` and `correct` null (D12) |
-| `leave_session` after 45 s, or the socket closes during the round | no reveal for the leaver; a partner still chatting gets `round_end{partner_left}` and its own vote window. The 15 s resume grace comes with BE-06 |
+| `leave_session` after 45 s | no reveal for the leaver; a partner still chatting gets `round_end{partner_left}` and its own vote window |
+| The socket closes during the round | the seat is held for 15 s (see Resume below). The partner sees the typing indicator stop and nothing else; if no resume comes, it is treated like `leave_session` |
 | After `reveal_result` | the round is over for you; `find_session` starts a new one |
 | Your partner left (`round_end{partner_left}`) before 45 s | you are in the vote window; a `leave_session` then gets `leave.too_early` and changes nothing, so vote or wait |
 | Server shutting down | `find_session` gets `error{server.busy, retryAfterSec}`; a round already running finishes |
@@ -78,8 +85,33 @@ What the server does in a round, beyond the event tables above.
 An AI round (BE-07) runs through the same room with the bot in the other seat: the bot receives the same events a player
 would and acts with the same client events, under the same rules (45 s and 2 messages each before an early vote, 45 s
 before leaving), so the player's event stream has the same shape for both partner kinds. Only `reveal_result.partner`
-differs. When no bot can be seated the player gets `error{server.ai_capacity, retryAfterSec}`. A `resume` always gets
-`error{session.expired}` until BE-06, and `report` is ignored until BE-18.
+differs. When no bot can be seated the player gets `error{server.ai_capacity, retryAfterSec}`. A `report` (BE-18) is
+answered with `report_ack` during the round and for 60 s after the player's own round ended (reveal or skip), once per
+round (a repeat is acked again); otherwise, or before `match_found`, with `error{report.window_closed}`. The reported
+player is not told.
+
+## Resume (BE-06)
+
+A phone that switches apps loses its socket. The round keeps going and the seat is held for 15 s:
+
+- Every server frame on a connection is numbered (`seq`), including those sent after the socket died. The server keeps
+  the last 10 frames of each connection in memory only.
+- The client opens a new socket and sends `resume{token, lastSeq}` as its **first** frame: `token` is the `resumeToken`
+  from `match_found`, `lastSeq` the highest `seq` it received.
+- The server replays the frames with `seq > lastSeq` unchanged (same `seq`, same payload), then sends `timer_sync` and,
+  while both seats are chatting, the partner's current `partner_typing` state (`start` or `stop`; a `stop` when nothing
+  is shown changes nothing). Later frames continue from the old `seq`. A socket the server still thought was alive is
+  closed.
+- Anything the client sends right after `resume` on the same socket (retried chat messages, a vote) is handled after
+  the resume, in order.
+- `timer_sync.endsAt` is always the chat's end, also in the vote window (then it is already past).
+- `error{session.expired}` (numbered `lastSeq + 1`, so a client that drops `seq <= lastSeq` still reads it) when the
+  token is unknown or the round is over for that seat, when the grace has passed,
+  when `lastSeq` is ahead of what was sent, or when more than 10 frames were missed (no partial replay).
+- A seat whose vote window ended while away still gets its `reveal_result` on a resume within the grace; the new socket
+  is then back in the lobby.
+- While a seat is away its partner's typing isn't queued for it, so short drops rarely overflow the ring.
+- Every 30 s while chatting, each seat also gets `timer_sync`.
 
 ## Client → server
 
@@ -129,6 +161,7 @@ this table drift apart. The frontend copies the text into `src/shared/protocol/m
 | `chat.blocked_content` | That message can't be sent. | `message_rejected` |
 | `chat.too_fast` | Slow down a little. | `message_rejected` |
 | `chat.too_long` | That message is too long. | `message_rejected` |
+| `chat.not_english` | English only, please. | `message_rejected` |
 | `vote.too_early` | You can guess after 45 seconds and two messages each. | `error` |
 | `vote.already_cast` | You've already voted. | `error` |
 | `leave.too_early` | You can skip after 45 seconds. | `error` |
