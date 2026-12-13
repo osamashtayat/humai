@@ -86,6 +86,8 @@ func TestLoad(t *testing.T) {
 		{name: "target share not a number", env: map[string]string{KeyAITargetShare: "half"}, wantErr: []string{KeyAITargetShare}},
 		{name: "metrics addr", env: map[string]string{KeyMetricsAddr: "10.0.0.2:9100"},
 			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "10.0.0.2:9100") }},
+		{name: "ai models kept raw", env: map[string]string{KeyAIModels: ` [{"id":"x"}] `},
+			check: func(t *testing.T, c Config) { eq(t, c.AIModels, `[{"id":"x"}]`) }},
 		{name: "metrics off", env: map[string]string{KeyMetricsAddr: "OFF"},
 			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "") }},
 		{name: "metrics on the public port", env: map[string]string{KeyMetricsAddr: ":8080"}, wantErr: []string{KeyMetricsAddr}},

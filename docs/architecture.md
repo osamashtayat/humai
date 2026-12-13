@@ -28,8 +28,8 @@ the map is wrong.
 | `internal/session` | Rooms: seats, clock, votes, reveal, resume (*planned*) | BE-05, BE-06 |
 | `internal/bot` | The bot driver: pacing, interruption, opener, leaving (*planned*) | BE-07, BE-11 |
 | `internal/persona` | Persona tuples, prompt rendering, message mechanics (*planned*) | BE-10 |
-| `internal/ai` | `Request`, `Reply`, `Provider`, the router, breaker and budget (*planned*) | BE-08, BE-09 |
-| `internal/ai/openaicompat`, `internal/ai/anthropic`, `internal/ai/fake` | One provider adapter each (*planned*) | BE-08 |
+| `internal/ai` | `Request`, `Reply`, `Provider`, the router and breaker; budget (*planned*, BE-09). See [ai.md](ai.md) | BE-08, BE-09 |
+| `internal/ai/openaicompat`, `internal/ai/anthropic`, `internal/ai/fake` | One provider adapter each | BE-08 |
 | `internal/analytics` | Round outcomes, the SQLite writer, stats (*planned*) | BE-14, BE-15 |
 | `internal/moderation` | Text filter, URL and spam rules (*planned*) | BE-16 |
 
