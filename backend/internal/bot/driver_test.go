@@ -20,7 +20,7 @@ import (
 type model struct {
 	mu        sync.Mutex
 	delay     time.Duration
-	replies   []string // "" means an error; past the end, the last one repeats
+	replies   []string                       // "" means an error; past the end, the last one repeats
 	answer    func(history []ai.Turn) string // when set, it decides the reply instead
 	requests  [][]ai.Turn
 	cancelled int
