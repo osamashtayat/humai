@@ -44,7 +44,7 @@ func DefaultModels() []ModelSpec {
 	return []ModelSpec{
 		{ID: "deepseek-v4.1-flash", Provider: ProviderOpenRouter, Model: "deepseek/deepseek-v4.1-flash", Weight: 55,
 			ReasoningEffort: "none", ProviderOrder: []string{"deepinfra/fp8", "fireworks"}, AllowFallbacks: true,
-			DataCollection: "deny"},
+			DataCollection: "deny", ZDR: true}, // zdr checked live 2026-12-13 (docs/ai.md)
 		{ID: "haiku-5.5", Provider: ProviderAnthropic, Model: "claude-haiku-5-5", Weight: 45, Thinking: "disabled",
 			InPerM: 0.10, OutPerM: 0.50, CacheReadPerM: 0.01, CacheWritePerM: 0.125},
 	}

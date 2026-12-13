@@ -35,7 +35,7 @@ notice (P-02) is written from this page, so keep it current when `AI_MODELS` or 
 | Output cap | `max_tokens: 120` | `max_tokens: 120` |
 | Sampling | none (Haiku 5.5 rejects non-default values) | none |
 | System prompt | two blocks: the static prompt with `cache_control`, then the persona | one system message, static part first so the prefix cache applies |
-| Routing | | `provider: {order: ["deepinfra/fp8", "fireworks"], allow_fallbacks: true, data_collection: "deny"}` |
+| Routing | | `provider: {order: ["deepinfra/fp8", "fireworks"], allow_fallbacks: true, data_collection: "deny", zdr: true}` |
 | Other | SDK retries off: the router decides | `usage: {include: true}`; `user` = the room id for sticky routing |
 
 Golden tests in each adapter package pin these bodies.
@@ -49,7 +49,7 @@ Checked 2026-12-13 from each provider's own documentation. Re-check before launc
   7 years. Zero data retention needs a separate agreement with Anthropic, which we don't have.
   Source: [privacy.claude.com, "How long do you store commercial API data"](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-commercial-api-data).
 - **OpenRouter.** `data_collection: "deny"` restricts a request to "providers which do not collect user data".
-  `zdr: true` would restrict it to zero-data-retention endpoints only. We don't send `zdr` yet; see the open question.
+  `zdr: true` restricts it to zero-data-retention endpoints only. The default DeepSeek entry sends both.
   Source: [OpenRouter provider selection](https://openrouter.ai/docs/guides/routing/provider-selection.md),
   [OpenRouter ZDR](https://openrouter.ai/docs/guides/features/zdr.md).
 - **DeepInfra** (first choice for DeepSeek). Inputs and outputs are held in memory only during inference and are not
@@ -62,9 +62,10 @@ Checked 2026-12-13 from each provider's own documentation. Re-check before launc
 
 ## Open questions
 
-- **Live check not done.** This environment can't reach openrouter.ai, and live calls cost money, so nobody has
-  confirmed that `deepseek/deepseek-v4.1-flash` still serves through `deepinfra/fp8` and `fireworks` with
-  `data_collection: "deny"`. Nobody has checked with `zdr: true` either. One live call for each setting
-  costs well under $0.01. If both still serve with `zdr: true`, add `"zdr": true` to the DeepSeek entry.
+- **Live check, 2026-12-13 (run by Osama, cost $0.000005):** `deepseek/deepseek-v4.1-flash` with `data_collection:
+  "deny"`, `zdr: true`, provider order `deepinfra/fp8` then `fireworks` and no fallbacks answered, served by DeepInfra.
+  So `zdr: true` is on by default. Fireworks wasn't exercised because DeepInfra answered first, so whether Fireworks
+  serves under `zdr: true` is still unverified. If it doesn't, OpenRouter skips it, and with DeepInfra down the router
+  fails over to Haiku.
 - The OpenRouter docs don't say whether a provider named in `order` that collects data is skipped under
   `data_collection: "deny"`. Both providers we name say they don't store prompts, so this doesn't matter today.
