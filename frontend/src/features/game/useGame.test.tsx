@@ -146,12 +146,13 @@ describe('useGame against the mock server', () => {
     h.unmount()
   })
 
-  it('refuses text over 512 bytes before sending', async () => {
+  it('refuses empty, too long and non-Latin text before sending', async () => {
     const h = play('human')
     await startRound(h)
     act(() => {
       expect(h.current().actions.sendMessage('é'.repeat(257))).toBe('too_long')
       expect(h.current().actions.sendMessage('   ')).toBe('empty')
+      expect(h.current().actions.sendMessage('مرحبا')).toBe('not_english')
     })
     expect(h.current().state.messages.filter((m) => m.from === 'me')).toEqual([])
     h.unmount()

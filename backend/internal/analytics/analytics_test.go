@@ -47,8 +47,8 @@ func sample() Outcome {
 func TestMigrateFromEmptyAndReopen(t *testing.T) {
 	db, path := openTest(t)
 	var v int
-	if err := db.r.QueryRow("PRAGMA user_version").Scan(&v); err != nil || v != 1 {
-		t.Fatalf("user_version = %d, %v; want 1", v, err)
+	if err := db.r.QueryRow("PRAGMA user_version").Scan(&v); err != nil || v != 2 {
+		t.Fatalf("user_version = %d, %v; want 2", v, err)
 	}
 	var mode string
 	if err := db.r.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {

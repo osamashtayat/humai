@@ -53,6 +53,7 @@ export type ErrorCode =
   | 'chat.blocked_content'
   | 'chat.too_fast'
   | 'chat.too_long'
+  | 'chat.not_english'
   | 'vote.too_early'
   | 'vote.already_cast'
   | 'leave.too_early'
@@ -171,7 +172,7 @@ export interface MessageAck {
   at: UnixMs
 }
 /**
- * The player's message was not delivered, e.g. `chat.blocked_content`, `chat.too_fast`, `chat.too_long`.
+ * The player's message was not delivered, e.g. `chat.blocked_content`, `chat.too_fast`, `chat.too_long`, `chat.not_english`.
  */
 export interface MessageRejected {
   type: 'message_rejected'

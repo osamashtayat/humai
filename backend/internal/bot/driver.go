@@ -343,7 +343,7 @@ func (d *Driver) call(ctx context.Context, st *state, results chan result, calls
 }
 
 // landed handles a finished call: clean bubbles to type, one regeneration for a reply that gives the bot away, a
-// scripted reaction when it fails twice, and one scripted line for a model failure, else silence.
+// scripted filler when it fails twice, and one scripted line for a model failure, else silence.
 func (d *Driver) landed(ctx context.Context, st *state, r result, now time.Time, results chan result, calls *sync.WaitGroup) {
 	if r.turn != st.turn || !st.thinking {
 		return
@@ -371,11 +371,7 @@ func (d *Driver) landed(ctx context.Context, st *state, r result, now time.Time,
 		d.call(ctx, st, results, calls)
 		return
 	}
-	if c.Problem == persona.ProblemForeign {
-		st.bubbles = persona.Confused(d.profile, d.rng)
-	} else {
-		st.bubbles = persona.Filler(d.profile, d.rng)
-	}
+	st.bubbles = persona.Filler(d.profile, d.rng)
 }
 
 func (d *Driver) fire(ctx context.Context, st *state, now time.Time, act func(protocol.ClientEvent), results chan result,

@@ -11,6 +11,7 @@ export const errorMessages: Record<ErrorCode, string> = {
   'chat.blocked_content': "That message can't be sent.",
   'chat.too_fast': 'Slow down a little.',
   'chat.too_long': 'That message is too long.',
+  'chat.not_english': 'English only, please.',
   'vote.too_early': 'You can guess after 45 seconds and two messages each.',
   'vote.already_cast': "You've already voted.",
   'leave.too_early': 'You can skip after 45 seconds.',
