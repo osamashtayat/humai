@@ -3,6 +3,7 @@ package ws
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -51,13 +52,19 @@ type Options struct {
 
 // Handler serves /ws.
 type Handler struct {
-	opts   Options
-	adm    *admission
-	nextID atomic.Uint64
+	opts     Options
+	adm      *admission
+	nextID   atomic.Uint64
+	stopping atomic.Bool
+	base     context.Context // cancelled by Close; every player's context follows it
+	closeAll context.CancelFunc
 }
 
-// NewHandler fills defaults and returns the handler.
+// NewHandler fills defaults and returns the handler. It panics on a missing required option: that is a wiring bug.
 func NewHandler(o Options) *Handler {
+	if o.MaxConns < 1 || o.MaxConnsPerIP < 1 || o.ClientIP == nil || o.HashIP == nil || o.Lobby == nil {
+		panic("ws: NewHandler needs MaxConns, MaxConnsPerIP, ClientIP, HashIP and Lobby")
+	}
 	if o.SendBuffer <= 0 {
 		o.SendBuffer = DefaultSendBuffer
 	}
@@ -85,13 +92,40 @@ func NewHandler(o Options) *Handler {
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.DiscardHandler)
 	}
-	return &Handler{opts: o, adm: newAdmission(o.MaxConns, o.MaxConnsPerIP)}
+	base, closeAll := context.WithCancel(context.Background())
+	return &Handler{opts: o, adm: newAdmission(o.MaxConns, o.MaxConnsPerIP), base: base, closeAll: closeAll}
+}
+
+// StopAdmitting refuses new upgrades with 503 from now on; open sockets stay so running rounds can finish and
+// dropped players can still resume. main registers it as a shutdown hook.
+func (h *Handler) StopAdmitting(context.Context) error {
+	h.stopping.Store(true)
+	return nil
+}
+
+// Close ends every open connection (cause ErrShuttingDown) and waits, until ctx ends, for them to be gone.
+// http.Server.Shutdown doesn't touch hijacked connections, so main registers this after the rooms have drained.
+func (h *Handler) Close(ctx context.Context) error {
+	h.stopping.Store(true)
+	h.closeAll()
+	for h.Open() > 0 {
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("ws: %d connections still open: %w", h.Open(), ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	return nil
 }
 
 // Open is the number of open connections (for /metrics, BE-19).
 func (h *Handler) Open() int { return h.adm.open() }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.stopping.Load() {
+		h.refuse(w, http.StatusServiceUnavailable, "server restarting")
+		return
+	}
 	ipHash := h.opts.HashIP(h.opts.ClientIP(r))
 
 	// Admission before the upgrade: a refused client costs one small HTTP response, not a WebSocket.
@@ -117,6 +151,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c.SetReadLimit(protocol.MaxFrameBytes) // over it, coder/websocket closes with 1009 (message too big)
 
 	p := newPlayer(r.Context(), h.nextID.Add(1), ipHash, h.opts.SendBuffer, h.opts.Lobby, h.opts.Logger)
+	stop := context.AfterFunc(h.base, func() { p.cancel(ErrShuttingDown) })
+	defer stop()
 	writerDone := make(chan struct{})
 	go func() {
 		defer close(writerDone)
@@ -127,6 +163,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	p.cancel(ErrClosed) // no-op if a cause is already set
 	<-writerDone
+	if errors.Is(context.Cause(p.ctx), ErrShuttingDown) {
+		c.Close(websocket.StatusGoingAway, "server restarting")
+	}
 	p.currentOwner().Disconnected(p)
 	if errors.Is(context.Cause(p.ctx), ErrSlowConsumer) {
 		h.opts.Logger.Info("connection closed", "player", p.id, "cause", "slow consumer")

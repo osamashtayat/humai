@@ -8,7 +8,8 @@ import (
 )
 
 func TestClientIP(t *testing.T) {
-	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("2400:cb00::/32")}
+	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("2400:cb00::/32"),
+		netip.MustParsePrefix("127.0.0.1/32")}
 	c := NewClientIP(trusted)
 	tests := []struct {
 		name   string
@@ -21,19 +22,19 @@ func TestClientIP(t *testing.T) {
 			map[string][]string{"X-Forwarded-For": {"1.2.3.4"}}, "203.0.113.5"},
 		{"spoofed CF header from untrusted peer is ignored", "203.0.113.5:4000",
 			map[string][]string{"Cf-Connecting-Ip": {"1.2.3.4"}}, "203.0.113.5"},
-		{"trusted proxy, CF header", "10.1.2.3:443",
-			map[string][]string{"Cf-Connecting-Ip": {"198.51.100.7"}}, "198.51.100.7"},
+		{"trusted proxy, CF header alone is not believed", "10.1.2.3:443",
+			map[string][]string{"Cf-Connecting-Ip": {"198.51.100.7"}}, "10.1.2.3"},
+		{"cloudflare then caddy: right-most untrusted hop", "127.0.0.1:50000",
+			map[string][]string{"Cf-Connecting-Ip": {"6.6.6.6"}, "X-Forwarded-For": {"6.6.6.6, 198.51.100.7, 10.9.9.9"}}, "198.51.100.7"},
 		{"trusted proxy, XFF right-most untrusted hop", "10.1.2.3:443",
 			map[string][]string{"X-Forwarded-For": {"6.6.6.6, 198.51.100.7, 10.9.9.9"}}, "198.51.100.7"},
 		{"trusted proxy, XFF split over headers", "10.1.2.3:443",
 			map[string][]string{"X-Forwarded-For": {"6.6.6.6", "198.51.100.8"}}, "198.51.100.8"},
-		{"trusted proxy, garbled CF header falls back to XFF", "10.1.2.3:443",
-			map[string][]string{"Cf-Connecting-Ip": {"nope"}, "X-Forwarded-For": {"198.51.100.9"}}, "198.51.100.9"},
 		{"trusted proxy, garbled XFF hop stops at the peer", "10.1.2.3:443",
 			map[string][]string{"X-Forwarded-For": {"6.6.6.6, junk"}}, "10.1.2.3"},
 		{"trusted proxy, no headers", "10.1.2.3:443", nil, "10.1.2.3"},
 		{"ipv6 trusted proxy", "[2400:cb00::1]:443",
-			map[string][]string{"Cf-Connecting-Ip": {"2001:db8::42"}}, "2001:db8::42"},
+			map[string][]string{"X-Forwarded-For": {"2001:db8::42"}}, "2001:db8::42"},
 		{"v4-mapped peer is unmapped", "[::ffff:203.0.113.5]:4000", nil, "203.0.113.5"},
 	}
 	for _, tt := range tests {

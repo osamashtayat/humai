@@ -38,7 +38,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	srv := newServer(cfg, logger)
 
 	hasher := ratelimit.NewIPHasher() // fresh salt per process; hashes are never stored
-	srv.handle("GET /ws", ws.NewHandler(ws.Options{
+	sockets := ws.NewHandler(ws.Options{
 		MaxConns:       cfg.MaxConcurrentUsers,
 		MaxConnsPerIP:  cfg.MaxConnsPerIP,
 		AllowedOrigins: cfg.AllowedOrigins,
@@ -46,7 +46,10 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		HashIP:         hasher.Hash,
 		Lobby:          lobby{}, // BE-04 replaces this with the matchmaker
 		Logger:         logger,
-	}))
+	})
+	srv.handle("GET /ws", sockets)
+	srv.onStopAdmitting("ws", sockets.StopAdmitting)
+	srv.onFlush("ws", sockets.Close) // after the rooms drained: close what's left with 1001
 	// Later tasks register here, in this order of shutdown:
 	//   srv.onStopAdmitting("matchmaker", mm.StopAdmitting)  // BE-04: new find_session → server.busy
 	//   srv.onDrain("rooms", rooms.Wait)                      // BE-05: running rounds finish, up to SHUTDOWN_GRACE

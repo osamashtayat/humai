@@ -7,9 +7,12 @@ import (
 	"strings"
 )
 
-// ClientIP finds the real client address of a request. Forwarding headers (CF-Connecting-IP, X-Forwarded-For) are
-// believed only when the TCP peer is inside one of the trusted proxy ranges; anyone else could write them. This is
-// Ithaca's EdgeClientAddress lesson (plan §5.2).
+// ClientIP finds the real client address of a request. X-Forwarded-For is believed only when the TCP peer is inside
+// one of the trusted proxy ranges; anyone else could write it. This is Ithaca's EdgeClientAddress lesson (plan §5.2).
+//
+// CF-Connecting-IP is deliberately not read: with Caddy alone in front (TRUSTED_PROXIES=127.0.0.1) a client could
+// set it and Caddy would pass it on. Cloudflare appends the client to X-Forwarded-For too, so with Cloudflare's ranges
+// and the local Caddy both trusted, the right-most untrusted hop is the same address CF-Connecting-IP would give.
 type ClientIP struct {
 	trusted []netip.Prefix
 }
@@ -21,15 +24,12 @@ func NewClientIP(trusted []netip.Prefix) ClientIP {
 
 // From returns the client address of r, or an invalid Addr if even the TCP peer can't be parsed.
 //
-// From a trusted peer: CF-Connecting-IP if it parses, else the right-most X-Forwarded-For entry that is not itself a
-// trusted proxy (entries to its left were written by the client and prove nothing), else the peer.
+// From a trusted peer: the right-most X-Forwarded-For entry that is not itself a trusted proxy (entries to its left
+// were written by the client and prove nothing), else the peer.
 func (c ClientIP) From(r *http.Request) netip.Addr {
 	peer := parseAddr(r.RemoteAddr)
 	if !peer.IsValid() || !c.isTrusted(peer) {
 		return peer
-	}
-	if a := parseAddr(r.Header.Get("CF-Connecting-IP")); a.IsValid() {
-		return a
 	}
 	hops := forwardedFor(r.Header.Values("X-Forwarded-For"))
 	for i := len(hops) - 1; i >= 0; i-- {

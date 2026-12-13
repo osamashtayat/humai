@@ -388,3 +388,30 @@ func TestOwnerHandOver(t *testing.T) {
 		t.Fatalf("lobby got %d, room got %d, want 1 and 1", f.owner.eventCount(), room.eventCount())
 	}
 }
+
+func TestShutdown(t *testing.T) {
+	f := start(t, nil)
+	c := dial(t, f.url, nil)
+	if err := f.h.StopAdmitting(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	_, resp, err := websocket.Dial(context.Background(), f.url, nil)
+	if err == nil || resp == nil || resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("upgrade while stopping: err %v resp %v, want 503", err, resp)
+	}
+	if f.h.Open() != 1 {
+		t.Fatal("StopAdmitting closed an open socket")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := f.h.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p := waitDisconnected(t, f.owner)
+	if !errors.Is(context.Cause(p.Context()), ErrShuttingDown) {
+		t.Fatalf("cause = %v, want ErrShuttingDown", context.Cause(p.Context()))
+	}
+	if _, _, err := c.Read(ctx); err == nil {
+		t.Fatal("client still connected after Close")
+	}
+}

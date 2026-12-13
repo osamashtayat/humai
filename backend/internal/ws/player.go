@@ -13,7 +13,12 @@ import (
 // Owner receives a player's events. The transport declares it; the lobby, matchmaker and room implement it.
 //
 // Both methods run on the player's read pump goroutine and must not block: an owner that has its own goroutine
-// (an actor) forwards to its inbox. HandleEvent is never called after Disconnected.
+// (an actor) forwards to its inbox. For one owner, HandleEvent is never called after Disconnected.
+//
+// Hand-over (SetOwner) can race the read pump: an event already being delivered may still reach the old owner, and
+// a socket that closes during the hand-over may report Disconnected to either one. So an old owner ignores events
+// from a player it has handed on, and a new owner checks p.Context().Done() after taking the player instead of
+// relying on Disconnected alone (plan §3.2 ghost matches).
 type Owner interface {
 	// HandleEvent gets every decoded, rate-limited client event.
 	HandleEvent(p *Player, ev protocol.ClientEvent)
@@ -26,6 +31,9 @@ var ErrSlowConsumer = errors.New("ws: slow consumer")
 
 // ErrClosed is the cancel cause of a player whose socket closed or failed.
 var ErrClosed = errors.New("ws: connection closed")
+
+// ErrShuttingDown is the cancel cause of players still connected when the server closes them (Handler.Close).
+var ErrShuttingDown = errors.New("ws: server shutting down")
 
 // Player is one connected client. Its methods are safe for concurrent use.
 type Player struct {
