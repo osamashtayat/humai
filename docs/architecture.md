@@ -20,7 +20,7 @@ the map is wrong.
 | `cmd/m0probe`, `cmd/wsprobe` | M0 spike tools; kept for re-runs, not part of the server | OPS-00 |
 | `cmd/reports` | The offline reviewer's CLI for reported conversations: `keygen`, `list`, `show` (decrypts with the private key) | BE-18 |
 | `cmd/evals` | Eval runner: replays recorded replies in CI, `-live` against one model; cases in `evals/cases/` | BE-12 |
-| `cmd/loadgen` | Synthetic WebSocket clients (*planned*) | BE-20 |
+| `cmd/loadgen` | The load generator: synthetic players, the plan §7.2 scenarios and pass checks; how to run it in [loadtest.md](loadtest.md) | BE-20 |
 | `internal/config` | Environment → typed `Config`, validated at startup | BE-02 |
 | `internal/obs` | The guarded JSON logger; later `/metrics` and pprof | BE-02, BE-19 |
 | `internal/protocol` | Wire types, strict decode, encode, error codes; matches `contracts/protocol.schema.json` | BE-01 |

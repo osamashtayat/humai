@@ -46,6 +46,7 @@ const (
 	KeyAIModels             = "AI_MODELS"
 	KeyAIDailyBudgetUSD     = "AI_DAILY_BUDGET_USD"
 	KeyAIMaxConcurrentRooms = "AI_MAX_CONCURRENT_ROOMS"
+	KeyAIFakeFail           = "AI_FAKE_FAIL"
 	// Metrics and profiling (BE-19).
 	KeyMetricsAddr = "METRICS_ADDR"
 	// Analytics (BE-14).
@@ -60,7 +61,7 @@ const (
 var Keys = []string{
 	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
 	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins, KeyRoundsPerHour,
-	KeyAITargetShare, KeyAIModels, KeyAIDailyBudgetUSD, KeyAIMaxConcurrentRooms,
+	KeyAITargetShare, KeyAIModels, KeyAIDailyBudgetUSD, KeyAIMaxConcurrentRooms, KeyAIFakeFail,
 	KeyMetricsAddr,
 	KeyAnalyticsDB,
 	KeyReportsPublicKey,
@@ -107,6 +108,9 @@ type Config struct {
 	// AIModels is the raw JSON model list (BE-08). Empty means the built-in launch mix. cmd/server parses it with
 	// ai.ParseModels, because config is a leaf package and may not import ai.
 	AIModels string
+	// AIFakeFail is the share of calls that fail per model id with AI_PROVIDER=fake: the load test's failing-model
+	// scenario (plan §7.2, BE-20). Empty means none fail.
+	AIFakeFail map[string]float64
 	// AIDailyBudgetUSD caps model spend per UTC day (D8, plan §5.3).
 	AIDailyBudgetUSD float64
 	// AIMaxConcurrentRooms caps running AI rounds (plan §4.6).
@@ -279,6 +283,21 @@ func Load(getenv func(string) string) (Config, error) {
 			cfg.AIMaxConcurrentRooms = n
 		}
 	}
+	if v := get(KeyAIFakeFail); v != "" {
+		if cfg.AIProvider != AIProviderFake {
+			bad(KeyAIFakeFail, "only works with %s=fake", KeyAIProvider)
+		}
+		cfg.AIFakeFail = map[string]float64{}
+		for _, item := range list(v) {
+			id, rate, ok := strings.Cut(item, "=")
+			f, err := strconv.ParseFloat(strings.TrimSpace(rate), 64)
+			if id = strings.TrimSpace(id); !ok || id == "" || err != nil || f < 0 || f > 1 {
+				bad(KeyAIFakeFail, "%q is not model-id=share with a share from 0 to 1", item)
+				continue
+			}
+			cfg.AIFakeFail[id] = f
+		}
+	}
 	if cfg.ReportsPublicKey != "" && cfg.AnalyticsDB == "" {
 		bad(KeyReportsPublicKey, "reports are stored in the %s database, which is off", KeyAnalyticsDB)
 	}
@@ -311,6 +330,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Float64("aiTargetShare", c.AITargetShare),
 		slog.Float64("aiDailyBudgetUSD", c.AIDailyBudgetUSD),
 		slog.Int("aiMaxConcurrentRooms", c.AIMaxConcurrentRooms),
+		slog.Any("aiFakeFail", c.AIFakeFail),
 		slog.String("metricsAddr", c.MetricsAddr),
 		slog.String("analyticsDB", c.AnalyticsDB),
 		slog.Bool("reportsKeySet", c.ReportsPublicKey != ""),

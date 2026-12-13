@@ -586,6 +586,11 @@ There's one row per **player** (a human room produces two). No round id links th
 - Scenarios: (1) a ramp to 12k connections in 60 s (a viral spike); (2) a steady 6k with 50% AI rooms; (3) a reconnect storm (drop 30% of sockets at once); (4) the provider fails (the fake returns 429/timeout for one model) → the breaker opens and failover holds the p95 turn latency.
 - Pass criteria: RSS < GOMEMLIMIT; p99 human↔human relay < 100 ms server-side; no `server.busy` below the cap; goroutines return to baseline after the run; 0 races; budget guard trips at its threshold.
 - Run against the real VPS size, not a laptop.
+- *As built (BE-20):* `cmd/loadgen -scenario ramp|steady|storm|failing` runs the four scenarios and checks what it can
+  see: relay p99 (measured between its own two clients, so an upper bound of the server-side figure), no `server.busy`
+  or `rate.limited`, no rejected messages, resumes after the storm, and from `/metrics` the Go memory peak, goroutines
+  back to the baseline, and for `failing` the breaker and failover. The failing model comes from the server's
+  `AI_FAKE_FAIL`. RSS, races (`-race` build) and the budget trip are checked by hand: [loadtest.md](loadtest.md).
 
 ---
 
