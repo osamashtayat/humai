@@ -432,7 +432,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   (D6): a sheet with reasons, `report` → `report_ack`, `report.window_closed` handled. Out: stats page.
 - **Acceptance:** with mocks: vote, timeout, reveal and report paths; play again starts a new search.
 
-### OPS-03 — End-to-end smoke test in CI · `In review (PR #?)`
+### OPS-03 — End-to-end smoke test in CI · `Done (PR #34)`
 - **Objective:** prove the whole game works in a real browser on every PR, as Ithaca's Docker stack smoke does.
 - **Deps:** BE-07, FE-04. **Modules:** `e2e/` (Playwright), `.github/workflows/ci.yml`.
 - **Scope:** in: build the SPA and start the server with `AI_PROVIDER=fake`; two browsers play a human↔human round (chat,
