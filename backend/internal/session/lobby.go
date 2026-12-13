@@ -59,13 +59,15 @@ func (discard) Record(analytics.Outcome) {}
 
 // Options configures a Lobby. Zero values take the defaults.
 type Options struct {
-	Moderator     Moderator
-	Outcomes      Recorder // nil: outcomes are not recorded
-	Logger        *slog.Logger
-	RoundLength   time.Duration
-	EarliestGuess time.Duration
-	VoteWindow    time.Duration
-	RetryAfter    time.Duration // on server.busy and server.ai_capacity
+	Moderator Moderator
+	Outcomes  Recorder // nil: outcomes are not recorded
+	// GlobalAccuracy fills reveal_result's stats (BE-15). It must not block: it runs on the room goroutine. Nil: null.
+	GlobalAccuracy func() *float64
+	Logger         *slog.Logger
+	RoundLength    time.Duration
+	EarliestGuess  time.Duration
+	VoteWindow     time.Duration
+	RetryAfter     time.Duration // on server.busy and server.ai_capacity
 	// NewBot builds the bot for one AI round from a per-round seed (BE-07: the fake bot; BE-11: the LLM driver).
 	// Nil means AI outcomes are refused with server.ai_capacity. It runs on the matchmaker goroutine under the lobby's
 	// lock, so it must be cheap: no I/O, no waiting (BE-11 starts its work in Run).

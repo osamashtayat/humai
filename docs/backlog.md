@@ -561,7 +561,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Acceptance:** outcomes land within ~1 s; a full channel drops rather than blocks; no text, IP or id in the table.
 - **Tests:** writer batching and drain; migration from empty; a schema test that the table has no text/IP columns.
 
-### BE-15 — Stats endpoint · `Todo`
+### BE-15 — Stats endpoint · `Done (PR #38)`
 - **Objective:** `GET /api/stats` as in the BE-01 contract (plan §5.4; D1).
 - **Deps:** BE-14. **Modules:** `backend/internal/analytics/stats.go`, HTTP route.
 - **Scope:** in: overall accuracy (scored rounds only, D12), accuracy by partner type, real `aiShare` (D1), fooled rate

@@ -30,7 +30,7 @@ the map is wrong.
 | `internal/persona` | Persona tuples, prompt rendering, message mechanics (*planned*) | BE-10 |
 | `internal/ai` | `Request`, `Reply`, `Provider`, the router and breaker; budget (*planned*, BE-09). See [ai.md](ai.md) | BE-08, BE-09 |
 | `internal/ai/openaicompat`, `internal/ai/anthropic`, `internal/ai/fake` | One provider adapter each | BE-08 |
-| `internal/analytics` | Round outcomes (`Outcome`), the SQLite WAL database and migrations, the batching `Writer`; stats (*planned*, BE-15) | BE-14, BE-15 |
+| `internal/analytics` | Round outcomes (`Outcome`), the SQLite WAL database and migrations, the batching `Writer`, and `Stats` behind `GET /api/stats` (30 s cache, single-flight refresh) | BE-14, BE-15 |
 | `internal/moderation` | Text filter, URL and spam rules (*planned*) | BE-16 |
 
 ### Imports
