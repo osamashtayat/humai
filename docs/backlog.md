@@ -579,7 +579,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 
 ## M5 — Safety
 
-### BE-16 — Moderation filter · `Todo`
+### BE-16 — Moderation filter · `Done (PR #37)`
 - **Objective:** block slurs, abuse, spam and links before relay, and check bot output too (plan §0.3; spec §9).
 - **Deps:** BE-05. **Modules:** `backend/internal/moderation/`.
 - **Scope:** in: normalization (NFKC, case, leetspeak, spacing and repeated letters) before matching; word lists kept in

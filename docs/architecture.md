@@ -31,7 +31,7 @@ the map is wrong.
 | `internal/ai` | `Request`, `Reply`, `Provider`, the router and breaker; budget (*planned*, BE-09). See [ai.md](ai.md) | BE-08, BE-09 |
 | `internal/ai/openaicompat`, `internal/ai/anthropic`, `internal/ai/fake` | One provider adapter each | BE-08 |
 | `internal/analytics` | Round outcomes, the SQLite writer, stats (*planned*) | BE-14, BE-15 |
-| `internal/moderation` | Text filter, URL and spam rules (*planned*) | BE-16 |
+| `internal/moderation` | The chat text filter (`Filter`): normalization, the embedded word list, link, contact and spam rules, an optional classifier hook | BE-16 |
 
 ### Imports
 
