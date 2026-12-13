@@ -35,6 +35,12 @@ func Decode(frame []byte) (ClientEvent, error) {
 
 // Encode serializes a server event with its envelope: `{"type":…,"seq":…,…payload}`.
 func Encode(seq uint64, ev ServerEvent) ([]byte, error) {
+	if ev == nil {
+		return nil, errors.New("protocol: encode nil server event")
+	}
+	if seq == 0 {
+		return nil, errors.New("protocol: seq must be >= 1")
+	}
 	body, err := json.Marshal(ev)
 	if err != nil {
 		return nil, err
@@ -44,6 +50,9 @@ func Encode(seq uint64, ev ServerEvent) ([]byte, error) {
 
 // EncodeClient serializes a client event. The server never sends these; the load generator and tests do.
 func EncodeClient(ev ClientEvent) ([]byte, error) {
+	if ev == nil {
+		return nil, errors.New("protocol: encode nil client event")
+	}
 	body, err := json.Marshal(ev)
 	if err != nil {
 		return nil, err

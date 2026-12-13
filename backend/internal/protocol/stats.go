@@ -1,6 +1,12 @@
 package protocol
 
+import "encoding/json/v2"
+
+// MinModelStatsN is the smallest sample size reported in StatsResponse.Models.
+const MinModelStatsN = 50
+
 // StatsResponse is the body of GET /api/stats (schema `StatsResponse`).
+// Encode with EncodeStats (or encoding/json/v2) so a nil Models slice marshals as [] rather than null.
 type StatsResponse struct {
 	UpdatedAt         int64             `json:"updatedAt"`
 	Accuracy          Rate              `json:"accuracy"`
@@ -27,4 +33,9 @@ type ModelStats struct {
 	PromptVersion string  `json:"promptVersion"`
 	FooledRate    float64 `json:"fooledRate"`
 	N             int     `json:"n"`
+}
+
+// EncodeStats serializes StatsResponse using encoding/json/v2 so a nil Models slice marshals as [].
+func EncodeStats(s StatsResponse) ([]byte, error) {
+	return json.Marshal(s)
 }

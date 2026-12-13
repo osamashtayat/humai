@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://humai.local/contracts/protocol.schema.json",
   "title": "HUMAI protocol",
-  "description": "Single source of truth for the HUMAI WebSocket protocol and the GET /api/stats response. Every frame is one JSON object discriminated on `type`. Server events also carry `seq`. Rules a schema can't express (byte limits after NFC, whitespace-only text) are in docs/protocol.md and enforced by backend/internal/protocol. Change this file only in a backend task, together with the Go types and the contract test.",
+  "description": "Single source of truth for the HUMAI WebSocket protocol and the GET /api/stats response. Every frame is one JSON object discriminated on `type`. Server events also carry `seq`. Rules a schema can't express (byte limits after NFC, whitespace-only/control/BiDi/Zalgo text hygiene) are in docs/protocol.md and enforced by backend/internal/protocol. Change this file only in a backend task, together with the Go types and the contract test.",
   "$defs": {
     "ClientEvent": {
       "title": "ClientEvent",
@@ -13,6 +13,7 @@
         { "$ref": "#/$defs/ChatMessage" },
         { "$ref": "#/$defs/Typing" },
         { "$ref": "#/$defs/RequestVote" },
+        { "$ref": "#/$defs/LeaveSession" },
         { "$ref": "#/$defs/SubmitGuess" },
         { "$ref": "#/$defs/Resume" },
         { "$ref": "#/$defs/Report" }
@@ -33,7 +34,7 @@
         { "$ref": "#/$defs/PartnerDeciding" },
         { "$ref": "#/$defs/ReportAck" },
         { "$ref": "#/$defs/RevealResult" },
-        { "$ref": "#/$defs/Error" }
+        { "$ref": "#/$defs/ErrorEvent" }
       ]
     },
 
@@ -52,6 +53,7 @@
         "chat.too_long",
         "vote.too_early",
         "vote.already_cast",
+        "leave.too_early",
         "report.window_closed",
         "age.not_confirmed"
       ]
@@ -135,12 +137,21 @@
     },
     "RequestVote": {
       "title": "RequestVote",
-      "description": "Guess early: locks only this player's chat (D2). Allowed after `earliestGuessAt` and 2 messages from each side (D11), else `vote.too_early`.",
+      "description": "Guess early: locks only this player's chat (D2). Allowed after `earliestGuessAt` (45 s) and 2 accepted messages from each side (D11), else `vote.too_early`.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type"],
       "properties": { "type": { "const": "request_vote" } },
       "examples": [{ "type": "request_vote" }]
+    },
+    "LeaveSession": {
+      "title": "LeaveSession",
+      "description": "Skip/leave the round after 45 s (no message-count gate, D13), else `leave.too_early`. Ends the round with no reveal for the skipper and sends `partner_left` to the partner.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "const": "leave_session" } },
+      "examples": [{ "type": "leave_session" }]
     },
     "SubmitGuess": {
       "title": "SubmitGuess",
@@ -156,15 +167,16 @@
     },
     "Resume": {
       "title": "Resume",
-      "description": "Reattach to a round after a dropped connection, within the grace period (`session.expired` after it).",
+      "description": "Reattach to a round after a dropped connection, within the grace period (`session.expired` after it). The server replays only events with `seq > lastSeq`.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "token"],
+      "required": ["type", "token", "lastSeq"],
       "properties": {
         "type": { "const": "resume" },
-        "token": { "$ref": "#/$defs/Token" }
+        "token": { "$ref": "#/$defs/Token" },
+        "lastSeq": { "type": "integer", "minimum": 0 }
       },
-      "examples": [{ "type": "resume", "token": "rt_Q2hhdEJ1YmJsZTEyMzQ1Ng" }]
+      "examples": [{ "type": "resume", "token": "rt_Q2hhdEJ1YmJsZTEyMzQ1Ng", "lastSeq": 6 }]
     },
     "Report": {
       "title": "Report",
@@ -208,7 +220,7 @@
       },
       "examples": [{
         "type": "match_found", "seq": 2, "roundId": "r_8KZQ2", "serverNow": 1797184800000,
-        "endsAt": 1797184920000, "earliestGuessAt": 1797184820000, "resumeToken": "rt_Q2hhdEJ1YmJsZTEyMzQ1Ng"
+        "endsAt": 1797184920000, "earliestGuessAt": 1797184845000, "resumeToken": "rt_Q2hhdEJ1YmJsZTEyMzQ1Ng"
       }]
     },
     "PartnerChatMessage": {
@@ -347,8 +359,8 @@
         { "type": "reveal_result", "seq": 10, "partner": "human", "yourGuess": null, "correct": null, "stats": { "globalAccuracy": null } }
       ]
     },
-    "Error": {
-      "title": "Error",
+    "ErrorEvent": {
+      "title": "ErrorEvent",
       "description": "A request was refused or the session can't continue. `retryAfterSec` comes with `server.busy`, `server.ai_capacity` and `rate.limited`.",
       "type": "object",
       "additionalProperties": false,
@@ -394,7 +406,7 @@
               "model": { "type": "string", "minLength": 1 },
               "promptVersion": { "type": "string", "minLength": 1 },
               "fooledRate": { "type": "number", "minimum": 0, "maximum": 1 },
-              "n": { "type": "integer", "minimum": 1 }
+              "n": { "type": "integer", "minimum": 50 }
             }
           }
         }

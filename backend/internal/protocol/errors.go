@@ -1,6 +1,9 @@
 package protocol
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // ErrorCode is an `area.snake_case` code sent in `error` and `message_rejected`. User-facing text for each code is
 // in docs/protocol.md; a test fails if one is missing there or in the schema.
@@ -17,16 +20,20 @@ const (
 	ErrChatTooLong        ErrorCode = "chat.too_long"
 	ErrVoteTooEarly       ErrorCode = "vote.too_early"
 	ErrVoteAlreadyCast    ErrorCode = "vote.already_cast"
+	ErrLeaveTooEarly      ErrorCode = "leave.too_early"
 	ErrReportWindowClosed ErrorCode = "report.window_closed"
 	ErrAgeNotConfirmed    ErrorCode = "age.not_confirmed"
 )
 
-// ErrorCodes lists every code, in schema order.
-var ErrorCodes = []ErrorCode{
+// errorCodes lists every code, in schema order.
+var errorCodes = []ErrorCode{
 	ErrServerBusy, ErrServerAICapacity, ErrRateLimited, ErrProtocolInvalid, ErrSessionExpired,
 	ErrChatBlockedContent, ErrChatTooFast, ErrChatTooLong, ErrVoteTooEarly, ErrVoteAlreadyCast,
-	ErrReportWindowClosed, ErrAgeNotConfirmed,
+	ErrLeaveTooEarly, ErrReportWindowClosed, ErrAgeNotConfirmed,
 }
+
+// AllErrorCodes returns a fresh copy of every error code, in schema order.
+func AllErrorCodes() []ErrorCode { return slices.Clone(errorCodes) }
 
 // Error is what Decode returns for a frame it refuses.
 //

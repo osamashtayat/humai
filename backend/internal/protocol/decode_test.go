@@ -27,6 +27,7 @@ func TestDecode(t *testing.T) {
 		{name: "find_session", frame: `{"type":"find_session","ageConfirmed":true}`},
 		{name: "find_session without age", frame: `{"type":"find_session"}`, code: ErrAgeNotConfirmed},
 		{name: "find_session age false", frame: `{"type":"find_session","ageConfirmed":false}`, code: ErrAgeNotConfirmed},
+		{name: "find_session age null", frame: `{"type":"find_session","ageConfirmed":null}`, code: ErrProtocolInvalid},
 		{name: "find_session age as string", frame: `{"type":"find_session","ageConfirmed":"true"}`, code: ErrProtocolInvalid},
 		{name: "cancel_search", frame: `{"type":"cancel_search"}`},
 		{name: "chat_message", frame: `{"type":"chat_message","clientMsgId":"c1","text":"hi"}`},
@@ -43,6 +44,11 @@ func TestDecode(t *testing.T) {
 			code: ErrChatTooLong, msgID: "c9", goOnly: true},
 		{name: "chat_message empty text", frame: `{"type":"chat_message","clientMsgId":"c1","text":""}`, code: ErrProtocolInvalid, msgID: "c1"},
 		{name: "chat_message whitespace only", frame: `{"type":"chat_message","clientMsgId":"c1","text":" \n\t "}`, code: ErrProtocolInvalid, msgID: "c1", goOnly: true},
+		{name: "chat_message control char NUL", frame: `{"type":"chat_message","clientMsgId":"c1","text":"hi\u0000there"}`, code: ErrProtocolInvalid, msgID: "c1", goOnly: true},
+		{name: "chat_message control char ESC", frame: `{"type":"chat_message","clientMsgId":"c1","text":"hi\u001b[31m"}`, code: ErrProtocolInvalid, msgID: "c1", goOnly: true},
+		{name: "chat_message BiDi override", frame: `{"type":"chat_message","clientMsgId":"c1","text":"hi\u202ethere"}`, code: ErrProtocolInvalid, msgID: "c1", goOnly: true},
+		{name: "chat_message Zalgo combining marks", frame: `{"type":"chat_message","clientMsgId":"c1","text":"x` + strings.Repeat("\u0301", MaxCombiningMarks+1) + `"}`, code: ErrProtocolInvalid, msgID: "c1", goOnly: true},
+		{name: "chat_message normal emoji and accents", frame: `{"type":"chat_message","clientMsgId":"c1","text":"café 👋🏽 ok"}`},
 		{name: "chat_message missing text", frame: `{"type":"chat_message","clientMsgId":"c1"}`, code: ErrProtocolInvalid, msgID: "c1"},
 		{name: "chat_message missing clientMsgId", frame: `{"type":"chat_message","text":"hi"}`, code: ErrProtocolInvalid},
 		{name: "chat_message bad clientMsgId", frame: `{"type":"chat_message","clientMsgId":"a b","text":"hi"}`, code: ErrProtocolInvalid},
@@ -56,10 +62,16 @@ func TestDecode(t *testing.T) {
 		{name: "typing bad state", frame: `{"type":"typing","state":"paused"}`, code: ErrProtocolInvalid},
 		{name: "request_vote", frame: `{"type":"request_vote"}`},
 		{name: "request_vote with payload", frame: `{"type":"request_vote","now":true}`, code: ErrProtocolInvalid},
+		{name: "leave_session", frame: `{"type":"leave_session"}`},
+		{name: "leave_session with payload", frame: `{"type":"leave_session","now":true}`, code: ErrProtocolInvalid},
 		{name: "submit_guess", frame: `{"type":"submit_guess","guess":"human"}`},
 		{name: "submit_guess bad value", frame: `{"type":"submit_guess","guess":"robot"}`, code: ErrProtocolInvalid},
-		{name: "resume", frame: `{"type":"resume","token":"rt_Q2hhdEJ1YmJsZTEy"}`},
-		{name: "resume short token", frame: `{"type":"resume","token":"abc"}`, code: ErrProtocolInvalid},
+		{name: "resume", frame: `{"type":"resume","token":"rt_Q2hhdEJ1YmJsZTEy","lastSeq":6}`},
+		{name: "resume lastSeq zero", frame: `{"type":"resume","token":"rt_Q2hhdEJ1YmJsZTEy","lastSeq":0}`},
+		{name: "resume missing lastSeq", frame: `{"type":"resume","token":"rt_Q2hhdEJ1YmJsZTEy"}`, code: ErrProtocolInvalid},
+		{name: "resume null lastSeq", frame: `{"type":"resume","token":"rt_Q2hhdEJ1YmJsZTEy","lastSeq":null}`, code: ErrProtocolInvalid},
+		{name: "resume negative lastSeq", frame: `{"type":"resume","token":"rt_Q2hhdEJ1YmJsZTEy","lastSeq":-1}`, code: ErrProtocolInvalid},
+		{name: "resume short token", frame: `{"type":"resume","token":"abc","lastSeq":0}`, code: ErrProtocolInvalid},
 		{name: "report", frame: `{"type":"report","reason":"spam"}`},
 		{name: "report free text", frame: `{"type":"report","reason":"he was rude"}`, code: ErrProtocolInvalid},
 		{name: "unknown type", frame: `{"type":"match_found"}`, code: ErrProtocolInvalid},
@@ -114,4 +126,16 @@ func TestDecode(t *testing.T) {
 func jsonOK(s string) bool {
 	var v any
 	return json.Unmarshal([]byte(s), &v) == nil
+}
+
+func TestEncodeGuards(t *testing.T) {
+	if _, err := Encode(0, Searching{}); err == nil {
+		t.Error("Encode(0, Searching{}) succeeded, want error for seq == 0")
+	}
+	if _, err := Encode(1, nil); err == nil {
+		t.Error("Encode(1, nil) succeeded, want error for nil event")
+	}
+	if _, err := EncodeClient(nil); err == nil {
+		t.Error("EncodeClient(nil) succeeded, want error for nil event")
+	}
 }

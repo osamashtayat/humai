@@ -23,13 +23,13 @@ what the schema can't say. Background and reasons: [plan.md §2](plan.md), owner
 |---|---|---|
 | Inbound frame size | ≤ 1024 bytes (`MaxFrameBytes`) | `error{protocol.invalid}` |
 | Chat text size | ≤ 512 bytes of UTF-8 **after NFC normalization** (`MaxTextBytes`) | `message_rejected{chat.too_long}` |
-| Chat text content | not empty and not only whitespace | `message_rejected{protocol.invalid}` |
+| Chat text content | not empty/whitespace-only; no control chars, BiDi override/isolate chars, or > 3 consecutive combining marks (Zalgo) | `message_rejected{protocol.invalid}` |
 | JSON | valid UTF-8, one value, no duplicate keys, keys match case exactly | `error{protocol.invalid}` |
 
 The schema's `maxLength: 512` on `text` counts characters, so it's only an upper bound; the byte rule above is the real
 limit. The frontend checks the same numbers before sending (`new TextEncoder().encode(text.normalize('NFC')).length`).
 Escaping can push a frame past 1 KB even when the text fits (512 bytes of `"` escape to 1024), so the client checks the
-encoded frame too. The server stores the NFC form: what the partner sees is the normalized text.
+encoded frame too. The server normalizes to NFC before relaying: what the partner sees is the normalized text.
 
 `Decode` rejects unknown `type`s, unknown or mis-cased fields, wrong value types and trailing data. When a
 `chat_message` parses but breaks a text rule, the server answers `message_rejected` with its `clientMsgId`; any other
@@ -43,9 +43,10 @@ refusal is `error`.
 | `cancel_search` | `{}` | while searching |
 | `chat_message` | `{ clientMsgId, text }` | during the round. A retry with the same `clientMsgId` is acked again, never delivered twice |
 | `typing` | `{ state: "start" \| "stop" }` | client throttles; the server normalizes before relaying |
-| `request_vote` | `{}` | early guess: after `earliestGuessAt` **and** 2 messages from each side (D11), else `vote.too_early`. Locks only your chat (D2) |
+| `request_vote` | `{}` | early guess: after `earliestGuessAt` (45 s) **and** 2 accepted messages from each side (D11), else `vote.too_early`. Locks only your chat (D2) |
+| `leave_session` | `{}` | skip/leave after 45 s (no message-count gate, D13), else `leave.too_early`. Ends your round with no reveal; partner gets `partner_left` |
 | `submit_guess` | `{ guess: "human" \| "ai" }` | once per round, before `voteEndsAt` (`vote.already_cast`) |
-| `resume` | `{ token }` | after a dropped connection, within the 15 s grace; `session.expired` after it |
+| `resume` | `{ token, lastSeq }` | after a dropped connection, within the 15 s grace; replays only `seq > lastSeq`; `session.expired` after grace or if the gap exceeds the replay ring |
 | `report` | `{ reason: "harassment" \| "sexual" \| "hate" \| "spam" \| "other" }` | during the round or up to 60 s after the reveal (D6), else `report.window_closed`. No free text |
 
 ## Server → client
@@ -82,8 +83,9 @@ this table drift apart. The frontend copies the text into `src/shared/protocol/m
 | `chat.blocked_content` | That message can't be sent. | `message_rejected` |
 | `chat.too_fast` | Slow down a little. | `message_rejected` |
 | `chat.too_long` | That message is too long. | `message_rejected` |
-| `vote.too_early` | You can guess after 20 seconds and two messages each. | `error` |
+| `vote.too_early` | You can guess after 45 seconds and two messages each. | `error` |
 | `vote.already_cast` | You've already voted. | `error` |
+| `leave.too_early` | You can skip after 45 seconds. | `error` |
 | `report.window_closed` | It's too late to report this chat. | `error` |
 | `age.not_confirmed` | Please confirm you're 18 or older to play. | `error` |
 

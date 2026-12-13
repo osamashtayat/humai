@@ -11,4 +11,6 @@ const (
 	// MinTokenLen and MaxTokenLen bound a resume token.
 	MinTokenLen = 16
 	MaxTokenLen = 128
+	// MaxCombiningMarks caps consecutive combining marks (Mn/Me) to block Zalgo text.
+	MaxCombiningMarks = 3
 )

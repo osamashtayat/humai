@@ -195,13 +195,14 @@ var (
 		ChatMessage{ClientMsgID: "c-1", Text: "hi 👋 <script>&"},
 		Typing{State: TypingStop},
 		RequestVote{},
+		LeaveSession{},
 		SubmitGuess{Guess: GuessHuman},
-		Resume{Token: "0123456789abcdef"},
+		Resume{Token: "0123456789abcdef", LastSeq: 6},
 		Report{Reason: ReportOther},
 	}
 	goServerExamples = []ServerEvent{
 		Searching{},
-		MatchFound{RoundID: "r1", ServerNow: 1, EndsAt: 120001, EarliestGuessAt: 20001, ResumeToken: "0123456789abcdef"},
+		MatchFound{RoundID: "r1", ServerNow: 1, EndsAt: 120001, EarliestGuessAt: 45001, ResumeToken: "0123456789abcdef"},
 		PartnerChatMessage{ID: "m1", Text: "yo", At: 5},
 		MessageAck{ClientMsgID: "c-1", ID: "m2", At: 6},
 		MessageRejected{ClientMsgID: "c-2", Code: ErrChatBlockedContent},
@@ -273,7 +274,7 @@ func TestContract_GoExamplesValidate(t *testing.T) {
 	}
 
 	for _, s := range goStatsExamples {
-		out, err := json.Marshal(s)
+		out, err := EncodeStats(s)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -281,13 +282,25 @@ func TestContract_GoExamplesValidate(t *testing.T) {
 			t.Errorf("StatsResponse %s fails the schema: %v", out, err)
 		}
 	}
+
+	// Small model cells (n < 50) must be rejected by the schema.
+	small := goStatsExamples[1]
+	small.Models = []ModelStats{{Model: "m", PromptVersion: "partner.v2", FooledRate: 0.5, N: MinModelStatsN - 1}}
+	out, err := EncodeStats(small)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if validate(t, stats, out) == nil {
+		t.Errorf("schema accepts StatsResponse model cell with n = %d (< %d)", MinModelStatsN-1, MinModelStatsN)
+	}
 }
 
 func TestContract_ErrorCodes(t *testing.T) {
 	doc, _ := loadSchema(t)
 	want := doc.Defs["ErrorCode"].Enum
-	got := make([]string, len(ErrorCodes))
-	for i, c := range ErrorCodes {
+	codes := AllErrorCodes()
+	got := make([]string, len(codes))
+	for i, c := range codes {
 		got[i] = string(c)
 	}
 	if !slices.Equal(got, want) {
@@ -298,7 +311,7 @@ func TestContract_ErrorCodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range ErrorCodes {
+	for _, c := range codes {
 		// A table row: | `code` | user text | ... with non-empty text.
 		row := ""
 		for line := range strings.Lines(string(md)) {
