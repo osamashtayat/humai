@@ -56,8 +56,9 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	// Anonymous round outcomes (BE-14): rooms record, the writer batches into SQLite on its own goroutine.
 	var outcomes session.Recorder // nil with ANALYTICS_DB=off: nothing is recorded
 	var writer *analytics.Writer
+	var db *analytics.DB // nil with ANALYTICS_DB=off: /api/stats answers with zero counts
 	if cfg.AnalyticsDB != "" {
-		db, err := analytics.Open(ctx, cfg.AnalyticsDB)
+		db, err = analytics.Open(ctx, cfg.AnalyticsDB)
 		if err != nil {
 			return err
 		}
@@ -67,6 +68,9 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		defer writer.Close(context.Background()) // an early return still stops it; after the flush hook it's a no-op
 		outcomes = writer
 	}
+	stats := analytics.NewStats(db, analytics.StatsOptions{Logger: logger}) // BE-15: 30 s cache, single-flight refresh
+	defer stats.Wait()                                                      // before db.Close: no query left running
+	srv.handleTimed("GET /api/stats", stats)
 
 	// Lobby → matchmaker → rooms (BE-04, BE-05). The lobby is the matchmaker's sink and the matchmaker is the lobby's
 	// queue, so one is built first and handed the other.
@@ -76,6 +80,8 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		Logger:    logger,
 		Moderator: filter,
 		Outcomes:  outcomes,
+		// reveal_result's globalAccuracy: the cached value, never a query on a room goroutine.
+		GlobalAccuracy: stats.GlobalAccuracy,
 		// BE-07: the scripted fake bot plays every AI round, whatever AI_PROVIDER says. BE-11 swaps in the LLM driver.
 		NewBot: func(seed uint64) session.Bot { return bot.NewFake(seed) },
 	})
