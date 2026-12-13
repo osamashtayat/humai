@@ -165,13 +165,13 @@ func New(cfg Config, sink Sink) *Matchmaker {
 		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 	}
 	return &Matchmaker{
-		sink:     sink,
-		inbox:    make(chan op, inboxSize),
-		expire:   make(chan *waiting, inboxSize),
-		done:     make(chan struct{}),
-		cfg:      cfg,
-		rng:      rng,
-		byID:     make(map[uint64]*list.Element),
+		sink:       sink,
+		inbox:      make(chan op, inboxSize),
+		expire:     make(chan *waiting, inboxSize),
+		done:       make(chan struct{}),
+		cfg:        cfg,
+		rng:        rng,
+		byID:       make(map[uint64]*list.Element),
 		pairWaits:  histogram{samples: make([]time.Duration, 0, histogramSize)},
 		shownWaits: histogram{samples: make([]time.Duration, 0, histogramSize)},
 	}
