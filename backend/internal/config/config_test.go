@@ -1,0 +1,144 @@
+package config
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"log/slog"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func env(kv map[string]string) func(string) string {
+	return func(k string) string { return kv[k] }
+}
+
+func TestLoadDefaults(t *testing.T) {
+	cfg, err := Load(env(nil))
+	if err != nil {
+		t.Fatalf("Load with empty env: %v", err)
+	}
+	want := Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, ShutdownGrace: 150 * time.Second, AIProvider: AIProviderFake}
+	if cfg != want {
+		t.Fatalf("defaults = %+v, want %+v", cfg, want)
+	}
+}
+
+func TestLoad(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     map[string]string
+		check   func(t *testing.T, c Config)
+		wantErr []string // substrings, each must appear
+	}{
+		{name: "addr with host", env: map[string]string{KeyHTTPAddr: "127.0.0.1:9000"},
+			check: func(t *testing.T, c Config) { eq(t, c.HTTPAddr, "127.0.0.1:9000") }},
+		{name: "addr trimmed", env: map[string]string{KeyHTTPAddr: "  :9001 "},
+			check: func(t *testing.T, c Config) { eq(t, c.HTTPAddr, ":9001") }},
+		{name: "addr without port", env: map[string]string{KeyHTTPAddr: "localhost"}, wantErr: []string{KeyHTTPAddr}},
+		{name: "addr bad port", env: map[string]string{KeyHTTPAddr: ":http"}, wantErr: []string{KeyHTTPAddr}},
+		{name: "addr port too big", env: map[string]string{KeyHTTPAddr: ":70000"}, wantErr: []string{KeyHTTPAddr}},
+		{name: "log level debug", env: map[string]string{KeyLogLevel: "DEBUG"},
+			check: func(t *testing.T, c Config) { eq(t, c.LogLevel, slog.LevelDebug) }},
+		{name: "log level bad", env: map[string]string{KeyLogLevel: "loud"}, wantErr: []string{KeyLogLevel}},
+		{name: "grace", env: map[string]string{KeyShutdownGrace: "30s"},
+			check: func(t *testing.T, c Config) { eq(t, c.ShutdownGrace, 30*time.Second) }},
+		{name: "grace not a duration", env: map[string]string{KeyShutdownGrace: "150"}, wantErr: []string{KeyShutdownGrace}},
+		{name: "grace zero", env: map[string]string{KeyShutdownGrace: "0s"}, wantErr: []string{KeyShutdownGrace}},
+		{name: "grace too long", env: map[string]string{KeyShutdownGrace: "1h"}, wantErr: []string{KeyShutdownGrace}},
+		{name: "provider fake explicit", env: map[string]string{KeyAIProvider: "Fake"},
+			check: func(t *testing.T, c Config) { eq(t, c.AIProvider, AIProviderFake) }},
+		{name: "provider unknown", env: map[string]string{KeyAIProvider: "openai"}, wantErr: []string{KeyAIProvider}},
+		{name: "live with both keys", env: map[string]string{KeyAIProvider: "live", KeyAnthropicAPIKey: "a", KeyOpenRouterAPIKey: "o"},
+			check: func(t *testing.T, c Config) { eq(t, c.AIProvider, AIProviderLive) }},
+		{name: "live without keys", env: map[string]string{KeyAIProvider: "live"},
+			wantErr: []string{KeyAnthropicAPIKey, KeyOpenRouterAPIKey}},
+		{name: "every problem reported", env: map[string]string{KeyHTTPAddr: "x", KeyLogLevel: "x", KeyShutdownGrace: "x", KeyAIProvider: "x"},
+			wantErr: []string{KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := Load(env(tt.env))
+			if len(tt.wantErr) > 0 {
+				if err == nil {
+					t.Fatalf("Load succeeded with %+v, want an error naming %v", cfg, tt.wantErr)
+				}
+				for _, s := range tt.wantErr {
+					if !strings.Contains(err.Error(), s) {
+						t.Errorf("error %q does not name %s", err, s)
+					}
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			tt.check(t, cfg)
+		})
+	}
+}
+
+func TestErrorsAndLogsHideSecrets(t *testing.T) {
+	const secret = "sk-very-secret"
+	_, err := Load(env(map[string]string{KeyAIProvider: "live", KeyAnthropicAPIKey: secret, KeyShutdownGrace: "bad"}))
+	if err == nil || strings.Contains(err.Error(), secret) {
+		t.Fatalf("error must exist and not contain the key: %v", err)
+	}
+	cfg, err := Load(env(map[string]string{KeyAIProvider: "live", KeyAnthropicAPIKey: secret, KeyOpenRouterAPIKey: secret}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	slog.New(slog.NewJSONHandler(&buf, nil)).Info("config", "config", cfg)
+	if strings.Contains(buf.String(), secret) {
+		t.Fatalf("logged config contains a secret: %s", buf.String())
+	}
+	var line map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &line); err != nil {
+		t.Fatal(err)
+	}
+	if got := line["config"].(map[string]any)["anthropicKeySet"]; got != true {
+		t.Fatalf("anthropicKeySet = %v, want true", got)
+	}
+}
+
+// TestEnvExampleListsEveryKey keeps .env.example and Keys in step.
+func TestEnvExampleListsEveryKey(t *testing.T) {
+	f, err := os.Open("../../../.env.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var listed []string
+	s := bufio.NewScanner(f)
+	for s.Scan() {
+		line := strings.TrimSpace(s.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			t.Fatalf(".env.example line %q has no =", line)
+		}
+		if value != "" {
+			t.Errorf(".env.example: %s must have an empty value", key)
+		}
+		listed = append(listed, key)
+	}
+	if err := s.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(listed, Keys) {
+		t.Fatalf(".env.example keys = %v, want %v (same order)", listed, Keys)
+	}
+}
+
+func eq[T comparable](t *testing.T, got, want T) {
+	t.Helper()
+	if got != want {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}

@@ -1,0 +1,70 @@
+// Package obs holds the server's observability setup: the JSON logger and, later, /metrics and pprof (BE-19).
+package obs
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"strings"
+)
+
+// Redacted replaces the value of any attribute whose key could carry player text.
+const Redacted = "[redacted]"
+
+// forbiddenKeys are attribute keys that must never reach a log line with a value (AGENTS.md: never log player
+// message text). Matching ignores case. slog's own message key is "msg", which is not on this list.
+var forbiddenKeys = map[string]bool{
+	"text":    true,
+	"message": true,
+	"content": true,
+	"body":    true,
+}
+
+// NewLogger returns the server logger: slog JSON to w at level, behind the text guard.
+func NewLogger(w io.Writer, level slog.Leveler) *slog.Logger {
+	return slog.New(NewGuard(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})))
+}
+
+// NewGuard wraps h so that attributes named like player text (text, message, content, body; any case, at any
+// group depth, including attributes added with With) are logged as Redacted. It's the last line of defence:
+// code must not pass player text to a logger at all.
+func NewGuard(h slog.Handler) slog.Handler { return guard{h} }
+
+type guard struct{ inner slog.Handler }
+
+func (g guard) Enabled(ctx context.Context, l slog.Level) bool { return g.inner.Enabled(ctx, l) }
+
+func (g guard) Handle(ctx context.Context, r slog.Record) error {
+	clean := slog.NewRecord(r.Time, r.Level, r.Message, r.PC)
+	r.Attrs(func(a slog.Attr) bool {
+		clean.AddAttrs(scrub(a))
+		return true
+	})
+	return g.inner.Handle(ctx, clean)
+}
+
+func (g guard) WithAttrs(attrs []slog.Attr) slog.Handler {
+	clean := make([]slog.Attr, len(attrs))
+	for i, a := range attrs {
+		clean[i] = scrub(a)
+	}
+	return guard{g.inner.WithAttrs(clean)}
+}
+
+func (g guard) WithGroup(name string) slog.Handler { return guard{g.inner.WithGroup(name)} }
+
+func scrub(a slog.Attr) slog.Attr {
+	if forbiddenKeys[strings.ToLower(a.Key)] {
+		return slog.String(a.Key, Redacted)
+	}
+	v := a.Value.Resolve()
+	if v.Kind() != slog.KindGroup {
+		return slog.Attr{Key: a.Key, Value: v}
+	}
+	group := v.Group()
+	clean := make([]slog.Attr, len(group))
+	for i, ga := range group {
+		clean[i] = scrub(ga)
+	}
+	return slog.Attr{Key: a.Key, Value: slog.GroupValue(clean...)}
+}

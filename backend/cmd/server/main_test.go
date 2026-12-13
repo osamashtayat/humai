@@ -1,0 +1,198 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/osamashtayat/humai/backend/internal/config"
+)
+
+func testConfig(grace time.Duration) config.Config {
+	cfg, err := config.Load(func(string) string { return "" })
+	if err != nil {
+		panic(err)
+	}
+	cfg.ShutdownGrace = grace
+	return cfg
+}
+
+func startServer(t *testing.T, s *server) (url string, cancel context.CancelFunc, done <-chan error) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	errc := make(chan error, 1)
+	go func() { errc <- s.serve(ctx, ln) }()
+	t.Cleanup(cancel)
+	return "http://" + ln.Addr().String(), cancel, errc
+}
+
+func health(t *testing.T, url string) (int, string) {
+	t.Helper()
+	resp, err := http.Get(url + "/healthz")
+	if err != nil {
+		t.Fatalf("GET /healthz: %v", err)
+	}
+	defer resp.Body.Close()
+	var body struct{ Status string }
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, body.Status
+}
+
+func TestHealthz(t *testing.T) {
+	url, _, _ := startServer(t, newServer(testConfig(time.Second), slog.New(slog.DiscardHandler)))
+	if code, status := health(t, url); code != 200 || status != "ok" {
+		t.Fatalf("healthz = %d %q, want 200 ok", code, status)
+	}
+	resp, err := http.Post(url+"/healthz", "text/plain", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("POST /healthz = %d, want 405", resp.StatusCode)
+	}
+}
+
+// TestShutdownOrder checks plan §3.5: stop admitting, drain while still serving (healthz says draining), close HTTP,
+// then flush, and a clean exit.
+func TestShutdownOrder(t *testing.T) {
+	s := newServer(testConfig(5*time.Second), slog.New(slog.DiscardHandler))
+	var mu sync.Mutex
+	var order []string
+	record := func(name string) { mu.Lock(); order = append(order, name); mu.Unlock() }
+
+	url := ""
+	s.onStopAdmitting("matchmaker", func(context.Context) error { record("stop"); return nil })
+	s.onDrain("rooms", func(context.Context) error {
+		// Players can still reach the server (to resume) while rooms drain, and the proxy is told to stop routing.
+		if code, status := health(t, url); code != 503 || status != "draining" {
+			t.Errorf("healthz while draining = %d %q, want 503 draining", code, status)
+		}
+		record("drain")
+		return nil
+	})
+	s.onFlush("analytics", func(context.Context) error {
+		if _, err := http.Get(url + "/healthz"); err == nil {
+			t.Error("listener still open during flush")
+		}
+		record("flush")
+		return nil
+	})
+
+	u, cancel, done := startServer(t, s)
+	url = u
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("serve returned %v, want nil", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("shutdown did not finish")
+	}
+	if want := []string{"stop", "drain", "flush"}; !slices.Equal(order, want) {
+		t.Fatalf("order = %v, want %v", order, want)
+	}
+}
+
+// TestShutdownGraceBoundsDrain: a room that never finishes is cut off at SHUTDOWN_GRACE, and the error is reported.
+func TestShutdownGraceBoundsDrain(t *testing.T) {
+	s := newServer(testConfig(50*time.Millisecond), slog.New(slog.DiscardHandler))
+	s.onDrain("rooms", func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() })
+	flushed := false
+	s.onFlush("analytics", func(context.Context) error { flushed = true; return nil })
+
+	_, cancel, done := startServer(t, s)
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "rooms") {
+			t.Fatalf("serve returned %v, want the drain deadline naming rooms", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("drain was not bounded by the grace")
+	}
+	if !flushed {
+		t.Fatal("flush skipped after a failed drain")
+	}
+}
+
+func TestRunFailsFastOnBadConfig(t *testing.T) {
+	err := run(context.Background(), func(k string) string {
+		if k == config.KeyShutdownGrace {
+			return "soon"
+		}
+		return ""
+	}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), config.KeyShutdownGrace) {
+		t.Fatalf("run = %v, want an error naming %s", err, config.KeyShutdownGrace)
+	}
+}
+
+// TestSIGTERM runs the real main in a child process: it starts with defaults (address overridden to a free port),
+// serves /healthz, and exits 0 on SIGTERM.
+func TestSIGTERM(t *testing.T) {
+	if os.Getenv("HUMAI_TEST_MAIN") == "1" {
+		main()
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestSIGTERM$")
+	cmd.Env = append(os.Environ(), "HUMAI_TEST_MAIN=1", "HTTP_ADDR=127.0.0.1:0", "SHUTDOWN_GRACE=1s")
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+
+	lines := bufio.NewScanner(stdout)
+	var addr string
+	for addr == "" && lines.Scan() {
+		var line struct{ Msg, Addr string }
+		if json.Unmarshal(lines.Bytes(), &line) == nil && line.Msg == "server starting" {
+			addr = line.Addr
+		}
+	}
+	if addr == "" {
+		t.Fatal("no 'server starting' log line with an addr")
+	}
+	go func() { _, _ = io.Copy(io.Discard, stdout) }()
+
+	if code, _ := health(t, "http://"+addr); code != 200 {
+		t.Fatalf("healthz = %d", code)
+	}
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	select {
+	case err := <-exited:
+		if err != nil {
+			t.Fatalf("server exited with %v, want 0", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("server did not exit after SIGTERM")
+	}
+}
