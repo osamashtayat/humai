@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/osamashtayat/humai/backend/internal/config"
 	"github.com/osamashtayat/humai/backend/internal/obs"
@@ -50,6 +51,21 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	srv.handle("GET /ws", sockets)
 	srv.onStopAdmitting("ws", sockets.StopAdmitting)
 	srv.onFlush("ws", sockets.Close) // after the rooms drained: close what's left with 1001
+
+	// Metrics (BE-19). Each feature registers its own numbers here as it lands, from its Stats() or counters:
+	//   ws: humai_connections_open, humai_rejected_messages_total{code}   matchmaker: humai_queue_length,
+	//   humai_rounds_total{partner}, humai_ai_share_real   rooms: humai_rooms_open{kind}   ai: humai_llm_calls_total{model},
+	//   humai_llm_failovers_total{model}, humai_llm_breaker_open{model}   budget: humai_ai_spend_usd_today
+	//   analytics: humai_analytics_dropped_total
+	metrics := obs.NewRegistry()
+	obs.RegisterRuntime(metrics, time.Now())
+	metrics.GaugeFunc("humai_connections_open", "Open game WebSockets.", func() float64 { return float64(sockets.Open()) })
+	metrics.GaugeFunc("humai_draining", "1 while the server is shutting down.", func() float64 {
+		if srv.draining.Load() {
+			return 1
+		}
+		return 0
+	})
 	// Later tasks register here, in this order of shutdown:
 	//   srv.onStopAdmitting("matchmaker", mm.StopAdmitting)  // BE-04: new find_session → server.busy
 	//   srv.onDrain("rooms", rooms.Wait)                      // BE-05: running rounds finish, up to SHUTDOWN_GRACE
@@ -58,6 +74,15 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	ln, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.HTTPAddr, err)
+	}
+	if cfg.MetricsAddr != "" { // after the public listener, so a failed listen leaves nothing running
+		stopAdmin, err := serveAdmin(cfg.MetricsAddr, metrics, logger)
+		if err != nil {
+			ln.Close()
+			return err
+		}
+		// Registered after every other flush hook (they're added above), so /metrics watches the whole drain.
+		srv.onFlush("admin", stopAdmin)
 	}
 	logger.Info("server starting", "config", cfg, "addr", ln.Addr().String())
 	return srv.serve(ctx, ln)

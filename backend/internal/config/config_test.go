@@ -24,7 +24,7 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatalf("Load with empty env: %v", err)
 	}
 	want := Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, ShutdownGrace: 150 * time.Second, AIProvider: AIProviderFake,
-		MaxConcurrentUsers: 12000, MaxConnsPerIP: 3, AITargetShare: 0.5}
+		MaxConcurrentUsers: 12000, MaxConnsPerIP: 3, AITargetShare: 0.5, MetricsAddr: "127.0.0.1:9090"}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("defaults = %+v, want %+v", cfg, want)
 	}
@@ -84,6 +84,12 @@ func TestLoad(t *testing.T) {
 		{name: "target share out of range", env: map[string]string{KeyAITargetShare: "50"}, wantErr: []string{KeyAITargetShare}},
 		{name: "target share NaN", env: map[string]string{KeyAITargetShare: "NaN"}, wantErr: []string{KeyAITargetShare}},
 		{name: "target share not a number", env: map[string]string{KeyAITargetShare: "half"}, wantErr: []string{KeyAITargetShare}},
+		{name: "metrics addr", env: map[string]string{KeyMetricsAddr: "10.0.0.2:9100"},
+			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "10.0.0.2:9100") }},
+		{name: "metrics off", env: map[string]string{KeyMetricsAddr: "OFF"},
+			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "") }},
+		{name: "metrics on the public port", env: map[string]string{KeyMetricsAddr: ":8080"}, wantErr: []string{KeyMetricsAddr}},
+		{name: "metrics addr bad", env: map[string]string{KeyMetricsAddr: "9090"}, wantErr: []string{KeyMetricsAddr}},
 		{name: "every problem reported", env: map[string]string{KeyHTTPAddr: "x", KeyLogLevel: "x", KeyShutdownGrace: "x", KeyAIProvider: "x"},
 			wantErr: []string{KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider}},
 	}
