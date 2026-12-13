@@ -216,7 +216,7 @@ D1–D12, ADR-0001.
   the sets of types match; decode table tests incl. malformed JSON and limits.
 - **Docs:** `docs/protocol.md` (events, error codes with user-facing text, limits, versioning rule).
 
-### BE-02 — Server skeleton: config, logging, health, shutdown · `Todo`
+### BE-02 — Server skeleton: config, logging, health, shutdown · `Done (PR #11)`
 - **Objective:** a running `cmd/server` that later tasks plug into.
 - **Deps:** BE-01. **Modules:** `backend/cmd/server/main.go`, `backend/internal/config/`, `backend/internal/obs/`.
 - **Scope:** in: `config.Load()` from env with validation that fails at startup with a clear message (every key in
