@@ -27,15 +27,19 @@ export interface UseGameOptions {
 }
 
 export interface GameActions {
-  find: () => void
+  /** Join the queue. Refused (false) unless the player confirmed they're 18+ (D7) or a round is in progress. */
+  find: (ageConfirmed: boolean) => boolean
   cancelSearch: () => void
   /** Returns why the text can't be sent, or null once it's on its way. */
   sendMessage: (text: string) => TextProblem | null
+  /** Send a pending message again with its clientMsgId; the server acks a repeat without delivering it twice. */
+  retryMessage: (clientMsgId: string) => boolean
   setTyping: (state: TypingState) => void
   requestVote: () => boolean
   leave: () => boolean
   guess: (guess: Guess) => void
-  report: (reason: ReportReason) => void
+  /** False when it couldn't go out now (socket down). */
+  report: (reason: ReportReason) => boolean
   dismiss: () => void
 }
 
@@ -89,7 +93,7 @@ export function useGame(options: UseGameOptions = {}): { state: GameState; actio
   const socket = useGameSocket(
     {
       onEvent: (event) => dispatch({ type: 'server', event, receivedAt: now() }),
-      onStatus: (status) => dispatch({ type: 'connection', status }),
+      onStatus: (status) => dispatch({ type: 'connection', status, now: now() }),
       onLost: () => dispatch({ type: 'connection_lost' }),
     },
     { storage, ...options.socket },
@@ -140,12 +144,17 @@ export function useGame(options: UseGameOptions = {}): { state: GameState; actio
   }, [phase, socket, hiddenLimit])
 
   const { phase: currentPhase } = state
-  const find = useCallback(() => {
-    // Only where the reducer accepts it: a find mid-round would make the socket drop the round.
-    if (currentPhase !== 'landing' && currentPhase !== 'revealed' && currentPhase !== 'error') return
-    dispatch({ type: 'find' })
-    socket.send({ type: 'find_session', ageConfirmed: true })
-  }, [socket, currentPhase])
+  const find = useCallback(
+    (ageConfirmed: boolean) => {
+      if (!ageConfirmed) return false
+      // Only where the reducer accepts it: a find mid-round would make the socket drop the round.
+      if (currentPhase !== 'landing' && currentPhase !== 'revealed' && currentPhase !== 'error') return false
+      dispatch({ type: 'find' })
+      socket.send({ type: 'find_session', ageConfirmed: true })
+      return true
+    },
+    [socket, currentPhase],
+  )
 
   const actions = useMemo<GameActions>(
     () => ({
@@ -160,9 +169,17 @@ export function useGame(options: UseGameOptions = {}): { state: GameState; actio
         const problem = checkText(text, clientMsgId)
         if (problem) return problem
         const normalized = text.normalize('NFC')
-        dispatch({ type: 'send_message', clientMsgId, text: normalized })
+        dispatch({ type: 'send_message', clientMsgId, text: normalized, now: now() })
         socket.send({ type: 'chat_message', clientMsgId, text: normalized })
         return null
+      },
+      retryMessage: (clientMsgId) => {
+        if (state.phase !== 'chatting') return false
+        const m = state.messages.find((e) => e.from === 'me' && e.clientMsgId === clientMsgId)
+        if (!m || m.from !== 'me' || m.status !== 'pending') return false
+        if (!socket.send({ type: 'chat_message', clientMsgId, text: m.text })) return false
+        dispatch({ type: 'retry_message', clientMsgId, now: now() })
+        return true
       },
       setTyping: (typing) => {
         if (state.phase === 'chatting') socket.send({ type: 'typing', state: typing })
@@ -179,9 +196,7 @@ export function useGame(options: UseGameOptions = {}): { state: GameState; actio
         dispatch({ type: 'submit_guess', guess })
         socket.send({ type: 'submit_guess', guess })
       },
-      report: (reason) => {
-        socket.send({ type: 'report', reason })
-      },
+      report: (reason) => socket.send({ type: 'report', reason }),
       dismiss: () => dispatch({ type: 'dismiss' }),
     }),
     // newId and now are only read when an action runs; tests pass stable functions.

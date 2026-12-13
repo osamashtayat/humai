@@ -9,6 +9,9 @@ import {
   chatRemainingMs,
   gameReducer,
   initialGameState,
+  isUndelivered,
+  canReport,
+  REPORT_WINDOW_MS,
   voteRemainingMs,
 } from './gameReducer'
 
@@ -310,4 +313,47 @@ it('handles every server event type in the schema', () => {
   }
   const tested = new Set([...serverTable.map((r) => r.event.type), 'message_ack', 'message_rejected', 'error'])
   expect([...tested].sort()).toEqual(Object.keys(handled).sort())
+})
+
+describe('undelivered messages', () => {
+  const sent = run(states.chatting, { type: 'send_message', clientMsgId: 'c1', text: 'hi', now: 1_000 })
+
+  it('stamps the client send time and flags a pending message once the ack is overdue', () => {
+    const [entry] = sent.messages
+    expect(entry).toMatchObject({ from: 'me', status: 'pending', sentAt: 1_000 })
+    if (!entry) throw new Error('no entry')
+    expect(isUndelivered(entry, 10_999, 10_000)).toBe(false)
+    expect(isUndelivered(entry, 11_000, 10_000)).toBe(true)
+  })
+
+  it('restarts the wait on a retry, and only for a pending message in the chat', () => {
+    const retried = run(sent, { type: 'retry_message', clientMsgId: 'c1', now: 20_000 })
+    expect(retried.messages[0]).toMatchObject({ sentAt: 20_000 })
+    const acked = run(sent, server({ type: 'message_ack', seq: 3, clientMsgId: 'c1', id: 'm1', at: T0 + 1 }))
+    expect(gameReducer(acked, { type: 'retry_message', clientMsgId: 'c1', now: 20_000 })).toBe(acked)
+    expect(gameReducer(sent, { type: 'retry_message', clientMsgId: 'nope', now: 20_000 })).toBe(sent)
+    const acked2 = acked.messages[0]
+    if (!acked2) throw new Error('no entry')
+    expect(isUndelivered(acked2, 99_999, 10_000)).toBe(false)
+  })
+
+  it('restarts the wait when the socket comes back, since it resends pending messages then', () => {
+    const down = run(sent, { type: 'connection', status: 'reconnecting', now: 5_000 })
+    expect(down.messages[0]).toMatchObject({ sentAt: 1_000 })
+    const up = run(down, { type: 'connection', status: 'open', now: 30_000 })
+    expect(up.messages[0]).toMatchObject({ sentAt: 30_000 })
+  })
+})
+
+describe('canReport (D6)', () => {
+  it('is open during the round and for 60 s after the reveal arrived, and closes once reported', () => {
+    expect(canReport(states.chatting, 0)).toBe(true)
+    expect(canReport(states.voting, 0)).toBe(true)
+    const at = states.revealed.revealedAt ?? 0
+    expect(at).toBe(T0 - SKEW)
+    expect(canReport(states.revealed, at + REPORT_WINDOW_MS - 1)).toBe(true)
+    expect(canReport(states.revealed, at + REPORT_WINDOW_MS)).toBe(false)
+    expect(canReport(states.landing, 0)).toBe(false)
+    expect(canReport(run(states.revealed, server({ type: 'report_ack', seq: 9 })), at)).toBe(false)
+  })
 })

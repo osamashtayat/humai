@@ -1,4 +1,5 @@
-// Package obs holds the server's observability setup: the JSON logger and, later, /metrics and pprof (BE-19).
+// Package obs holds the server's observability setup: the JSON logger (log.go), the Prometheus /metrics registry
+// (metrics.go) and the admin listener that serves /metrics and, on loopback only, pprof (admin.go).
 package obs
 
 import (
@@ -13,6 +14,8 @@ const Redacted = "[redacted]"
 
 // forbiddenKeys are attribute keys that must never reach a log line with a value (AGENTS.md: never log player
 // message text). Matching ignores case. slog's own message key is "msg", which is not on this list.
+//
+//archcheck:allow package-state: read-only lookup table, never written
 var forbiddenKeys = map[string]bool{
 	"text":    true,
 	"message": true,

@@ -7,6 +7,7 @@ This file is the single source of truth for every agent (Claude, Codex, Cursor�
 | Read | When |
 |---|---|
 | [docs/plan.md](docs/plan.md) | Always, once: architecture, protocol, matchmaking, AI design, owner decisions D1–D12 (§8) |
+| [docs/architecture.md](docs/architecture.md) | Before editing code: where it goes, what may import what, the named rules the checks enforce |
 | [docs/backlog.md](docs/backlog.md) | Before any task: your task's entry (scope, deps, acceptance) and the lane order |
 | [docs/decisions/](docs/decisions/) | Why things are the way they are (ADRs); ADR-0001 = M0 results |
 | [.claude/](.claude/) | Claude Code: `/do-task <ID>` (one task end to end, §3), `/report` (§4), the read-only `architecture-reviewer` agent, `launch.json` (server :8080, Vite :5173), allowed commands |
@@ -21,6 +22,7 @@ From `backend/`:
 gofmt -l .                       # must print nothing
 go vet ./...
 go test -race ./...
+go run ./cmd/archcheck           # architecture rules in docs/architecture.md (also run by go test)
 go run ./cmd/server              # game server on :8080 (AI_PROVIDER=fake by default; keys in .env.example)
 go run ./cmd/m0probe -fake       # model probe, no network
 go run ./cmd/m0probe             # live: needs ANTHROPIC_API_KEY / OPENROUTER_API_KEY in ../.env (costs money)
@@ -33,14 +35,20 @@ From `frontend/` (Node 22; details in [frontend/README.md](frontend/README.md)):
 npm ci
 npm run protocol:check           # generated protocol types match contracts/ (skips until BE-01)
 npm run typecheck
-npm run lint                     # WebSocket only in src/shared/socket/, MSW only in mocks and tests
+npm run lint                     # layer rules (docs/architecture.md), WebSocket only in src/shared/socket/, MSW only in mocks/tests
 npm test
 npm run build                    # fails on mock code or third-party URLs in dist/
 npm run dev                      # MSW mocks on; VITE_MOCKS=off proxies /ws and /api to the Go server
 ```
 
-CI (`.github/workflows/ci.yml`) runs the backend checks (format, vet, race tests, fake probe run) and the frontend
-checks above on every PR and push to `main`.
+From the repository root:
+
+```bash
+.github/scripts/check-prompt-versions.sh   # fails if a prompts/<name>.vN.md already on main was changed or deleted
+```
+
+CI (`.github/workflows/ci.yml`) runs the backend checks (format, vet, architecture, race tests, fake probe run), the frontend
+checks and the prompt-version check above on every PR and push to `main`.
 
 ## 2. Rules that already apply
 

@@ -27,6 +27,8 @@ export type ChatEntry =
       id?: string
       at?: number
       code?: ErrorCode
+      /** Client clock when it was last sent, to spot one that never gets an ack. */
+      sentAt?: number
     }
   | { from: 'partner'; id: string; text: string; at: number }
 
@@ -57,6 +59,8 @@ export interface GameState {
   roundEnd: { reason: RoundEndReason; voteEndsAt: number } | null
   myGuess: Guess | null
   reveal: Reveal | null
+  /** Client clock when the reveal arrived; the 60 s report window (D6) counts from it. */
+  revealedAt: number | null
   reported: boolean
   /** Accepted message counts from before a reload (the texts aren't kept), for the early-guess rule. */
   carried: { mine: number; partner: number }
@@ -70,10 +74,12 @@ export type GameAction =
   | { type: 'server'; event: ServerEvent; receivedAt: number }
   | { type: 'find' }
   | { type: 'cancel_search' }
-  | { type: 'send_message'; clientMsgId: string; text: string }
+  | { type: 'send_message'; clientMsgId: string; text: string; now?: number }
+  | { type: 'retry_message'; clientMsgId: string; now: number }
   | { type: 'submit_guess'; guess: Guess }
   | { type: 'leave'; now: number }
-  | { type: 'connection'; status: ConnectionStatus }
+  /** `now` (client clock) restarts the ack wait of pending messages, which the socket resends on (re)open. */
+  | { type: 'connection'; status: ConnectionStatus; now?: number }
   | { type: 'connection_lost' }
   | { type: 'afk_ended' }
   | { type: 'dismiss' }
@@ -90,6 +96,7 @@ export const initialGameState: GameState = {
   roundEnd: null,
   myGuess: null,
   reveal: null,
+  revealedAt: null,
   reported: false,
   carried: { mine: 0, partner: 0 },
   error: null,
@@ -188,6 +195,7 @@ function onServer(state: GameState, event: ServerEvent, receivedAt: number): Gam
         ...state,
         phase: 'revealed',
         partnerTyping: false,
+        revealedAt: receivedAt,
         reveal: {
           partner: event.partner,
           yourGuess: event.yourGuess,
@@ -225,8 +233,23 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return {
         ...state,
         notice: null,
-        messages: [...state.messages, { from: 'me', clientMsgId: action.clientMsgId, text: action.text, status: 'pending' }],
+        messages: [
+          ...state.messages,
+          {
+            from: 'me',
+            clientMsgId: action.clientMsgId,
+            text: action.text,
+            status: 'pending',
+            ...(action.now === undefined ? {} : { sentAt: action.now }),
+          },
+        ],
       }
+
+    case 'retry_message': {
+      if (state.phase !== 'chatting') return state
+      const pending = state.messages.some((m) => m.from === 'me' && m.clientMsgId === action.clientMsgId && m.status === 'pending')
+      return pending ? updateOwn(state, action.clientMsgId, { sentAt: action.now }) : state
+    }
 
     case 'submit_guess':
       if (state.phase !== 'voting' || state.myGuess !== null) return state
@@ -237,8 +260,15 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (!canLeave(state, action.now)) return state
       return fresh(state, 'landing')
 
-    case 'connection':
-      return state.connection === action.status ? state : { ...state, connection: action.status }
+    case 'connection': {
+      if (state.connection === action.status) return state
+      const { now } = action
+      if (action.status !== 'open' || now === undefined || !state.messages.some((m) => m.from === 'me' && m.status === 'pending')) {
+        return { ...state, connection: action.status }
+      }
+      const messages = state.messages.map((m) => (m.from === 'me' && m.status === 'pending' ? { ...m, sentAt: now } : m))
+      return { ...state, connection: action.status, messages }
+    }
 
     case 'connection_lost':
       // The socket couldn't come back within the resume grace. While searching there's nothing to lose: start over.
@@ -285,6 +315,21 @@ export function canRequestVote(state: GameState, now: number): boolean {
   if (state.phase !== 'chatting' || !state.round) return false
   const { mine, partner } = acceptedCounts(state)
   return serverNow(state, now) >= state.round.earliestGuessAt && mine >= MIN_MESSAGES_EACH && partner >= MIN_MESSAGES_EACH
+}
+
+/** An own message still waiting for its ack `timeoutMs` after it was (re)sent. */
+export function isUndelivered(entry: ChatEntry, now: number, timeoutMs: number): boolean {
+  return entry.from === 'me' && entry.status === 'pending' && entry.sentAt !== undefined && now - entry.sentAt >= timeoutMs
+}
+
+/** A report is accepted during the round and up to this long after the reveal (D6). */
+export const REPORT_WINDOW_MS = 60_000
+
+/** Whether the player can still report this round (D6). */
+export function canReport(state: GameState, now: number): boolean {
+  if (state.reported) return false
+  if (state.phase === 'chatting' || state.phase === 'voting') return true
+  return state.phase === 'revealed' && state.revealedAt !== null && now - state.revealedAt < REPORT_WINDOW_MS
 }
 
 /** Skip (D13): after `earliestGuessAt` (45 s), no message-count gate. */

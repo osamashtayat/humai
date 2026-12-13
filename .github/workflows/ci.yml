@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (format, vet, tests)
+    name: Backend (format, vet, architecture, tests)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -34,6 +34,9 @@ jobs:
 
       - name: Vet
         run: go vet ./...
+
+      - name: Architecture rules (docs/architecture.md)
+        run: go run ./cmd/archcheck
 
       - name: Tests (race detector)
         run: go test -race ./...
@@ -74,3 +77,16 @@ jobs:
 
       - name: Build (fails on mock code or third-party URLs in dist/)
         run: npm run build
+
+  prompts:
+    name: Prompts (shipped versions unchanged)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: No shipped prompt version changed (prompt-version)
+        # A PR is compared with its base branch, a push to main with the commit before it.
+        run: .github/scripts/check-prompt-versions.sh "${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}"

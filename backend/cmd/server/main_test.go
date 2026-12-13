@@ -172,7 +172,10 @@ func TestSIGTERM(t *testing.T) {
 		return
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestSIGTERM$")
-	cmd.Env = append(os.Environ(), "HUMAI_TEST_MAIN=1", "HTTP_ADDR=127.0.0.1:0", "SHUTDOWN_GRACE=1s")
+	cmd.Env = append(os.Environ(), "HUMAI_TEST_MAIN=1", "HTTP_ADDR=127.0.0.1:0", "SHUTDOWN_GRACE=1s",
+		"METRICS_ADDR=127.0.0.1:0")
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -183,21 +186,54 @@ func TestSIGTERM(t *testing.T) {
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
 
 	lines := bufio.NewScanner(stdout)
-	var addr string
+	var addr, admin string
 	for addr == "" && lines.Scan() {
-		var line struct{ Msg, Addr string }
-		if json.Unmarshal(lines.Bytes(), &line) == nil && line.Msg == "server starting" {
+		var line struct {
+			Msg, Addr string
+			Pprof     bool
+		}
+		if json.Unmarshal(lines.Bytes(), &line) != nil {
+			continue
+		}
+		switch line.Msg {
+		case "server starting":
 			addr = line.Addr
+		case "admin listener":
+			admin = line.Addr
+			if !line.Pprof {
+				t.Error("pprof should be on for a loopback admin address")
+			}
 		}
 	}
-	if addr == "" {
-		t.Fatal("no 'server starting' log line with an addr")
+	if addr == "" || admin == "" {
+		t.Fatalf("no 'server starting' / 'admin listener' log lines with addresses (%q, %q)", addr, admin)
 	}
 	go func() { _, _ = io.Copy(io.Discard, stdout) }()
 
 	if code, _ := health(t, "http://"+addr); code != 200 {
 		t.Fatalf("healthz = %d", code)
 	}
+	resp, err := http.Get("http://" + admin + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(string(body), "humai_draining 0") || !strings.Contains(string(body), "humai_connections_open 0") || !strings.Contains(string(body), "go_goroutines ") {
+		t.Fatalf("/metrics = %d:\n%s", resp.StatusCode, body)
+	}
+	for _, path := range []string{"/metrics", "/debug/pprof/"} {
+		resp, err := http.Get("http://" + addr + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body) // read to the end so the connection goes idle, not half-used
+		resp.Body.Close()
+		if resp.StatusCode != 404 {
+			t.Fatalf("%s on the public port = %d, want 404", path, resp.StatusCode)
+		}
+	}
+	http.DefaultClient.CloseIdleConnections()
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +242,7 @@ func TestSIGTERM(t *testing.T) {
 	select {
 	case err := <-exited:
 		if err != nil {
-			t.Fatalf("server exited with %v, want 0", err)
+			t.Fatalf("server exited with %v, want 0; stderr: %s", err, stderr.String())
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("server did not exit after SIGTERM")

@@ -17,6 +17,12 @@ rules' sources. Review only what the change touches; mention pre-existing proble
 
 ## Rules
 
+Programs already check the mechanical rules in [docs/architecture.md](../../docs/architecture.md): `go run ./cmd/archcheck`
+(imports, env-access, init-func, package-state, process-exit, logger, package-doc), the prompt-version CI script, and
+ESLint. Run archcheck from `backend/`; if it fails, report its output as one blocker and don't restate each line. Don't
+repeat what those checks cover. Do read every new `//archcheck:allow` comment and say whether its reason is true. Spend the
+review on the judgement calls below, which no check covers.
+
 1. **Actors own state** (plan §1.1, §3.1). Each piece of shared state has exactly one owning goroutine (`matchmaker.Run`,
    `session.Room.Run`, `bot.Driver.Run`, `analytics.Writer.Run`, the `ws` pumps); others talk to it only through
    channels. Mutexes only for small counters (admission, budget). Flag: shared maps or structs guarded by a mutex
@@ -38,7 +44,7 @@ rules' sources. Review only what the change touches; mention pre-existing proble
    exist in the schema, the Go mapping and the frontend messages together.
 6. **Room-public payloads only** (plan §6, ADR-0031 pattern). `reveal_result` never carries model or persona; no event
    carries IPs, IP hashes, connection or player ids of the partner.
-7. **Idiomatic Go** (plan §1.2). Wiring only in `cmd/*/main.go`; no DI containers, no repository layers, no class
+7. **Idiomatic Go** (plan §1.2; archcheck covers env reads, `init`, package state and loggers). Wiring only in `cmd/*/main.go`; no DI containers, no repository layers, no class
    hierarchies; interfaces declared by the consumer and small; `context.Context` as the first parameter of anything that
    blocks or does I/O; errors as values with sentinels wrapped by `%w`; `log/slog`; config only through
    `internal/config` with fail-fast validation.
