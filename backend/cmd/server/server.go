@@ -38,6 +38,7 @@ type server struct {
 	cfg      config.Config
 	log      *slog.Logger
 	http     *http.Server
+	mux      *http.ServeMux
 	draining atomic.Bool
 
 	stopAdmitting []hook // stop taking new work (matchmaker refuses find_session)
@@ -46,8 +47,8 @@ type server struct {
 }
 
 func newServer(cfg config.Config, logger *slog.Logger) *server {
-	s := &server{cfg: cfg, log: logger}
 	mux := http.NewServeMux()
+	s := &server{cfg: cfg, log: logger, mux: mux}
 	mux.Handle("GET /healthz", http.TimeoutHandler(http.HandlerFunc(s.healthz), handlerTimeout, ""))
 	s.http = &http.Server{
 		Handler:           mux,
@@ -58,6 +59,9 @@ func newServer(cfg config.Config, logger *slog.Logger) *server {
 	}
 	return s
 }
+
+// handle registers a route that main wires. It is not wrapped in the handler timeout: /ws is long-lived.
+func (s *server) handle(pattern string, h http.Handler) { s.mux.Handle(pattern, h) }
 
 func (s *server) onStopAdmitting(name string, fn func(context.Context) error) {
 	s.stopAdmitting = append(s.stopAdmitting, hook{name, fn})

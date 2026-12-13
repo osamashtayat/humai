@@ -28,7 +28,7 @@ function play(scenario: Scenario, timing: MockTiming = fast, options: UseGameOpt
 }
 
 async function startRound(h: ReturnType<typeof play>) {
-  act(() => h.current().actions.find())
+  act(() => h.current().actions.find(true))
   expect(h.current().state.phase).toBe('searching')
   await waitFor(() => expect(h.current().state.phase).toBe('chatting'))
 }
@@ -66,7 +66,7 @@ describe('useGame against the mock server', () => {
     expect(h.storage.getItem(ROUND_STORAGE_KEY)).toBeNull()
 
     // Play again on the same socket.
-    act(() => h.current().actions.find())
+    act(() => h.current().actions.find(true))
     await waitFor(() => expect(h.current().state.phase).toBe('chatting'))
     h.unmount()
   })
@@ -83,7 +83,7 @@ describe('useGame against the mock server', () => {
 
   it('shows server.busy with its retry time', async () => {
     const h = play('busy')
-    act(() => h.current().actions.find())
+    act(() => h.current().actions.find(true))
     await waitFor(() => expect(h.current().state.phase).toBe('error'))
     expect(h.current().state.error).toEqual({ code: 'server.busy', retryAfterSec: 10 })
     h.unmount()
@@ -141,7 +141,7 @@ describe('useGame against the mock server', () => {
     const h = play('human')
     await startRound(h)
     const before = h.current().state
-    act(() => h.current().actions.find())
+    act(() => h.current().actions.find(true))
     expect(h.current().state).toBe(before)
     h.unmount()
   })

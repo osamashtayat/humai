@@ -53,12 +53,6 @@ body {
 .app {
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: var(--space-6);
-}
-
-.wordmark {
-  font: 28px/1 var(--font-display);
-  margin: 0 0 var(--space-4);
 }
 
 .muted {

@@ -5,7 +5,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"log/slog"
+	"net/netip"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -22,8 +24,8 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatalf("Load with empty env: %v", err)
 	}
 	want := Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, ShutdownGrace: 150 * time.Second, AIProvider: AIProviderFake,
-		AITargetShare: 0.5}
-	if cfg != want {
+		MaxConcurrentUsers: 12000, MaxConnsPerIP: 3, AITargetShare: 0.5}
+	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("defaults = %+v, want %+v", cfg, want)
 	}
 }
@@ -57,6 +59,26 @@ func TestLoad(t *testing.T) {
 			check: func(t *testing.T, c Config) { eq(t, c.AIProvider, AIProviderLive) }},
 		{name: "live without keys", env: map[string]string{KeyAIProvider: "live"},
 			wantErr: []string{KeyAnthropicAPIKey, KeyOpenRouterAPIKey}},
+		{name: "user caps", env: map[string]string{KeyMaxConcurrentUsers: "500", KeyMaxConnsPerIP: "5"},
+			check: func(t *testing.T, c Config) { eq(t, c.MaxConcurrentUsers, 500); eq(t, c.MaxConnsPerIP, 5) }},
+		{name: "user cap zero", env: map[string]string{KeyMaxConcurrentUsers: "0"}, wantErr: []string{KeyMaxConcurrentUsers}},
+		{name: "per-ip cap not a number", env: map[string]string{KeyMaxConnsPerIP: "three"}, wantErr: []string{KeyMaxConnsPerIP}},
+		{name: "trusted proxies", env: map[string]string{KeyTrustedProxies: "173.245.48.0/20, 10.0.0.1 ,2400:cb00::/32"},
+			check: func(t *testing.T, c Config) {
+				want := []netip.Prefix{netip.MustParsePrefix("173.245.48.0/20"), netip.MustParsePrefix("10.0.0.1/32"),
+					netip.MustParsePrefix("2400:cb00::/32")}
+				if !slices.Equal(c.TrustedProxies, want) {
+					t.Fatalf("got %v, want %v", c.TrustedProxies, want)
+				}
+			}},
+		{name: "trusted proxy bad", env: map[string]string{KeyTrustedProxies: "10.0.0.0/8,cloudflare"}, wantErr: []string{KeyTrustedProxies}},
+		{name: "origins", env: map[string]string{KeyAllowedOrigins: "localhost:5173, *.humai.example"},
+			check: func(t *testing.T, c Config) {
+				if !slices.Equal(c.AllowedOrigins, []string{"localhost:5173", "*.humai.example"}) {
+					t.Fatalf("got %v", c.AllowedOrigins)
+				}
+			}},
+		{name: "origin with scheme", env: map[string]string{KeyAllowedOrigins: "https://humai.example"}, wantErr: []string{KeyAllowedOrigins}},
 		{name: "target share", env: map[string]string{KeyAITargetShare: "0.35"},
 			check: func(t *testing.T, c Config) { eq(t, c.AITargetShare, 0.35) }},
 		{name: "target share out of range", env: map[string]string{KeyAITargetShare: "50"}, wantErr: []string{KeyAITargetShare}},
