@@ -73,9 +73,9 @@ cuts, the dots stay still at 100 / 55 / 25 % opacity, and the bar still shrinks 
 - **Composer**: white input with `--rule` border and a 48 × 48 ink send button with an arrow icon (inline stroke SVG,
   `aria-label="Send"`). The byte counter appears in 13 px `--muted` once 80 % of 512 bytes is used.
 - **Early-guess button** "I'm ready to guess": outlined (`--rule`, transparent). Until it unlocks (D11) it's 40 % opacity
-  with a 13 px hint "Unlocks after 0:20 and two messages each".
+  with a 13 px hint "Unlocks after 0:45 and two messages each".
 - **Primary button**: ink fill, paper text, 56 px. On ink screens it inverts (paper fill, ink text).
-- **Secondary action** (report, cancel): underlined text button, 44 px tall.
+- **Secondary action** (skip, report, cancel): underlined text button, 44 px tall. Skip unlocks after 0:45 (D13).
 - **Notices** (partner deciding, partner left, reconnecting): a full-width strip under the header, `--white` with
   hairlines top and bottom, 13–15 px text, no icon.
 

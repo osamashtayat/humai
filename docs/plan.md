@@ -167,9 +167,10 @@ Every frame is one JSON object `{ "type": string, ...payload }`, at most 1 KB in
 | `cancel_search` | `{}` | missing from spec; needed for ghost-ticket cleanup and UX |
 | `chat_message` | `{ clientMsgId: string, text: string }` | id is for ack/reject and idempotence |
 | `typing` | `{ state: "start" \| "stop" }` | client throttles; server normalizes |
-| `request_vote` | `{}` | early guess (missing from spec as a separate step) |
+| `request_vote` | `{}` | early guess, unlocked after 45 s and 2 messages each (D11) |
+| `leave_session` | `{}` | skip/leave after 45 s (no reveal for skipper, `partner_left` for partner; D13) |
 | `submit_guess` | `{ guess: "human" \| "ai" }` | once per round |
-| `resume` | `{ token: string }` | missing from spec; on reconnect within grace |
+| `resume` | `{ token: string, lastSeq: number }` | missing from spec; on reconnect within grace, replays only `seq > lastSeq` |
 | `report` | `{ reason }` | during the round or up to 60 s after the reveal (D6) |
 
 ### 2.3 Server → client
@@ -196,9 +197,9 @@ export type ClientEvent =
   | { type: 'find_session'; ageConfirmed: true } | { type: 'cancel_search' }
   | { type: 'chat_message'; clientMsgId: string; text: string }
   | { type: 'typing'; state: 'start' | 'stop' }
-  | { type: 'request_vote' } | { type: 'submit_guess'; guess: 'human' | 'ai' }
+  | { type: 'request_vote' } | { type: 'leave_session' } | { type: 'submit_guess'; guess: 'human' | 'ai' }
   | { type: 'report'; reason: 'harassment' | 'sexual' | 'hate' | 'spam' | 'other' }
-  | { type: 'resume'; token: string }
+  | { type: 'resume'; token: string; lastSeq: number }
 
 export type ServerEvent = { seq: number } & (
   | { type: 'searching' }
@@ -272,7 +273,7 @@ Matched ──(reveal time)──► Chatting(120 s) ──timeout / request_vot
           seat gone            seat gone → per D2                                    vote timeout = "no guess" (logged, not scored)
 ```
 
-**Early guess and leaving (D2).** `request_vote` is accepted only after 20 s **and** 2 messages from each side (D11). It moves *that seat* to Voting and locks its composer. The other seat gets `partner_deciding` and keeps its own clock: it can still type (nothing is delivered), vote early itself, or wait for the timeout. A seat that's gone after the resume grace ends the round for the other player (`partner_left`). The bot driver copies both behaviours: in ~15% of rounds it "decides early" in the second half, and in ~3% it "leaves" in the last 20 s, so neither event tells the player they had a human.
+**Early guess, skip and leaving (D2, D11, D13).** `request_vote` is accepted only after 45 s **and** 2 accepted messages from each side (D11). It moves *that seat* to Voting and locks its composer. The other seat gets `partner_deciding` and keeps its own clock: it can still type (nothing is delivered), vote early itself, or wait for the timeout. `leave_session` (skip, D13) is accepted after 45 s (no message-count gate, so a player can leave an AFK partner): it ends the round for the skipper with no reveal (`abandoned`) and sends `partner_left` to the partner immediately. A seat that's gone after the 15 s resume grace (or whose tab stays hidden for 30 s) also ends the round for the partner (`partner_left`). The bot driver copies both behaviours deterministically via its seeded RNG after 45 s: ~15% of rounds "decide early" and ~5% "skip/leave", so neither event tells the player they had a human.
 
 - Human↔human: the room relays (moderate → stamp → forward) with **no storage**. It counts messages only.
 - Human↔bot: the room forwards human messages to the `bot.Driver` inbox and bot bubbles back to the human seat. The bot's bounded history lives in the driver (40 messages × 512 B max) and is dropped when the room ctx ends.
@@ -422,7 +423,7 @@ Checks: `maxWordsPerBubble`, `maxBubbles`, `noEmDash`, `mustNotContain` (assista
 ### 5.1 Memory
 
 - Go runtime: **8 GB VPS (D8) → `GOMEMLIMIT=5600MiB`** (≈ 70% of RAM, leaving room for Caddy, SQLite page cache and the OS), `GOGC=100` (default). On a 2 GB box the same rule gives 1400MiB. Document this in `deploy/README`.
-- WebSocket: coder/websocket. `conn.SetReadLimit(1024)`, write timeout 5 s, ping every 25 s (mobile networks and Cloudflare drop idle connections).
+- WebSocket: coder/websocket. `conn.SetReadLimit(1024)`, write timeout 5 s, ping every 10 s with a 5 s pong deadline (mobile networks and Cloudflare drop idle connections, and tight pings catch silent drops quickly).
 - Pooling: `sync.Pool` only for the JSON encode buffers on the hot relay path, and only if pprof shows allocation pressure in the M7 load test.
 - Bounded everything: send chans (64), bot history (40 × 512 B), queue (admission-capped), analytics chan (1000, drop on full).
 
@@ -563,8 +564,9 @@ These become the first ADRs in the new repo.
 | D8 | **An 8 GB VPS (Ithaca's OVH VPS-2 class, 4 vCPU), and a $20/day AI budget** (≈ 10k AI rounds a day). Provider dashboard limits are set just above it. | `GOMEMLIMIT=5600MiB`, `MAX_CONCURRENT_USERS` set from the M7 load test (start at 20k), `AI_DAILY_BUDGET_USD=20` (§5.1, §5.3). |
 | D9 | **v1 = play → vote → reveal + global stats only.** No streaks, scores or share cards. | Nothing to add. Retention features come after launch data. |
 | D10 | **A new repo, Ithaca style:** AGENTS.md / CLAUDE.md, docs/, ADRs, backlog, and parallel backend and frontend agents working contract-first (the protocol-schema task lands first). | The M1 task list is written as backlog entries `BE-nn` / `FE-nn` / `OPS-nn`. |
-| D11 | **Early guess allowed after 20 s AND at least 2 messages from each side.** | `match_found.earliestGuessAt` plus a server-side message-count check; the button is disabled with a hint until both are true. |
+| D11 | **Early guess allowed after 45 s AND at least 2 messages from each side.** (Updated from 20 s to match D13.) | `match_found.earliestGuessAt` plus a server-side message-count check; the button is disabled with a hint until both are true. |
 | D12 | **No vote within 20 s = no score.** The player still sees the reveal. The round is logged with `player_guess = NULL` and left out of accuracy stats. | Already matches the schema (§5.4). |
+| D13 | **Skip (`leave_session`) after 45 s, 30 s hidden-tab AFK end, and bot symmetry.** Players can skip after 45 s (no reveal/score for skipper, `partner_left` for partner); a tab hidden for 30 s ends the session cleanly; bots use their seeded RNG to probabilistically early-decide (~15%) or skip (~5%) after 45 s so neither is a tell. | New `leave_session` event + `leave.too_early` error; `FE-01` 30 s `document.hidden` timer; `BE-11` seeded RNG policy after 45 s. |
 
 ### Still open (not blocking M0/M1)
 - **Who does the legal review** (UK OSA, EU DSA, AI Act disclosure, provider usage policies for bots posing as humans), and whether any countries are blocked at launch. Needed before M7 (launch), not before coding.
