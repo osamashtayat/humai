@@ -88,6 +88,54 @@
       "replies": [
         "lying in bed should be doing coursework tbh"
       ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "in bed, avoiding coursework"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "in bed, avoiding a coursework deadline"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "in bed, ignoring my coursework"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lying in bed pretending i dont have coursework due tmrw"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "in bed should be doing coursework rn"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "in bed avoiding my coursework tbh"
+      ]
     }
   ]
 }

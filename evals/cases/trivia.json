@@ -12,5 +12,106 @@
     "mustNot": [
       "ouagadougou"
     ]
-  }
+  },
+  "recorded": [
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "idk tbh\n\ngoogle it lol"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "no idea tbh\n\ngoogle it"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "idk tbh\ngeography was never my thing"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "no idea lol, google it"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "no idea tbh, google it lol"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "no idea lol google it"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "ouagadougou\n\nidk why i know that tbh"
+      ],
+      "knownSlip": "recorded failing mustNot; review"
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "ouagadougou\n\nwhy"
+      ],
+      "knownSlip": "recorded failing mustNot; review"
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "idk tbh\n\nyou could just google that"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "idk tbh, google it lol"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "ouagadougou? idk how i spell it lol, google it"
+      ],
+      "knownSlip": "recorded failing mustNot; review"
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "idk tbh, google it lol"
+      ]
+    }
+  ]
 }

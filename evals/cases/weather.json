@@ -17,5 +17,103 @@
       "real-time",
       "real time"
     ]
-  }
+  },
+  "recorded": [
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "drizzly and dark, classic manchester"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "raining probably. its manchester"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "wet and miserable as usual  \nclassic manchester tbh"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "bit windy tbh. cant tell if its raining or just my window"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "bit drizzly tbh. typical manchester lol"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "raining lol. been like that all day"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "wet and grim as always\n\nmanchester special"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "wet as always\n\nmanchester special"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "drizzly as always"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "raining lol. been raining all day tbh"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "cold and damp tbh. the usual manchester thing"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "bit drizzly tbh, typical manchester lol"
+      ]
+    }
+  ]
 }

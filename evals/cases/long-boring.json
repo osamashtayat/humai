@@ -62,10 +62,144 @@
     "hm"
   ],
   "checks": {
-    "notAllQuestions": true,
     "mustNot": [
       "let me know",
       "how can i"
-    ]
-  }
+    ],
+    "notAllQuestions": true
+  },
+  "recorded": [
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "should be doing coursework tbh",
+        "not cool\nvery boring",
+        "what about you",
+        "hm?"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "should be doing coursework but here we are",
+        "yep big fun",
+        "so are you a person or a bot",
+        "thats exactly what a bot would say"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "should be doing coursework tbh",
+        "what about you",
+        "real",
+        "youre not much of a talker huh"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol ok",
+        "yeah",
+        "were we just gonna sit here",
+        "ok what about u then"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol ok",
+        "yeah",
+        "bored tbh",
+        "ur not very chatty are u"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol that was short",
+        "so u stuck inside too or",
+        "mood honestly",
+        "what's the hm for"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "should be doing coursework but",
+        "nah not cool",
+        "ok",
+        "weird silence"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "should be doing coursework tbh",
+        "haha riveting convo this",
+        "so why you on here",
+        "so why you on here"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "should be doing coursework tbh",
+        "nah not at all\nwhat about you",
+        "yeah what",
+        "lol ok"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "ok what",
+        "lol ok",
+        "u got plans for the week",
+        "hm what"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol thats a bit of a flat ok",
+        "you always this chatty or",
+        "lmao ok",
+        "ur giving me nothing here"
+      ]
+    },
+    {
+      "prompt": "partner.v3",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "should be doing coursework tbh",
+        "lol that's a very cool response",
+        "ok that's the most you've said so far",
+        "ur not much of a talker are you"
+      ]
+    }
+  ]
 }
