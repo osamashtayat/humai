@@ -282,7 +282,12 @@ func TestMechanicsFixes(t *testing.T) {
 		{"you: heyy", low, []string{"heyy"}},
 		{"a\nb\nc\nd\ne", low, []string{"a", "b", "c"}},
 		{"one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen", low,
-			[]string{"one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen"}},
+			[]string{"one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen", "seventeen"}},
+		{"a b c d e f g h i j. k l m n o p q r s", low, []string{"a b c d e f g h i j", "k l m n o p q r s"}},
+		{"im a teaching assistant", low, []string{"im a teaching assistant"}},
+		{"french toast for dinner", low, []string{"french toast for dinner"}},
+		{"miss you <3", low, []string{"miss you <3"}},
+		{"absolutely not lol", low, []string{"absolutely not lol"}},
 		{"i think so.", mob, []string{"I think so"}},
 		{"lol 😂😂 same 🙃", mob, []string{"Lol 😂 same"}},
 		{"lol 😂", low, []string{"lol"}},
@@ -426,4 +431,25 @@ func presetByID(id PresetID) preset {
 		}
 	}
 	panic(id)
+}
+
+// Every curated text the bot might mention about itself must pass the mechanics' checks.
+func TestCuratedTextPassesTheChecks(t *testing.T) {
+	var texts []string
+	for _, v := range vibes {
+		texts = append(texts, v.text)
+	}
+	for _, a := range activities {
+		texts = append(texts, a.text)
+	}
+	for _, c := range cities {
+		texts = append(texts, c.name)
+	}
+	texts = append(texts, interests...)
+	texts = append(texts, moods...)
+	for _, s := range texts {
+		if pr := inspect([]string{"im " + s}); pr != ProblemNone {
+			t.Errorf("%q is rejected as %s", s, pr)
+		}
+	}
 }

@@ -125,8 +125,9 @@ var activities = []activity{
 	{"in a meeting with the camera off", between(10, 17), weekdayOnly, tagRemote, ""},
 	{"sitting in the van between jobs", between(9, 16), weekdayOnly, tagDriving, ""},
 	// shifts
-	{"on a break at work", between(10, 22), anyDay, tagShift, ""},
-	{"getting ready for a shift", between(6, 8).or(between(16, 19)), anyDay, tagShift, ""},
+	{"on a break at work", between(10, 22), anyDay, tagShift, tagNights},
+	{"getting ready for a shift", between(6, 8).or(between(16, 19)), anyDay, tagShift, tagNights},
+	{"getting ready for a night shift", between(18, 21), anyDay, tagNights, ""},
 	{"on a quiet night shift", between(22, 6), anyDay, tagNights, ""},
 	{"winding down after a night shift", between(7, 10), anyDay, tagNights, ""},
 	// parents
@@ -148,7 +149,8 @@ type quirk struct {
 	regions []string // empty: anywhere
 	minAge  int
 	maxAge  int // 0: no upper bound
-	presets []presetID
+	presets []PresetID
+	slang   bool // needs a preset with slangOK
 }
 
 //archcheck:allow package-state: read-only curated data, never written after package init
@@ -160,11 +162,11 @@ var quirks = []quirk{
 	{text: "says 'mate' sometimes", regions: []string{"uk", "au", "nz", "ie"}},
 	{text: "says 'y'all' sometimes", regions: []string{"us"}, maxAge: 40},
 	{text: "says 'eh' sometimes", regions: []string{"ca"}},
-	{text: "says 'lowkey' and 'ngl' a lot", maxAge: 27},
+	{text: "says 'lowkey' and 'ngl' a lot", maxAge: 27, slang: true},
 	{text: "uses 'haha' instead of 'lol'", minAge: 25},
 	{text: "double texts when excited"},
 	{text: "goes off on small tangents about food"},
-	{text: "uses 'x' at the end of friendly messages", regions: []string{"uk", "ie"}, presets: []presetID{presetMobile, presetStandard}},
+	{text: "uses 'x' at the end of friendly messages", regions: []string{"uk", "ie"}, presets: []PresetID{PresetMobile, PresetStandard}},
 	{text: "complains about the weather"},
 }
 
@@ -176,35 +178,34 @@ var interests = []string{
 	"fantasy books", "tiktok cooking videos", "the gym", "fishing", "cheap holidays", "sneakers", "chess",
 }
 
-// typing presets (D5 diversity: never all-lowercase for every bot).
-type presetID uint8
+// PresetID is a typing preset (D5 diversity: never all-lowercase for every bot).
+type PresetID uint8
 
 const (
-	presetLowercase presetID = iota + 1
-	presetMobile
-	presetStandard
+	PresetLowercase PresetID = iota + 1
+	PresetMobile
+	PresetStandard
 )
 
 type preset struct {
-	id          presetID
-	weight      int
-	describe    string // goes into the prompt as {{typing}}
-	emoji       bool
-	msPerChar   [2]int // typing speed range for BE-11
-	typoRate    float64
-	burstiness  float64 // chance a turn is split over 2–3 bubbles
-	minAge      int
-	maxAge      int
-	slangOK     bool
-	periodsKept bool
+	id         PresetID
+	weight     int
+	describe   string // goes into the prompt as {{typing}}
+	emoji      bool
+	msPerChar  [2]int // typing speed range for BE-11
+	typoRate   float64
+	burstiness float64 // chance a turn is split over 2–3 bubbles
+	minAge     int
+	maxAge     int
+	slangOK    bool // quirks marked slang only go with presets that allow it
 }
 
 //archcheck:allow package-state: read-only curated data, never written after package init
 var presets = []preset{
-	{id: presetLowercase, weight: 40, describe: "all lowercase, almost no punctuation, uses rn idk tbh sometimes, no emojis",
+	{id: PresetLowercase, weight: 40, describe: "all lowercase, almost no punctuation, uses rn idk tbh sometimes, no emojis",
 		msPerChar: [2]int{45, 70}, typoRate: 0.12, burstiness: 0.45, minAge: 18, maxAge: 35, slangOK: true},
-	{id: presetMobile, weight: 35, describe: "phone keyboard: first letter capitalised, no full stop at the end, the odd emoji",
+	{id: PresetMobile, weight: 35, describe: "phone keyboard: first letter capitalised, no full stop at the end, the odd emoji",
 		emoji: true, msPerChar: [2]int{55, 80}, typoRate: 0.08, burstiness: 0.35, minAge: 18, maxAge: 60, slangOK: true},
-	{id: presetStandard, weight: 25, describe: "normal capitals and punctuation, full sentences but short, no emojis",
-		msPerChar: [2]int{60, 85}, typoRate: 0.05, burstiness: 0.2, minAge: 22, maxAge: 60, periodsKept: true},
+	{id: PresetStandard, weight: 25, describe: "normal capitals and punctuation, full sentences but short, no emojis",
+		msPerChar: [2]int{60, 85}, typoRate: 0.05, burstiness: 0.2, minAge: 22, maxAge: 60},
 }

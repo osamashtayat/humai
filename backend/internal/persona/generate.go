@@ -35,15 +35,6 @@ type Profile struct {
 	EmojiAllowed    bool
 }
 
-// PresetID is the typing preset, exported for analytics and tests.
-type PresetID = presetID
-
-const (
-	PresetLowercase = presetLowercase
-	PresetMobile    = presetMobile
-	PresetStandard  = presetStandard
-)
-
 // Vars returns the persona prompt variables (prompts.Persona).
 func (p Profile) Vars() map[string]string {
 	return map[string]string{
@@ -116,7 +107,7 @@ func try(rng *rand.Rand, now time.Time, recent Recent, anyCity, anyVibe, anyAct 
 			if !ok {
 				continue
 			}
-			q, ok := pickQuirk(rng, c.region, age, pr.id)
+			q, ok := pickQuirk(rng, c.region, age, pr)
 			if !ok {
 				continue
 			}
@@ -178,11 +169,11 @@ func pickPreset(rng *rand.Rand, age int) (preset, bool) {
 	return ok[len(ok)-1], true
 }
 
-func pickQuirk(rng *rand.Rand, region string, age int, pr presetID) (quirk, bool) {
+func pickQuirk(rng *rand.Rand, region string, age int, pr preset) (quirk, bool) {
 	var ok []quirk
 	for _, q := range quirks {
 		if (len(q.regions) == 0 || slices.Contains(q.regions, region)) && age >= q.minAge &&
-			(q.maxAge == 0 || age <= q.maxAge) && (len(q.presets) == 0 || slices.Contains(q.presets, pr)) {
+			(q.maxAge == 0 || age <= q.maxAge) && (len(q.presets) == 0 || slices.Contains(q.presets, pr.id)) && (!q.slang || pr.slangOK) {
 			ok = append(ok, q)
 		}
 	}

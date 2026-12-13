@@ -1,15 +1,14 @@
 package persona
 
-import (
-	"container/list"
-	"sync"
-)
+import "container/list"
 
 // Memory remembers, per player key (the salted IP hash), what the player met recently, so consecutive rounds
 // don't repeat a city, vibe or activity. It is bounded: past max keys the least recently used is forgotten. It
 // holds no text from the player, only the bot's own picks, and lives in RAM only.
+//
+// It is not safe for concurrent use: one goroutine owns it (plan §3.1). The intended owner is the matchmaker
+// goroutine, which sees every AI outcome through matchmaker.Sink and starts the AI rooms (BE-05/BE-07).
 type Memory struct {
-	mu    sync.Mutex
 	max   int
 	order list.List // of uint64 keys, front = most recent
 	byKey map[uint64]*memEntry
@@ -27,8 +26,6 @@ func NewMemory(max int) *Memory {
 
 // Recent returns what key met lately (zero if nothing).
 func (m *Memory) Recent(key uint64) Recent {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	e, ok := m.byKey[key]
 	if !ok {
 		return Recent{}
@@ -42,8 +39,6 @@ func (m *Memory) Recent(key uint64) Recent {
 
 // Remember records that key met p.
 func (m *Memory) Remember(key uint64, p Profile) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	e, ok := m.byKey[key]
 	if ok {
 		m.order.MoveToFront(e.elem)
@@ -61,7 +56,5 @@ func (m *Memory) Remember(key uint64, p Profile) {
 
 // Len is the number of players remembered.
 func (m *Memory) Len() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	return len(m.byKey)
 }

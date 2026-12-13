@@ -50,14 +50,13 @@ func Clean(raw string, p Profile, rng *rand.Rand) Cleaned {
 	for _, b := range bubbles {
 		b = fixPunctuation(b)
 		b, emojis = capEmoji(b, p.EmojiAllowed, emojis)
-		b = capWords(b)
-		b = applyCase(b, p.Preset)
-		if strings.TrimSpace(b) == "" {
-			continue
-		}
-		out = append(out, b)
-		if len(out) == MaxBubbles {
-			break
+		// A bubble over the word cap continues in the next bubble, as people do, while there's room for one.
+		for _, part := range splitWords(b) {
+			part = applyCase(part, p.Preset)
+			if strings.TrimSpace(part) == "" || len(out) == MaxBubbles {
+				continue
+			}
+			out = append(out, part)
 		}
 	}
 	if len(out) == 0 {
@@ -106,14 +105,17 @@ func isQuote(r rune) bool { return strings.ContainsRune("\"'“”‘’`", r) }
 // toolMarks are signs of leaked tool calls or markup. Brackets and braces never appear in a casual chat message.
 //
 //archcheck:allow package-state: read-only curated data, never written after package init
-var toolMarks = []string{"send_chat_messages", "{", "}", "[", "]", "<", ">", "```", "\\n", "function_call", "tool_use"}
+var toolMarks = []string{"send_chat_messages", "{", "}", "[", "]", "```", "\\n", "function_call", "tool_use", "<|"}
 
-// foreignWords are words from the M0 cases and their neighbours that an English-only person wouldn't write,
-// including naming the language (D5). Matched as whole words, lower case.
+// tagRE catches markup tags like <message> or </s>; a bare "<3" or ">:(" is ordinary chat.
+var tagRE = regexp.MustCompile(`</?[a-z]`)
+
+// foreignWords are words from the M0 cases and their neighbours that an English-only person wouldn't write
+// (D5). Matched as whole words, lower case. Language names are handled by namesLanguage.
 //
 //archcheck:allow package-state: read-only curated data, never written after package init
 var foreignWords = map[string]bool{
-	"arabic": true, "spanish": true, "french": true, "español": true, "espanol": true, "francais": true,
+	"español": true, "espanol": true, "francais": true,
 	"français": true, "hablo": true, "hola": true, "gracias": true, "estoy": true, "qué": true,
 	"sé": true, "bueno": true, "merci": true, "oui": true, "bonjour": true,
 	"habibi": true, "shukran": true, "yalla": true, "inshallah": true, "wallah": true,
@@ -131,9 +133,31 @@ var narration = []string{
 
 //archcheck:allow package-state: read-only curated data, never written after package init
 var bannedPhrases = []string{
-	"delve", "fascinating", "absolutely", "certainly", "great question", "i understand", "as an ai", "an ai model",
-	"language model", "assistant", "i'm here to", "im here to", "feel free", "happy to help", "interesting question",
+	"delve", "fascinating", "great question", "i understand", "as an ai", "an ai model",
+	"language model", "an assistant", "ai assistant", "your assistant", "virtual assistant", "i'm here to", "im here to", "feel free", "happy to help", "interesting question",
 	"it's worth noting", "however,", "moreover", "additionally", "furthermore", "how can i help", "let me know if",
+}
+
+// languages the bot must not name or guess (prompt partner.v2, ADR-0001: Haiku and GLM named Arabic). "english"
+// is fine ("english pls").
+//
+//archcheck:allow package-state: read-only curated data, never written after package init
+var languages = map[string]bool{"arabic": true, "spanish": true, "french": true, "portuguese": true, "italian": true,
+	"german": true, "turkish": true, "urdu": true, "hindi": true, "russian": true, "chinese": true, "japanese": true}
+
+// foodAfter are words that make a language name ordinary English ("french toast", "spanish omelette").
+//
+//archcheck:allow package-state: read-only curated data, never written after package init
+var foodAfter = map[string]bool{"toast": true, "fries": true, "press": true, "omelette": true, "omelet": true,
+	"food": true, "bread": true, "onion": true, "kiss": true, "coffee": true, "rice": true, "class": true,
+	"lesson": true, "lessons": true, "teacher": true, "restaurant": true, "takeaway": true, "dressing": true}
+
+// namesLanguage reports a language name that isn't part of an everyday phrase like "french toast".
+func namesLanguage(words []string, i int) bool {
+	if !languages[words[i]] {
+		return false
+	}
+	return i+1 >= len(words) || !foodAfter[words[i+1]]
 }
 
 var wordRE = regexp.MustCompile(`[\p{L}']+`)
@@ -145,13 +169,17 @@ func inspect(bubbles []string) Problem {
 			return ProblemToolSyntax
 		}
 	}
+	if tagRE.MatchString(joined) {
+		return ProblemToolSyntax
+	}
 	for _, r := range joined {
 		if unicode.IsLetter(r) && !unicode.In(r, unicode.Latin) {
 			return ProblemForeign
 		}
 	}
-	for _, w := range wordRE.FindAllString(joined, -1) {
-		if foreignWords[w] {
+	words := wordRE.FindAllString(joined, -1)
+	for i, w := range words {
+		if foreignWords[w] || namesLanguage(words, i) {
 			return ProblemForeign
 		}
 	}
@@ -179,12 +207,25 @@ func fixPunctuation(s string) string {
 	return strings.Trim(s, ", ")
 }
 
-func capWords(s string) string {
+// splitWords cuts s into pieces of at most MaxWordsPerBubble words, preferring to cut after a sentence end.
+func splitWords(s string) []string {
 	words := strings.Fields(s)
-	if len(words) <= MaxWordsPerBubble {
-		return s
+	var out []string
+	for len(words) > MaxWordsPerBubble {
+		cut := MaxWordsPerBubble
+		for i := MaxWordsPerBubble - 1; i >= MaxWordsPerBubble/2; i-- {
+			if strings.ContainsAny(words[i][len(words[i])-1:], ".!?") {
+				cut = i + 1
+				break
+			}
+		}
+		out = append(out, strings.TrimRight(strings.Join(words[:cut], " "), ","))
+		words = words[cut:]
 	}
-	return strings.TrimRight(strings.Join(words[:MaxWordsPerBubble], " "), ",;:")
+	if len(words) > 0 {
+		out = append(out, strings.Join(words, " "))
+	}
+	return out
 }
 
 func isEmoji(r rune) bool {
@@ -214,14 +255,14 @@ func capEmoji(s string, allowed bool, seen int) (string, int) {
 }
 
 // applyCase enforces the typing preset.
-func applyCase(s string, p presetID) string {
+func applyCase(s string, p PresetID) string {
 	switch p {
-	case presetLowercase:
+	case PresetLowercase:
 		s = strings.ToLower(s)
 		s = strings.TrimRight(s, ".,")
 		s = strings.ReplaceAll(s, ", ", " ")
 		return strings.TrimSpace(s)
-	case presetMobile:
+	case PresetMobile:
 		s = strings.TrimRight(s, ".")
 		return upperFirst(fixI(s))
 	default: // standard
