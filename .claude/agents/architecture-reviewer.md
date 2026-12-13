@@ -35,7 +35,7 @@ review on the judgement calls below, which no check covers.
    analytics column or panic message may carry message text, including bot output and wrapped errors that embed it.
    The only exception is D6: one reported conversation, encrypted, in the `reports` table (plan §5.5). Analytics never
    link to reports.
-4. **Prompts versioned and injection-safe** (AGENTS.md §2, plan §4.3). An existing `prompts/<name>.vN.md` that has been
+4. **Prompts versioned and injection-safe** (AGENTS.md §2, plan §4.3). An existing `backend/prompts/<name>.vN.md` that has been
    used for a recorded result or shipped is never edited; changes are a new `vN+1`. Player text is only ever a `user`
    message, never formatted into a system prompt or template.
 5. **Protocol single source** (plan §2, backlog "contract changes"). `contracts/protocol.schema.json` is the source;
