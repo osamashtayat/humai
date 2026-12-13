@@ -17,6 +17,7 @@ import (
 	"github.com/osamashtayat/humai/backend/internal/bot"
 	"github.com/osamashtayat/humai/backend/internal/config"
 	"github.com/osamashtayat/humai/backend/internal/matchmaker"
+	"github.com/osamashtayat/humai/backend/internal/moderation"
 	"github.com/osamashtayat/humai/backend/internal/obs"
 	"github.com/osamashtayat/humai/backend/internal/ratelimit"
 	"github.com/osamashtayat/humai/backend/internal/session"
@@ -47,6 +48,11 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 
 	srv := newServer(cfg, logger)
 
+	filter, err := moderation.New(moderation.Options{}) // BE-16: every message, the bot's too, before relay
+	if err != nil {
+		return err
+	}
+
 	// Anonymous round outcomes (BE-14): rooms record, the writer batches into SQLite on its own goroutine.
 	var outcomes session.Recorder // nil with ANALYTICS_DB=off: nothing is recorded
 	var writer *analytics.Writer
@@ -65,8 +71,9 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	// Lobby → matchmaker → rooms (BE-04, BE-05). The lobby is the matchmaker's sink and the matchmaker is the lobby's
 	// queue, so one is built first and handed the other.
 	lobby := session.NewLobby(session.Options{
-		Logger:   logger,
-		Outcomes: outcomes,
+		Logger:    logger,
+		Moderator: filter,
+		Outcomes:  outcomes,
 		// BE-07: the scripted fake bot plays every AI round, whatever AI_PROVIDER says. BE-11 swaps in the LLM driver.
 		NewBot: func(seed uint64) session.Bot { return bot.NewFake(seed) },
 	})
@@ -120,6 +127,14 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		return mm.Stats().RealAIShare
 	})
 	registerAIMetrics(metrics, router)
+	metrics.CounterVecFunc("humai_moderation_blocked_total", "Chat messages blocked by the moderation filter, by rule.",
+		"rule", func() map[string]float64 {
+			out := map[string]float64{}
+			for r, n := range filter.Blocked() {
+				out[string(r)] = float64(n)
+			}
+			return out
+		})
 	if writer != nil {
 		srv.onFlush("analytics", writer.Close) // after the rooms stopped: nothing records after this
 		metrics.CounterFunc("humai_analytics_dropped_total", "Round outcomes dropped because the buffer was full.",
