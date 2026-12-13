@@ -21,9 +21,8 @@ game where you live. If we have reason to think a player is under 18, we will bl
 
 - You are put in an anonymous, two-minute text chat with a partner. At the end you guess whether your partner was a
   **human or an AI**, and then we show you the answer.
-- **Your partner may be an AI.** When it is, the AI is designed to chat like a human player. It will never tell you
-  it is a human, and it won't tell you whether it is an AI until the reveal. That is the game. By playing, you agree
-  to this.
+- **Your partner may be an AI.** When it is, the AI is designed to act like a human player, and **it may tell you
+  it is human** if you ask. You only learn the truth at the reveal. That is the game. By playing, you agree to this.
 - When your partner is a person, they are another anonymous player we don't control.
 - **Chats are English only.** Messages written in other scripts (for example Arabic, Cyrillic or Chinese characters)
   can't be sent.
@@ -31,8 +30,9 @@ game where you live. If we have reason to think a player is under 18, we will bl
   it at any time.
 - HUMAI is not available in some countries (see section 11).
 
-> CHECK: “never tell you it is a human” depends on `partner.v3` (decided 2026-12-14; the evals thread is writing it).
-> Don't publish this sentence while `partner.v2` (“lol no”) is live. The English-only send filter is a backend task.
+> OPEN (memo §4): Osama wants the bot to deny being an AI. This sentence discloses that up front, which is the best
+> available mitigation; whether it is enough under the Anthropic policy and AI Act Art. 50 is still a legal question.
+> The English-only send filter is a backend task.
 
 ## 3. Rules
 
