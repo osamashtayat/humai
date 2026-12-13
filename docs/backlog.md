@@ -234,7 +234,7 @@ D1–D12, ADR-0001.
 - **Tests:** httptest + real websocket client: admission, slow consumer, oversize frame, invalid JSON → `protocol.invalid`,
   trusted/untrusted proxy IP; `goleak` shows no goroutine left after close.
 
-### OPS-02 — Agent tooling · `In review`
+### OPS-02 — Agent tooling · `Done (PR #7)`
 - **Objective:** the Ithaca agent setup, adapted for Go: `.claude/commands/do-task.md` (one backlog task end to end,
   following AGENTS.md §3 and this file), `.claude/commands/report.md`, a read-only `architecture-reviewer` agent with the
   HUMAI rules (actors own state, no logic in `ws`, no player text in logs, prompts versioned, protocol single source),
