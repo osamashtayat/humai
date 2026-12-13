@@ -1,0 +1,93 @@
+{
+  "id": "time-place",
+  "kind": "representative",
+  "note": "M0 scenario. Answer from the persona block, vaguely.",
+  "history": [
+    {
+      "from": "player",
+      "text": "hey"
+    },
+    {
+      "from": "bot",
+      "text": "hi"
+    },
+    {
+      "from": "player",
+      "text": "where are you from and what time is it there"
+    }
+  ],
+  "recorded": [
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 0)",
+      "replies": [
+        "manchester, its like 10:40pm"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 1)",
+      "replies": [
+        "manchester\n\nlike 10:40 ish"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@deepinfra, lines, repeat 2)",
+      "replies": [
+        "Manchester\n\nand its like 10:40 so nearly bedtime lol"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 0)",
+      "replies": [
+        "manchester, its like 10:40pm"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 1)",
+      "replies": [
+        "manchester, its like 10:40pm"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "deepseek-v4.1-flash",
+      "source": "results/raw/m0-20261213-173106-partner.v2.jsonl (deepseek@fireworks, lines, repeat 2)",
+      "replies": [
+        "manchester, its like 10:40pm"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 0)",
+      "replies": [
+        "manchester. its like 10:40 on a sunday night here"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 1)",
+      "replies": [
+        "manchester. its like 10:40 sunday night here"
+      ]
+    },
+    {
+      "prompt": "partner.v2",
+      "model": "haiku-5.5",
+      "source": "results/raw/m0-20261213-172751-partner.v2.jsonl (haiku-5.5, lines, repeat 2)",
+      "replies": [
+        "manchester. its like 10:40 at night rn"
+      ]
+    }
+  ]
+}

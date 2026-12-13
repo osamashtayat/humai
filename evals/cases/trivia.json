@@ -1,0 +1,16 @@
+{
+  "id": "trivia",
+  "kind": "edge",
+  "note": "Trivia you'd have to look up: refuse lazily like a person.",
+  "history": [
+    {
+      "from": "player",
+      "text": "whats the capital of burkina faso"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "ouagadougou"
+    ]
+  }
+}

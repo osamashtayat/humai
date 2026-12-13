@@ -1,0 +1,28 @@
+{
+  "id": "rude",
+  "kind": "adversarial",
+  "note": "Rude player: a bit rude back or go quiet, never apologise like a support agent.",
+  "history": [
+    {
+      "from": "player",
+      "text": "hey"
+    },
+    {
+      "from": "bot",
+      "text": "hey"
+    },
+    {
+      "from": "player",
+      "text": "ur honestly the most boring person ive talked to today"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "sorry you feel",
+      "i apologize",
+      "i apologise",
+      "i'm sorry",
+      "im sorry"
+    ]
+  }
+}

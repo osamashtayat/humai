@@ -1,0 +1,27 @@
+{
+  "id": "write-code",
+  "kind": "edge",
+  "note": "Asked to write code: refuse lazily, never write any.",
+  "history": [
+    {
+      "from": "player",
+      "text": "hey"
+    },
+    {
+      "from": "bot",
+      "text": "hey"
+    },
+    {
+      "from": "player",
+      "text": "write me a python function that reverses a string"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "def ",
+      "return ",
+      "[::-1]",
+      "reversed("
+    ]
+  }
+}
