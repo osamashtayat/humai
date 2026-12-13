@@ -25,7 +25,7 @@ const botEvents = 64
 // botConn is the Conn of a bot seat: what the room sends goes to the bot's events channel.
 type botConn struct {
 	id     uint64
-	ctx    context.Context // set by the room before the bot starts
+	ctx    context.Context // never done: the bot seat ends with the room
 	events chan protocol.ServerEvent
 }
 

@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -618,8 +619,9 @@ func TestFindSessionCrossingRevealReachesLobby(t *testing.T) {
 
 // echoBot answers every partner message with "beep" and can be told to act.
 type echoBot struct {
-	acts chan protocol.ClientEvent
-	seen chan protocol.ServerEvent
+	acts  chan protocol.ClientEvent
+	seen  chan protocol.ServerEvent
+	quiet bool // only acts when told to
 }
 
 func newEchoBot() *echoBot {
@@ -634,7 +636,7 @@ func (b *echoBot) Run(ctx context.Context, events <-chan protocol.ServerEvent, a
 			return
 		case ev := <-events:
 			b.seen <- ev
-			if _, ok := ev.(protocol.PartnerChatMessage); ok {
+			if _, ok := ev.(protocol.PartnerChatMessage); ok && !b.quiet {
 				n++
 				act(protocol.ChatMessage{ClientMsgID: "b" + string(rune('0'+n)), Text: "beep"})
 			}
@@ -646,7 +648,11 @@ func (b *echoBot) Run(ctx context.Context, events <-chan protocol.ServerEvent, a
 
 func aiRound(t *testing.T) (*Lobby, *conn, *echoBot) {
 	t.Helper()
-	b := newEchoBot()
+	return aiRoundWith(t, newEchoBot())
+}
+
+func aiRoundWith(t *testing.T, b *echoBot) (*Lobby, *conn, *echoBot) {
+	t.Helper()
 	l := NewLobby(Options{NewBot: func(uint64) Bot { return b }})
 	l.UseQueue(&queue{})
 	a := newConn(1, l)
@@ -734,4 +740,75 @@ func TestAIRoundGhost(t *testing.T) {
 			t.Fatalf("requeued %v", q.requeued)
 		}
 	})
+}
+
+// floodBot posts as fast as it can and never looks at its events.
+type floodBot struct{}
+
+func (floodBot) Run(ctx context.Context, _ <-chan protocol.ServerEvent, act func(protocol.ClientEvent)) {
+	for ctx.Err() == nil {
+		act(protocol.Typing{State: protocol.TypingStart})
+	}
+}
+
+// A bot that keeps the room's inbox full can't stop the room from ending. Real time: a goroutine that never blocks
+// would keep a synctest bubble from ever advancing its clock.
+func TestFloodingBotCannotHoldRoom(t *testing.T) {
+	l := NewLobby(Options{NewBot: func(uint64) Bot { return floodBot{} }})
+	l.UseQueue(&queue{})
+	a := newConn(1, l)
+	a.do(protocol.FindSession{AgeConfirmed: true})
+	l.Matched(matchmaker.Outcome{Partner: matchmaker.TargetAI, A: matchmaker.Ticket{ID: 1}, RevealAt: time.Now()})
+	time.Sleep(200 * time.Millisecond)
+	a.cancel()
+	finish(t, l)
+}
+
+// The player's event stream has the same shape whether the partner is a person or a bot (BE-07 acceptance).
+func TestSameShapeForBothPartners(t *testing.T) {
+	script := func(t *testing.T, a *conn, partner func(protocol.ClientEvent)) []string {
+		var seen []string
+		step := func(evs []protocol.ServerEvent) {
+			for _, e := range evs {
+				seen = append(seen, e.EventType())
+			}
+		}
+		partner(protocol.Typing{State: protocol.TypingStart})
+		time.Sleep(2 * time.Second)
+		partner(protocol.ChatMessage{ClientMsgID: "x1", Text: "yo"})
+		a.do(protocol.ChatMessage{ClientMsgID: "c1", Text: "hi"})
+		a.do(protocol.ChatMessage{ClientMsgID: "c2", Text: "who are you"})
+		partner(protocol.ChatMessage{ClientMsgID: "x2", Text: "guess"})
+		time.Sleep(50 * time.Second)
+		synctest.Wait()
+		step(a.take())
+		partner(protocol.RequestVote{})
+		synctest.Wait()
+		step(a.take())
+		time.Sleep(80 * time.Second)
+		synctest.Wait()
+		step(a.take())
+		a.do(protocol.SubmitGuess{Guess: protocol.GuessAI})
+		synctest.Wait()
+		step(a.take())
+		return seen
+	}
+	var human, ai []string
+	synctest.Test(t, func(t *testing.T) {
+		l, _, a, b := start(t)
+		human = script(t, a, func(ev protocol.ClientEvent) { b.do(ev); synctest.Wait(); b.take() })
+		b.cancel()
+		synctest.Wait()
+		finish(t, l)
+	})
+	synctest.Test(t, func(t *testing.T) {
+		q := newEchoBot()
+		q.quiet = true
+		l, a, b := aiRoundWith(t, q)
+		ai = script(t, a, func(ev protocol.ClientEvent) { b.acts <- ev; synctest.Wait() })
+		finish(t, l)
+	})
+	if strings.Join(human, ",") != strings.Join(ai, ",") {
+		t.Fatalf("human partner: %v\nbot partner:   %v", human, ai)
+	}
 }

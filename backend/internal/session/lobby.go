@@ -55,7 +55,8 @@ type Options struct {
 	VoteWindow    time.Duration
 	RetryAfter    time.Duration // on server.busy and server.ai_capacity
 	// NewBot builds the bot for one AI round from a per-round seed (BE-07: the fake bot; BE-11: the LLM driver).
-	// Nil means AI outcomes are refused with server.ai_capacity.
+	// Nil means AI outcomes are refused with server.ai_capacity. It runs on the matchmaker goroutine under the lobby's
+	// lock, so it must be cheap: no I/O, no waiting (BE-11 starts its work in Run).
 	NewBot func(seed uint64) Bot
 }
 
@@ -224,7 +225,12 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 			l.mu.Unlock()
 			return
 		}
-		if l.opts.NewBot == nil || l.draining {
+		if l.draining {
+			l.mu.Unlock()
+			a.Send(l.busy())
+			return
+		}
+		if l.opts.NewBot == nil {
 			l.mu.Unlock()
 			// No bot available: worded like server.busy, so it never says "your partner would have been an AI".
 			a.Send(protocol.ErrorEvent{Code: protocol.ErrServerAICapacity, RetryAfterSec: l.retryAfter()})

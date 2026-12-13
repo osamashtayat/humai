@@ -47,11 +47,11 @@ func startRun(t *testing.T, env map[string]string) string {
 	}
 }
 
-// TestPlayerAgainstFakeBot: with AI_PROVIDER=fake a single player gets an AI round with the fake bot, which answers
-// (BE-07).
+// TestPlayerAgainstFakeBot: with AI_PROVIDER=fake a lone player who wanted a human falls back to the fake bot after
+// the 5–10 s fallback and gets a playable round (BE-07). The rest of the round (votes, reveal) is in the session tests.
 func TestPlayerAgainstFakeBot(t *testing.T) {
 	url := startRun(t, map[string]string{
-		config.KeyHTTPAddr: "127.0.0.1:0", config.KeyMetricsAddr: "off", config.KeyAITargetShare: "1",
+		config.KeyHTTPAddr: "127.0.0.1:0", config.KeyMetricsAddr: "off", config.KeyAITargetShare: "0",
 	})
 	p := dial(t, url, "")
 	p.send(t, protocol.FindSession{AgeConfirmed: true})
@@ -143,7 +143,7 @@ func (cl *client) send(t *testing.T, ev protocol.ClientEvent) {
 // expect reads the next event, skipping typing and timer frames, and checks its type.
 func (cl *client) expect(t *testing.T, typ string) protocol.ServerEvent {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	for {
 		_, frame, err := cl.c.Read(ctx)

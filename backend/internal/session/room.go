@@ -52,7 +52,7 @@ type roomMsg struct {
 	ev   protocol.ClientEvent // nil means the connection is gone
 }
 
-// Room is one human↔human round. Its run goroutine owns all of its state; other goroutines only post to its inbox.
+// Room is one round: two human seats, or a human and a bot seat (BE-07). Its run goroutine owns all of its state; other goroutines only post to its inbox.
 type Room struct {
 	lobby    *Lobby
 	id       string
@@ -89,7 +89,7 @@ func newRoom(l *Lobby, o matchmaker.Outcome, a, b Conn, bot Bot) *Room {
 		r.seats[1].bot = true
 	}
 	for _, s := range r.seats {
-		if s.conn != nil {
+		if _, isBot := s.conn.(*botConn); s.conn != nil && !isBot { // a bot seat ends with the room, not a socket
 			id := s.conn.ID()
 			// A closed socket reaches the room even if Disconnected went to the lobby during the hand-over.
 			s.stopWatch = context.AfterFunc(s.conn.Context(), func() { r.post(roomMsg{from: id}) })
@@ -117,14 +117,19 @@ func (r *Room) run(ctx context.Context) {
 	defer close(r.done)
 	if r.bot != nil {
 		botCtx, stopBot := context.WithCancel(ctx)
-		r.botConn.ctx = botCtx
 		botDone := make(chan struct{})
+		id := r.botConn.id
+		act := func(ev protocol.ClientEvent) {
+			select { // gives up once the bot is stopped, so a full inbox at the end can't hold the room
+			case r.inbox <- roomMsg{from: id, ev: ev}:
+			case <-botCtx.Done():
+			}
+		}
 		go func() {
 			defer close(botDone)
-			id := r.botConn.id
-			r.bot.Run(botCtx, r.botConn.events, func(ev protocol.ClientEvent) { r.post(roomMsg{from: id, ev: ev}) })
+			r.bot.Run(botCtx, r.botConn.events, act)
 		}()
-		defer func() { stopBot(); <-botDone }() // runs before close(r.done): the bot's last post can't block
+		defer func() { stopBot(); <-botDone }()
 	}
 	defer func() {
 		for _, s := range r.seats {

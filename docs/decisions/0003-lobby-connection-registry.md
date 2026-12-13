@@ -1,6 +1,6 @@
 # ADR-0003: The lobby is a mutex-guarded routing table, not an actor
 
-- **Status:** Accepted (BE-05)
+- **Status:** Accepted (BE-05; approved by Osama on 2026-12-13)
 - **Date:** 2026-12-13
 - **Inputs:** docs/plan.md §3.1–§3.3, backlog BE-05, the BE-05 architecture review
 
