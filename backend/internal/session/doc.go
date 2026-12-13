@@ -6,5 +6,6 @@
 // over (revealed, skipped or gone) the room hands that connection back to the Lobby.
 //
 // Player text passes through a room and is never stored or logged: the room counts messages and remembers
-// clientMsgIds (to ack a retry without relaying it twice), nothing else.
+// clientMsgIds (to ack a retry without relaying it twice), nothing else. When a human seat's round ends, the room hands
+// Options.Outcomes one anonymous analytics.Outcome (counts, kinds and times; BE-14).
 package session

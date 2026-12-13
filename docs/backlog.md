@@ -549,7 +549,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 
 ## M4 — Analytics and stats
 
-### BE-14 — Analytics writer (SQLite WAL) · `Todo`
+### BE-14 — Analytics writer (SQLite WAL) · `Done (PR #35)`
 - **Objective:** anonymous round outcomes, never blocking chat (plan §5.4; D12).
 - **Deps:** BE-05. **Modules:** `backend/internal/analytics/`, migrations.
 - **Scope:** in: `modernc.org/sqlite` in WAL with one writer connection; numbered embedded migrations (`PRAGMA

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -187,7 +188,7 @@ func TestSIGTERM(t *testing.T) {
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestSIGTERM$")
 	cmd.Env = append(os.Environ(), "HUMAI_TEST_MAIN=1", "HTTP_ADDR=127.0.0.1:0", "SHUTDOWN_GRACE=1s",
-		"METRICS_ADDR=127.0.0.1:0")
+		"METRICS_ADDR=127.0.0.1:0", "ANALYTICS_DB="+filepath.Join(t.TempDir(), "analytics.db"))
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
@@ -233,7 +234,7 @@ func TestSIGTERM(t *testing.T) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != 200 || !strings.Contains(string(body), "humai_draining 0") || !strings.Contains(string(body), "humai_connections_open 0") || !strings.Contains(string(body), "go_goroutines ") ||
+	if resp.StatusCode != 200 || !strings.Contains(string(body), "humai_draining 0") || !strings.Contains(string(body), "humai_connections_open 0") || !strings.Contains(string(body), "humai_analytics_dropped_total 0") || !strings.Contains(string(body), "go_goroutines ") ||
 		!strings.Contains(string(body), `humai_llm_calls_total{model="haiku-5.5"} 0`) {
 		t.Fatalf("/metrics = %d:\n%s", resp.StatusCode, body)
 	}

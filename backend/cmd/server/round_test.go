@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,9 @@ import (
 
 func startRun(t *testing.T, env map[string]string) string {
 	t.Helper()
+	if _, ok := env[config.KeyAnalyticsDB]; !ok { // never write humai.db into the package directory
+		env[config.KeyAnalyticsDB] = filepath.Join(t.TempDir(), "analytics.db")
+	}
 	logR, logW := io.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
