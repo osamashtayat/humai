@@ -2,9 +2,9 @@
 
 The rules for where code goes and what may depend on what. This guide is for people and coding agents alike. Read the
 section for the part you're changing before you edit it. [plan.md](plan.md) §1 explains the design. This guide says what a
-change must keep true. A check enforces each rule that has a name in `code font` (OPS-09 for the backend, OPS-11 for
-the frontend). Until those land, the [architecture reviewer](../.claude/agents/architecture-reviewer.md) and the owner
-check them by hand.
+change must keep true. A check enforces each rule that has a name in `code font`: `go run ./cmd/archcheck` from `backend/` (also part of
+`go test ./...` and CI) for the backend, the prompt-version script for prompts, and ESLint for the frontend (OPS-11).
+The [architecture reviewer](../.claude/agents/architecture-reviewer.md) and the owner check the rest.
 
 ## Backend
 
@@ -61,6 +61,7 @@ The rule is `imports`. Test files follow the same table, except that any test ma
 - `logger`: Only `internal/obs` builds a logger, and `cmd/*` gets it from there. Elsewhere, take a `*slog.Logger` in the
   constructor. Don't call `slog.New`, `slog.SetDefault` or the top-level `slog.Info` family, and don't import the standard
   `log` package under `internal/`. The logger from `obs.NewLogger` is the one that redacts player text.
+  `slog.New(slog.DiscardHandler)` is allowed as a default, because it logs nothing.
 - `package-doc`: Every package has a doc comment (`// Package x ...` or, in `cmd/`, `// Command x ...`) that says what it
   owns. Read it before you edit the package. This replaces per-package READMEs.
 
@@ -77,8 +78,10 @@ If a rule has to give way, mark the line with a comment that names the rule and 
 var forbiddenKeys = map[string]bool{...}
 ```
 
-The check accepts the line only with a reason. The reviewer and the owner see every new exception in the diff. There's
-no baseline file: the codebase is small, so fix existing violations or mark them.
+The comment goes on the line itself or the line above (for a `var ( ... )` block, above the `var`). The check rejects
+an allow comment with no reason (`allow-reason`) and one that no longer excuses anything (`allow-unused`). The reviewer
+and the owner see every new exception in the diff. There's no baseline file: the codebase is small, so fix existing
+violations or mark them.
 
 ## Prompts
 

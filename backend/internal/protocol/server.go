@@ -139,6 +139,8 @@ func (RevealResult) serverEvent()       {}
 func (ErrorEvent) serverEvent()         {}
 
 // serverEvents maps each wire type to its strict decoder (DecodeServer).
+//
+//archcheck:allow package-state: read-only decoder table, never written
 var serverEvents = map[string]func([]byte) (uint64, ServerEvent, *Error){
 	"searching":        decodeServer[Searching],
 	"match_found":      decodeServer[MatchFound],

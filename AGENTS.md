@@ -22,6 +22,7 @@ From `backend/`:
 gofmt -l .                       # must print nothing
 go vet ./...
 go test -race ./...
+go run ./cmd/archcheck           # architecture rules in docs/architecture.md (also run by go test)
 go run ./cmd/server              # game server on :8080 (AI_PROVIDER=fake by default; keys in .env.example)
 go run ./cmd/m0probe -fake       # model probe, no network
 go run ./cmd/m0probe             # live: needs ANTHROPIC_API_KEY / OPENROUTER_API_KEY in ../.env (costs money)
@@ -46,7 +47,7 @@ From the repository root:
 .github/scripts/check-prompt-versions.sh   # fails if a prompts/<name>.vN.md already on main was changed or deleted
 ```
 
-CI (`.github/workflows/ci.yml`) runs the backend checks (format, vet, race tests, fake probe run), the frontend
+CI (`.github/workflows/ci.yml`) runs the backend checks (format, vet, architecture, race tests, fake probe run), the frontend
 checks and the prompt-version check above on every PR and push to `main`.
 
 ## 2. Rules that already apply
