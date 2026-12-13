@@ -19,6 +19,8 @@ const (
 	DefaultEarliestGuess = 45 * time.Second
 	DefaultVoteWindow    = 20 * time.Second
 	DefaultRetryAfter    = 15 * time.Second
+	DefaultResumeGrace   = 15 * time.Second // a dropped seat is held this long for a resume (BE-06)
+	DefaultTimerSync     = 30 * time.Second // timer_sync interval while chatting
 )
 
 // Conn is the connection a seat talks to; *ws.Player implements it. Its methods are safe for concurrent use.
@@ -28,6 +30,10 @@ type Conn interface {
 	Context() context.Context
 	Send(protocol.ServerEvent) bool
 	SetOwner(ws.Owner)
+	Close(cause error)
+	// Sent and Continue carry a seat's event stream over to a resumed connection (BE-06); see ws.Player.
+	Sent(after uint64) (last uint64, frames []ws.Frame, ok bool)
+	Continue(after uint64, frames []ws.Frame) bool
 }
 
 // Queue is the part of the matchmaker the lobby uses.
@@ -54,6 +60,8 @@ type Options struct {
 	EarliestGuess time.Duration
 	VoteWindow    time.Duration
 	RetryAfter    time.Duration // on server.busy and server.ai_capacity
+	ResumeGrace   time.Duration
+	TimerSync     time.Duration
 	// NewBot builds the bot for one AI round from a per-round seed (BE-07: the fake bot; BE-11: the LLM driver).
 	// Nil means AI outcomes are refused with server.ai_capacity. It runs on the matchmaker goroutine under the lobby's
 	// lock, so it must be cheap: no I/O, no waiting (BE-11 starts its work in Run).
@@ -73,7 +81,8 @@ type Lobby struct {
 	mu       sync.Mutex // a routing table, not game state (ADR-0003); nothing slow happens under it
 	waiting  map[uint64]Conn
 	inRoom   map[uint64]*Room
-	draining bool // shutdown: no new rooms, so the drain waits for a fixed set
+	tokens   map[string]*Room // resume tokens of running rounds (BE-06)
+	draining bool             // shutdown: no new rooms, so the drain waits for a fixed set
 
 	roomsOpen atomic.Int64
 	botIDs    atomic.Uint64 // bot seat ids count down from the top, far from ws player ids
@@ -105,8 +114,15 @@ func NewLobby(o Options) *Lobby {
 	if o.RetryAfter <= 0 {
 		o.RetryAfter = DefaultRetryAfter
 	}
+	if o.ResumeGrace <= 0 {
+		o.ResumeGrace = DefaultResumeGrace
+	}
+	if o.TimerSync <= 0 {
+		o.TimerSync = DefaultTimerSync
+	}
 	ctx, stop := context.WithCancel(context.Background())
-	return &Lobby{opts: o, ctx: ctx, stop: stop, waiting: map[uint64]Conn{}, inRoom: map[uint64]*Room{}}
+	return &Lobby{opts: o, ctx: ctx, stop: stop, waiting: map[uint64]Conn{}, inRoom: map[uint64]*Room{},
+		tokens: map[string]*Room{}}
 }
 
 // UseQueue sets the matchmaker. It must be called once, before any event arrives.
@@ -185,8 +201,11 @@ func (l *Lobby) handle(c Conn, ev protocol.ClientEvent) {
 			l.cancel(c.ID())
 		}
 	case protocol.Resume:
+		r := l.tokens[ev.(protocol.Resume).Token]
 		l.mu.Unlock()
-		c.Send(protocol.ErrorEvent{Code: protocol.ErrSessionExpired}) // BE-06 adds resume
+		if queued || r == nil || !r.tryPost(roomMsg{from: c.ID(), ev: ev, conn: c}) {
+			c.Send(protocol.ErrorEvent{Code: protocol.ErrSessionExpired})
+		}
 	default:
 		l.mu.Unlock() // round events outside a round: nothing to do
 	}
@@ -266,6 +285,31 @@ func (l *Lobby) Matched(o matchmaker.Outcome) {
 		defer l.roomsOpen.Add(-1)
 		r.run(l.ctx)
 	}()
+}
+
+// addTokens registers a started round's resume tokens; forget drops them when the round ends.
+func (l *Lobby) addTokens(r *Room, tokens ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, t := range tokens {
+		l.tokens[t] = r
+	}
+}
+
+func (l *Lobby) forget(tokens ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, t := range tokens {
+		delete(l.tokens, t)
+	}
+}
+
+// moved records that a resumed seat's round now talks to c instead of old.
+func (l *Lobby) moved(r *Room, old, c Conn) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.inRoom, old.ID())
+	l.inRoom[c.ID()] = r
 }
 
 // take removes a waiting connection; nil if it left before its ticket was paired. The caller holds l.mu.

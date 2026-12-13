@@ -438,3 +438,48 @@ func TestShutdown(t *testing.T) {
 		t.Fatal("client still connected after Close")
 	}
 }
+
+// A dropped player keeps numbering and keeping frames; a new player continues its stream (resume, BE-06).
+func TestReplayRing(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	old := newPlayer(context.Background(), 1, 0, 64, newRecorder(), log)
+	for range 3 {
+		old.Send(protocol.Searching{})
+	}
+	old.Close(ErrClosed)
+	for range ReplayFrames - 1 {
+		if old.Send(protocol.PartnerDeciding{}) {
+			t.Fatal("send on a closed player reported queued")
+		}
+	}
+	last, frames, ok := old.Sent(2)
+	if !ok || last != ReplayFrames+2 || len(frames) != ReplayFrames || frames[0].Seq != 3 {
+		t.Fatalf("Sent(2) = %d, %d frames, %v", last, len(frames), ok)
+	}
+	if _, _, ok := old.Sent(1); ok {
+		t.Fatal("a gap past the ring must not replay")
+	}
+	if _, _, ok := old.Sent(last + 1); ok {
+		t.Fatal("a lastSeq from the future must not replay")
+	}
+	if _, frames, ok := old.Sent(last); !ok || len(frames) != 0 {
+		t.Fatal("nothing missed is an empty replay")
+	}
+
+	p := newPlayer(context.Background(), 2, 0, 64, newRecorder(), log)
+	_, frames, _ = old.Sent(5)
+	if !p.Continue(5, frames) {
+		t.Fatal("continue failed")
+	}
+	p.Send(protocol.Searching{})
+	for want := uint64(6); want <= last+1; want++ {
+		seq, _, err := protocol.DecodeServer(<-p.send)
+		if err != nil || seq != want {
+			t.Fatalf("seq %d (%v), want %d", seq, err, want)
+		}
+	}
+	if p.Continue(0, frames) {
+		t.Fatal("out-of-order frames must not continue")
+	}
+	p.Close(ErrClosed)
+}

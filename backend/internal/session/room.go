@@ -39,7 +39,11 @@ type seat struct {
 	guess      *protocol.Guess
 	typing     typingNormalizer // this seat's typing, as its partner sees it
 	stopWatch  func() bool
+	token      string    // resume token (human seats of a started round)
+	graceEnds  time.Time // non-zero while the seat's connection is gone and it may still resume (BE-06)
 }
+
+func (s *seat) detached() bool { return !s.graceEnds.IsZero() }
 
 func (s *seat) send(ev protocol.ServerEvent) {
 	if s.conn != nil {
@@ -50,6 +54,7 @@ func (s *seat) send(ev protocol.ServerEvent) {
 type roomMsg struct {
 	from uint64
 	ev   protocol.ClientEvent // nil means the connection is gone
+	conn Conn                 // the new connection, on a resume routed by the lobby
 }
 
 // Room is one round: two human seats, or a human and a bot seat (BE-07). Its run goroutine owns all of its state; other goroutines only post to its inbox.
@@ -67,6 +72,7 @@ type Room struct {
 	endsAt          time.Time
 	earliestGuessAt time.Time
 	nextMsg         uint64
+	nextSync        time.Time
 }
 
 var _ ws.Owner = (*Room)(nil)
@@ -106,10 +112,15 @@ func (r *Room) HandleEvent(p *ws.Player, ev protocol.ClientEvent) {
 // Disconnected implements ws.Owner.
 func (r *Room) Disconnected(p *ws.Player) { r.post(roomMsg{from: p.ID()}) }
 
-func (r *Room) post(m roomMsg) {
+func (r *Room) post(m roomMsg) { r.tryPost(m) }
+
+// tryPost reports whether m reached the room; false once the room has ended.
+func (r *Room) tryPost(m roomMsg) bool {
 	select {
 	case r.inbox <- m:
+		return true
 	case <-r.done:
+		return false
 	}
 }
 
@@ -135,6 +146,9 @@ func (r *Room) run(ctx context.Context) {
 		for _, s := range r.seats {
 			if s.stopWatch != nil {
 				s.stopWatch()
+			}
+			if s.token != "" {
+				r.lobby.forget(s.token)
 			}
 		}
 	}()
@@ -165,10 +179,11 @@ func (r *Room) run(ctx context.Context) {
 	}
 }
 
-// finished: every human seat is done. A bot seat never keeps a room alive on its own.
+// finished: every human seat is done and none waits out a resume grace. A bot seat never keeps a room alive on its
+// own.
 func (r *Room) finished() bool {
 	for _, s := range r.seats {
-		if !s.bot && s.phase != phaseDone {
+		if !s.bot && (s.phase != phaseDone || s.detached()) {
 			return false
 		}
 	}
@@ -182,9 +197,11 @@ func (r *Room) next() time.Time {
 	}
 	var n time.Time
 	for _, s := range r.seats {
+		n = earliest(n, s.graceEnds)
 		switch s.phase {
 		case phaseChatting:
 			n = earliest(n, r.endsAt)
+			n = earliest(n, r.nextSync)
 			n = earliest(n, s.typing.next())
 		case phaseVoting:
 			n = earliest(n, s.voteEndsAt)
@@ -233,6 +250,10 @@ func (r *Room) settleGhosts(ctx context.Context) {
 }
 
 func (r *Room) handle(ctx context.Context, m roomMsg, now time.Time) {
+	if m.conn != nil {
+		r.resume(m.conn, m.ev.(protocol.Resume), now)
+		return
+	}
 	s, o := r.seatOf(m.from)
 	if s == nil {
 		return
@@ -255,7 +276,7 @@ func (r *Room) handle(ctx context.Context, m roomMsg, now time.Time) {
 	}
 	switch ev := m.ev.(type) {
 	case nil:
-		r.abandon(s, o, now)
+		r.detach(s, o, now)
 	case protocol.ChatMessage:
 		r.chat(s, o, ev, now)
 	case protocol.Typing:
@@ -298,7 +319,8 @@ func (r *Room) handle(ctx context.Context, m roomMsg, now time.Time) {
 			r.reveal(s)
 		}
 	}
-	// find_session, cancel_search, resume (BE-06) and report (BE-18) mean nothing inside a started round yet.
+	// find_session, cancel_search and resume (sent on a new connection, so the lobby routes it) mean nothing inside a
+	// started round; report waits for BE-18.
 }
 
 func (r *Room) chat(s, o *seat, ev protocol.ChatMessage, now time.Time) {
@@ -328,8 +350,10 @@ func (r *Room) chat(s, o *seat, ev protocol.ChatMessage, now time.Time) {
 	s.send(ack)
 }
 
+// relayTyping shows s's typing to o. A detached partner gets none: typing would only crowd its replay ring, and a
+// resume sends the current state instead.
 func (r *Room) relayTyping(s, o *seat, states []protocol.TypingState) {
-	if o.phase != phaseChatting {
+	if o.phase != phaseChatting || o.detached() {
 		return
 	}
 	for _, st := range states {
@@ -418,20 +442,112 @@ func (r *Room) tick(ctx context.Context, now time.Time) {
 			r.reveal(s)
 		}
 	}
+	if !r.nextSync.IsZero() && !now.Before(r.nextSync) {
+		r.nextSync = now.Add(r.lobby.opts.TimerSync)
+		for _, s := range r.seats {
+			if s.phase == phaseChatting {
+				s.send(r.timerSync(now))
+			}
+		}
+	}
+	for i, s := range r.seats {
+		if s.detached() && !now.Before(s.graceEnds) {
+			s.graceEnds = time.Time{} // gone for good: BE-05 rules from here
+			if s.phase != phaseDone {
+				r.abandon(s, r.seats[1-i], now)
+			}
+		}
+	}
+}
+
+func (r *Room) timerSync(now time.Time) protocol.TimerSync {
+	return protocol.TimerSync{ServerNow: now.UnixMilli(), EndsAt: r.endsAt.UnixMilli()}
+}
+
+// detach holds a seat whose connection dropped for the resume grace (BE-06). The round goes on: what the seat is
+// sent meanwhile is numbered and kept by its old connection for the replay; the partner sees its typing stop and
+// nothing else until the grace ends (then partner_left, as for a closed tab).
+func (r *Room) detach(s, o *seat, now time.Time) {
+	if s.detached() || s.bot {
+		return
+	}
+	s.graceEnds = now.Add(r.lobby.opts.ResumeGrace)
+	r.relayTyping(s, o, s.typing.message())
+	s.typing.reset()
+}
+
+// resume moves a seat to the connection c that presented its token: the events after LastSeq are replayed with their
+// own seq, then timer_sync and the partner's typing state. A token this room doesn't hold, a seat already gone, or a
+// gap larger than the replay ring gets session.expired.
+func (r *Room) resume(c Conn, ev protocol.Resume, now time.Time) {
+	var s, o *seat
+	for i, st := range r.seats {
+		if !st.bot && st.token != "" && st.token == ev.Token {
+			s, o = st, r.seats[1-i]
+		}
+	}
+	expired := func() { c.Send(protocol.ErrorEvent{Code: protocol.ErrSessionExpired}) }
+	if s == nil || s.conn == nil || (s.phase == phaseDone && !s.detached()) {
+		expired()
+		return
+	}
+	if s.conn.ID() == c.ID() {
+		return // already this connection's seat
+	}
+	old := s.conn
+	_, frames, ok := old.Sent(ev.LastSeq)
+	if !ok {
+		expired()
+		return
+	}
+	if s.stopWatch != nil {
+		s.stopWatch()
+		s.stopWatch = nil
+	}
+	old.Close(ws.ErrReplaced) // a socket the server hadn't noticed was dead yet
+	s.graceEnds = time.Time{}
+	if s.phase == phaseDone {
+		// Revealed (or the chat closed for good) while away: replay it; the new connection already belongs to the
+		// lobby, and the round has nothing more for it.
+		c.Continue(ev.LastSeq, frames)
+		return
+	}
+	s.conn = c
+	r.lobby.moved(r, old, c)
+	c.SetOwner(r)
+	id := c.ID()
+	s.stopWatch = context.AfterFunc(c.Context(), func() { r.post(roomMsg{from: id}) })
+	if !c.Continue(ev.LastSeq, frames) {
+		return // dropped again: its stopWatch detaches it
+	}
+	s.send(r.timerSync(now))
+	if s.phase == phaseChatting && o.phase == phaseChatting {
+		state := protocol.TypingStop
+		if o.typing.shown {
+			state = protocol.TypingStart
+		}
+		s.send(protocol.PartnerTyping{State: state})
+	}
 }
 
 func (r *Room) start(now time.Time) {
 	r.started = true
 	r.endsAt = now.Add(r.lobby.opts.RoundLength)
 	r.earliestGuessAt = now.Add(r.lobby.opts.EarliestGuess)
+	r.nextSync = now.Add(r.lobby.opts.TimerSync)
 	for _, s := range r.seats {
 		s.phase = phaseChatting
+		token := rand.Text() // a bot seat gets one too, so match_found has the same shape; only human ones resume
+		if !s.bot {
+			s.token = token
+			r.lobby.addTokens(r, token)
+		}
 		s.send(protocol.MatchFound{
 			RoundID:         r.id,
 			ServerNow:       now.UnixMilli(),
 			EndsAt:          r.endsAt.UnixMilli(),
 			EarliestGuessAt: r.earliestGuessAt.UnixMilli(),
-			ResumeToken:     rand.Text(), // BE-06 makes it resume something; until then it is only unguessable
+			ResumeToken:     token,
 		})
 	}
 }

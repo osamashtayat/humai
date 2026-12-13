@@ -48,7 +48,7 @@ The socket is `GET /ws` on the site's own origin.
 | Binary frame | `error{protocol.invalid}`, socket stays open |
 | Frame over 1 KB | socket closed with 1009 |
 | More than 6 chat messages in a burst, refilling at 2 per second | `message_rejected{chat.too_fast}` for each extra message |
-| Client stops answering pings (sent every 10 s, 5 s to answer) | socket closed; the seat waits out the 15 s resume grace (BE-06) |
+| Client stops answering pings (sent every 10 s, 5 s to answer) | socket closed; in a round the seat waits out the 15 s resume grace (see Resume) |
 | Client reads too slowly (64 queued frames) | socket closed |
 
 Refusals are in-band because a browser can't read the status or headers of a refused upgrade: it would see a 1006
@@ -70,7 +70,8 @@ What the server does in a round, beyond the event tables above.
 | `submit_guess` before your `round_end` | `error{vote.too_early}` |
 | `submit_guess` in the vote window | `reveal_result` at once, without waiting for the partner or the window |
 | No vote by `voteEndsAt` | `reveal_result` with `yourGuess` and `correct` null (D12) |
-| `leave_session` after 45 s, or the socket closes during the round | no reveal for the leaver; a partner still chatting gets `round_end{partner_left}` and its own vote window. The 15 s resume grace comes with BE-06 |
+| `leave_session` after 45 s | no reveal for the leaver; a partner still chatting gets `round_end{partner_left}` and its own vote window |
+| The socket closes during the round | the seat is held for 15 s (see Resume below). The partner sees the typing indicator stop and nothing else; if no resume comes, it is treated like `leave_session` |
 | After `reveal_result` | the round is over for you; `find_session` starts a new one |
 | Your partner left (`round_end{partner_left}`) before 45 s | you are in the vote window; a `leave_session` then gets `leave.too_early` and changes nothing, so vote or wait |
 | Server shutting down | `find_session` gets `error{server.busy, retryAfterSec}`; a round already running finishes |
@@ -78,8 +79,27 @@ What the server does in a round, beyond the event tables above.
 An AI round (BE-07) runs through the same room with the bot in the other seat: the bot receives the same events a player
 would and acts with the same client events, under the same rules (45 s and 2 messages each before an early vote, 45 s
 before leaving), so the player's event stream has the same shape for both partner kinds. Only `reveal_result.partner`
-differs. When no bot can be seated the player gets `error{server.ai_capacity, retryAfterSec}`. A `resume` always gets
-`error{session.expired}` until BE-06, and `report` is ignored until BE-18.
+differs. When no bot can be seated the player gets `error{server.ai_capacity, retryAfterSec}`. `report` is ignored until
+BE-18.
+
+## Resume (BE-06)
+
+A phone that switches apps loses its socket. The round keeps going and the seat is held for 15 s:
+
+- Every server frame on a connection is numbered (`seq`), including those sent after the socket died. The server keeps
+  the last 10 frames of each connection in memory only.
+- The client opens a new socket and sends `resume{token, lastSeq}` as its **first** frame: `token` is the `resumeToken`
+  from `match_found`, `lastSeq` the highest `seq` it received.
+- The server replays the frames with `seq > lastSeq` unchanged (same `seq`, same payload), then sends `timer_sync` and,
+  while both seats are chatting, the partner's current `partner_typing` state (`start` or `stop`; a `stop` when nothing
+  is shown changes nothing). Later frames continue from the old `seq`. A socket the server still thought was alive is
+  closed.
+- `error{session.expired}` when the token is unknown or the round is over for that seat, when the grace has passed,
+  when `lastSeq` is ahead of what was sent, or when more than 10 frames were missed (no partial replay).
+- A seat whose vote window ended while away still gets its `reveal_result` on a resume within the grace; the new socket
+  is then back in the lobby.
+- While a seat is away its partner's typing isn't queued for it, so short drops rarely overflow the ring.
+- Every 30 s while chatting, each seat also gets `timer_sync`.
 
 ## Client → server
 
