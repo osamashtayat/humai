@@ -169,7 +169,7 @@ Every frame is one JSON object `{ "type": string, ...payload }`, at most 1 KB in
 | `typing` | `{ state: "start" \| "stop" }` | client throttles; server normalizes |
 | `request_vote` | `{}` | early guess (missing from spec as a separate step) |
 | `submit_guess` | `{ guess: "human" \| "ai" }` | once per round |
-| `resume` | `{ token: string }` | missing from spec; on reconnect within grace |
+| `resume` | `{ token: string, lastSeq: number }` | missing from spec; on reconnect within grace, replays only `seq > lastSeq` |
 | `report` | `{ reason }` | during the round or up to 60 s after the reveal (D6) |
 
 ### 2.3 Server → client
@@ -198,7 +198,7 @@ export type ClientEvent =
   | { type: 'typing'; state: 'start' | 'stop' }
   | { type: 'request_vote' } | { type: 'submit_guess'; guess: 'human' | 'ai' }
   | { type: 'report'; reason: 'harassment' | 'sexual' | 'hate' | 'spam' | 'other' }
-  | { type: 'resume'; token: string }
+  | { type: 'resume'; token: string; lastSeq: number }
 
 export type ServerEvent = { seq: number } & (
   | { type: 'searching' }
