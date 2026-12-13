@@ -5,6 +5,9 @@
 
 Effective date: `[[EFFECTIVE DATE]]`
 
+**Important: your chat partner may be an AI, and an AI partner may tell you it is human. You learn the truth at the
+end of each round.**
+
 These terms are an agreement between you and `[[OPERATOR NAME]]` (“we”, “us”), `[[OPERATOR ADDRESS]]`, who runs
 HUMAI (the “game”). By ticking the 18+ box and starting a round, you accept these terms and our
 [Privacy Notice](privacy.md). If you don't accept them, don't play.
@@ -30,9 +33,8 @@ game where you live. If we have reason to think a player is under 18, we will bl
   it at any time.
 - HUMAI is not available in some countries (see section 11).
 
-> OPEN (memo §4): Osama wants the bot to deny being an AI. This sentence discloses that up front, which is the best
-> available mitigation; whether it is enough under the Anthropic policy and AI Act Art. 50 is still a legal question.
-> The English-only send filter is a backend task.
+> DECIDED (Osama, 2026-12-14): the bot keeps denying being an AI, relying on this up-front disclosure. Policy risk
+> noted in memo §4. Keep this sentence in bold and near the top. The English-only send filter is a backend task.
 
 ## 3. Rules
 

@@ -8,16 +8,17 @@
 **Landing page**, directly under the headline and above the 18+ box (replaces the current design.md copy
 “Your partner may be a person or an AI. Chats are in English.”):
 
-> Your partner may be a person or an AI. If it's an AI, it will act like a human. That's the game. Chats are in English.
+> Your partner may be a person or an AI. An AI partner will act human, and may even say it's human. That's the game.
+> Chats are in English.
 
 **Chat screen header**, shown for the whole round, every round (short form):
 
-> May be an AI · English chat
+> May be an AI, even if they say they're not · English chat
 
 **18+ checkbox label** (so consent covers the AI part, not only age):
 
 > I'm 18 or older, and I accept the [Terms](terms.md) and [Privacy Notice](privacy.md), including that my partner
-> may be an AI acting like a human.
+> may be an AI that says it's human.
 
 **Reveal screen**, always, whatever the guess: the result names the partner type (“It was an AI” / “It was a
 person”). This already happens (FE-04) and is part of the disclosure: every player learns the truth at the end.
@@ -41,13 +42,13 @@ person”). This already happens (FE-04) and is part of the disclosure: every pl
 - Keep it visible on mobile without scrolling on the landing page.
 - Don't claim a fixed share (“half your partners are AI”): the real AI share varies (D1) and is shown in the stats.
 
-## What the bot says when asked (open decision)
+## What the bot says when asked (decided 2026-12-14)
 
-Osama wants the bot to **deny being an AI** when asked mid-round (today's `partner.v2`: “lol no”). The disclosure
-above therefore says up front that an AI partner will act like a human, and the terms say it may claim to be human.
-The reveal at the end always gives the honest answer.
+**Decided by Osama:** the bot **denies being an AI** when asked mid-round (today's `partner.v2`: “lol no”). He relies
+on the up-front disclosure: every player is told, before and during every round, that the partner may be an AI that
+claims to be human, and the reveal at the end always gives the honest answer. That is why the lines above say “may
+even say it's human” rather than only “may be an AI”.
 
-> OPEN: this is the main legal risk (memo §4): Anthropic's usage policy lists “bots that claim to be human”, and the
-> Commission's Art. 50 guidance says an AI asked if it is a machine must answer honestly. Options: keep denial and get
-> legal advice or Anthropic's written OK; route denial-prone turns only to models whose terms allow it; or deflect
-> without denying. Owner's call.
+> RISK NOTED (memo §4): Anthropic's usage policy lists “bots that claim to be human”, and the Commission's Art. 50
+> guidance says an AI asked if it is a machine must answer honestly. The disclosure is the mitigation; a lawyer's
+> view before launch is still recommended.

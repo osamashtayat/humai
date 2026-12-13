@@ -12,12 +12,12 @@
 | EU Digital Services Act | Yes, light-touch | Low | Mostly paperwork: contact point, terms content, and an EU legal representative if the operator is outside the EU. |
 | EU AI Act Art. 50(1) | Yes, since 2 Aug 2026 | Low (copy), but one open legal question | The bot **denies being an AI** when asked. |
 | GDPR / UK GDPR | Yes | Low | The privacy notice must match what hosting and CDN actually log. |
-| Anthropic usage policy | Yes | Open (owner wants denial) | “Bots that claim to be human” is a listed example of a prohibited use. |
+| Anthropic usage policy | Yes | Risk accepted (owner keeps denial) | “Bots that claim to be human” is a listed example of a prohibited use. |
 | OpenRouter / DeepInfra / Fireworks terms | Yes | Low | Generic “no deceptive purpose / impersonation” clauses. |
 
 **Owner decisions (Osama, 2026-12-14):**
-1. **Open:** Osama wants the bot to deny being an AI when asked. The texts disclose this up front; the legal risk in
-   §4 stays open.
+1. **The bot keeps denying being an AI when asked.** Osama relies on the up-front disclosure in the terms, the landing
+   line, the checkbox and the chat header that a partner may be an AI that says it's human. Policy risk noted in §4.
 2. The UK is geoblocked at launch, so the OSA duties below don't apply for now. §2.
 3. Block the countries in §6: the UK, Australia, sanctioned places, China/Hong Kong/Macau, and anywhere the AI
    providers don't serve.
@@ -117,7 +117,9 @@ terms.
 | **Fireworks** ([Terms](https://fireworks.ai/terms-of-service)) | Not verified: the terms PDF couldn't be fetched from here. A third-party summary showed no bot-disclosure clause. | **Owner should read it.** |
 | **DeepSeek V4.1 Flash** (model licence) | GUESS: V4 was released under the MIT licence ([news](https://www.kucoin.com/news/flash/deepseek-v4-open-source-model-launches-with-1-6t-parameters-and-mit-license)); MIT has no use restrictions. V4.1 Flash's licence not checked. | Check the model card. |
 
-**Open decision.** Osama wants the bot to keep denying. The agent's suggestion, not adopted: a `partner.v3.md` that never claims to be human and never confesses: deflect, joke or turn the
+**Decided (Osama, 2026-12-14): keep denying**, relying on the up-front disclosure ([ai-disclosure.md](ai-disclosure.md)).
+Risk accepted: Anthropic's policy text and the Art. 50 guidance above cut against it; the disclosure, consent and
+reveal are the mitigation. The agent's alternative, not adopted: a `partner.v3.md` that never claims to be human and never confesses: deflect, joke or turn the
 question around (“are YOU”, “thats literally the game”, “guess at the end lol”). v2 already lists two of these; it's
 mainly dropping “lol no”. This is a product decision (it may lower the fooled rate), so it's the owner's call, then a
 BE-10-style prompt task with evals. Optionally, ask Anthropic for written confirmation that the game fits its policy.

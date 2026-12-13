@@ -29,8 +29,9 @@ Accepted: the UK is geoblocked at launch; the
 countries in memo §6 are blocked; the privacy notice names AI providers by category and hosting logs keep no IPs;
 chat is English only, and messages in non-Latin scripts can't be sent.
 
-Open: the bot **denies** being an AI when asked (Osama's choice); the texts disclose that up front, but the legal
-risk under the Anthropic policy and AI Act Art. 50 (memo §4) needs a lawyer's view.
+Decided: the bot **keeps denying** being an AI when asked. The terms, landing line, checkbox and chat header say up
+front that a partner may be an AI that claims to be human. The policy risk (Anthropic usage policy, AI Act Art. 50) is
+noted in memo §4.
 
 Still open before these texts go live: the operator's identity and the other placeholders, who reviews reports
 (P-03), the geoblock and English-only send filter built, and OPS-04 hosting with IP-free logs.
