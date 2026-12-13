@@ -1,11 +1,9 @@
-import { ws } from 'msw'
+import { type MockTiming, type Scenario, gameHandler } from './game'
 
-// The game socket, same origin as the page (relative URLs resolve against location in the browser).
-// FE-01 adds the scripted partners (chatty human, quick bot, partner leaves, server busy…) here.
-export const gameSocket = ws.link('/ws')
+// Default handlers: the game socket with a chatty "human" partner at real timings. Dev picks another scenario with
+// `?mock=<name>` (browser.ts); tests use gameHandler(scenario, fastTiming) through server.use().
+export function createHandlers(scenario: Scenario = 'human', timing?: MockTiming) {
+  return [gameHandler(scenario, timing)]
+}
 
-export const handlers = [
-  gameSocket.addEventListener('connection', () => {
-    // No behaviour yet: the connection stays open and silent until FE-01.
-  }),
-]
+export const handlers = createHandlers()
