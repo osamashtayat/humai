@@ -10,7 +10,7 @@ import (
 )
 
 // Weighted is one partner prompt version and its share of rooms (BE-13). A new version ships as a weighted A/B
-// (plan §4.7): PROMPT_WEIGHTS=partner.v2=50,partner.v3=50 needs no code change, and the fooled rate per version
+// (plan §4.7): PROMPT_WEIGHTS=partner.v2=50,partner.v4=50 needs no code change, and the fooled rate per version
 // comes from analytics (BE-15).
 type Weighted struct {
 	ID     ID

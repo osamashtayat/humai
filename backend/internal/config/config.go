@@ -97,7 +97,7 @@ type Config struct {
 	// AIModels is the raw JSON model list (BE-08). Empty means the built-in launch mix. cmd/server parses it with
 	// ai.ParseModels, because config is a leaf package and may not import ai.
 	AIModels string
-	// PromptWeights is the raw partner prompt mix, e.g. "partner.v2=50,partner.v3=50" (BE-13). Empty means the live
+	// PromptWeights is the raw partner prompt mix, e.g. "partner.v2=50,partner.v4=50" (BE-13). Empty means the live
 	// version for every room. cmd/server parses it with prompts.ParseWeights.
 	PromptWeights string
 	// MetricsAddr is the admin listener for /metrics (and pprof when it is a loopback address). Empty: disabled.

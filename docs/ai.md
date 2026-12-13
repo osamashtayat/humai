@@ -92,7 +92,7 @@ go run ./cmd/evals -live -model haiku-5.5,deepseek-v4.1-flash -prompt partner.v2
 go run ./cmd/evals -compare partner.v2,partner.v3                # per case and model; exits 1 if v3 is worse or unrecorded
 ```
 
-**Prompt versions in production.** `PROMPT_WEIGHTS` (e.g. `partner.v2=50,partner.v3=50`) picks the partner version
+**Prompt versions in production.** `PROMPT_WEIGHTS` (e.g. `partner.v2=50,partner.v4=50`) picks the partner version
 once per room by weight (`prompts.Pick`), recorded as `prompt_version`. Empty means `prompts.Partner` everywhere. A
 version gets weight only after `-compare` shows it at least as good on every case (ADR-0004).
 
