@@ -52,6 +52,24 @@ describe('protocol:types drift check', () => {
     expect(stale.output).toContain('stale')
   })
 
+  it('keeps definitions no frame uses when the root is a oneOf (StatsResponse)', async () => {
+    const schema = {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      title: 'Protocol',
+      $defs: {
+        Ping: { type: 'object', properties: { type: { const: 'ping' } }, required: ['type'], additionalProperties: false },
+        Body: { title: 'Body', type: 'object', properties: { n: { type: 'integer' } }, required: ['n'], additionalProperties: false },
+      },
+      oneOf: [{ $ref: '#/$defs/Ping' }],
+    }
+    await writeFile(path.join(dir, 'schema.json'), JSON.stringify(schema))
+    expect((await protocol(dir)).code).toBe(0)
+    const types = await readFile(path.join(dir, 'types.ts'), 'utf8')
+    expect(types).toMatch(/export type Protocol = Ping/)
+    expect(types).toMatch(/export interface Body \{\n {2}n: number\n\}/)
+    expect(types).not.toContain('ProtocolDefinitions')
+  })
+
   it('fails when types exist without a schema', async () => {
     await writeFile(path.join(dir, 'types.ts'), '// leftover\n')
     expect((await protocol(dir, '--check')).code).toBe(1)
