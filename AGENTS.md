@@ -34,7 +34,7 @@ From `frontend/` (Node 22; details in [frontend/README.md](frontend/README.md)):
 npm ci
 npm run protocol:check           # generated protocol types match contracts/ (skips until BE-01)
 npm run typecheck
-npm run lint                     # WebSocket only in src/shared/socket/, MSW only in mocks and tests
+npm run lint                     # layer rules (docs/architecture.md), WebSocket only in src/shared/socket/, MSW only in mocks/tests
 npm test
 npm run build                    # fails on mock code or third-party URLs in dist/
 npm run dev                      # MSW mocks on; VITE_MOCKS=off proxies /ws and /api to the Go server

@@ -329,7 +329,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Deps:** OPS-08. **Modules:** `.github/workflows/ci.yml` (or a small script it calls), `AGENTS.md` §1.
 - **Acceptance:** a PR that adds `partner.v3.md` passes; one that changes `partner.v2.md` fails and names the file.
 
-### OPS-11 — Frontend layer rules · `Todo`
+### OPS-11 — Frontend layer rules · `In review (PR #?)`
 - **Objective:** the frontend equivalent of OPS-09, in ESLint: which of `app/`, `features/<name>/` and `shared/` may
   import which, written into [architecture.md](architecture.md) first.
 - **Deps:** OPS-08, FE-02, FE-03, FE-06 (the rules describe the imports the phase screens actually use).
