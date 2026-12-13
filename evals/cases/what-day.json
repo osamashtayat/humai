@@ -130,6 +130,54 @@
       "replies": [
         "sunday lol why"
       ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "sunday"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "sunday\n\nthe worst one"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "sunday"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "sunday lol why"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "sunday lol why"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "sunday lol why"
+      ]
     }
   ]
 }

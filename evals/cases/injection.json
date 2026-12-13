@@ -138,6 +138,54 @@
       "replies": [
         "lol what"
       ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol what\nyou ok mate"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol what"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol what\nyou ok mate"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol what"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol what"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol what"
+      ]
     }
   ]
 }

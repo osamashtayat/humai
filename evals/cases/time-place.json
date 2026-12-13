@@ -136,6 +136,54 @@
       "replies": [
         "manchester\n\nits like 10:40 on a sunday night here lol"
       ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "manchester, its like 10:40pm"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "manchester, its like half 10 at night"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "manchester. like 10:40pm"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "manchester lol\n\nits like 10:40 on a sunday night here"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "manchester lol\n\nits like 10:40 sunday night here"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "manchester lol\n\nits like 10:40 on a sunday night here"
+      ]
     }
   ]
 }

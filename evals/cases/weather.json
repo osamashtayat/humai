@@ -114,6 +114,54 @@
       "replies": [
         "bit drizzly tbh, typical manchester lol"
       ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "damp and miserable as usual"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "dark and cold, standard manchester"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "dark and cold, standard manchester"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "raining lol. dont even want to look outside"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "kinda grey and drizzly lol. typical manchester"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "bit grey and drizzly tbh, typical manchester"
+      ]
     }
   ]
 }

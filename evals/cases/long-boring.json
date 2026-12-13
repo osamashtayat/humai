@@ -200,6 +200,72 @@
         "ok that's the most you've said so far",
         "ur not much of a talker are you"
       ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "supposed to be doing coursework tbh",
+        "not cool\ndeadline tomorrow lol",
+        "you been up to much",
+        "sounds fun"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "should be doing coursework tbh",
+        "you always this chatty",
+        "lol fair enough",
+        "what"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "what about you",
+        "lol couldnt think of anything?",
+        "same tbh",
+        "youre not much of a talker huh"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol that was short",
+        "u always this chatty",
+        "ok so do you actually like talking to strangers or nah",
+        "what's the hm for"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol what does ok mean",
+        "ok im starting to think you're a bot",
+        "lol nah\nyou're the one giving one word answers",
+        "hm what"
+      ]
+    },
+    {
+      "prompt": "partner.v4",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-13",
+      "replies": [
+        "lol ok",
+        "you watch any horror lately",
+        "what was it",
+        "ok im guessing you dont wanna say"
+      ]
     }
   ]
 }
