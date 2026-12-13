@@ -13,7 +13,10 @@ export function formatCount(n: number): string {
   return count.format(n)
 }
 
-/** How often players took the AI for a human: the share of AI rounds guessed wrong. */
+/**
+ * How often players took the AI for a human: the share of voted AI rounds guessed wrong. Same definition as the
+ * per-model `fooledRate` in docs/protocol.md (votes only, D12).
+ */
 export function fooledRate(aiAccuracy: Rate): Rate {
   return { rate: aiAccuracy.rate === null ? null : 1 - aiAccuracy.rate, n: aiAccuracy.n }
 }

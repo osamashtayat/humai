@@ -13,13 +13,17 @@ export function StatsTeaser() {
   }
   const fooled = formatRate(fooledRate(data.accuracyByPartner.ai))
   const accuracy = formatRate(data.accuracy)
-  if (!fooled || !accuracy) {
+  if (!accuracy) {
     return <p className="stats-teaser muted">No rounds played yet. Be one of the first.</p>
   }
   return (
     <p className="stats-teaser muted">
-      The AI fooled players <strong>{fooled}</strong> of the time. Players guess right {accuracy} overall, over{' '}
-      {formatCount(data.accuracy.n)} rounds.
+      {fooled ? (
+        <>
+          The AI fooled players <strong>{fooled}</strong> of the time.{' '}
+        </>
+      ) : null}
+      Players guess right {accuracy} overall, over {formatCount(data.accuracy.n)} rounds.
     </p>
   )
 }

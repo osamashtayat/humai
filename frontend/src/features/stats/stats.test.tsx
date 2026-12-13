@@ -45,6 +45,18 @@ describe('StatsTeaser', () => {
   })
 })
 
+it('teaser leaves out the fooled rate before any AI round was voted on', async () => {
+  server.use(
+    http.get('*/api/stats', () =>
+      HttpResponse.json({ ...sampleStats, accuracyByPartner: { human: { rate: 0.7, n: 10 }, ai: { rate: null, n: 0 } } }),
+    ),
+  )
+  render(<StatsTeaser />)
+  const line = await screen.findByText(/Players guess right/)
+  expect(line).toHaveTextContent('Players guess right 61% overall, over 1,240 rounds.')
+  expect(line).not.toHaveTextContent('fooled')
+})
+
 describe('StatsPanel', () => {
   it('shows accuracy, the fooled rate, the real AI share and the models', async () => {
     server.use(statsHandler('full'))

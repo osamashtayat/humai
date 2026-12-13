@@ -58,7 +58,11 @@ export async function generate(schemaPath) {
     format: true,
     style: { semi: false, singleQuote: true, printWidth: 120 },
   })
-  return unwrap(ts)
+  const out = unwrap(ts)
+  if (out.includes(WRAPPER)) {
+    throw new Error(`protocol: could not remove the ${WRAPPER} wrapper; json-schema-to-typescript's output format changed`)
+  }
+  return out
 }
 
 async function main() {
