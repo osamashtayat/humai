@@ -32,12 +32,3 @@
   color: var(--muted);
 }
 
-.stats-teaser {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: var(--rule);
-  border-radius: var(--radius);
-  background: var(--white);
-  color: var(--ink);
-  font-size: 14px;
-}

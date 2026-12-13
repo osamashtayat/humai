@@ -32,12 +32,14 @@ export function GameScreens(props: GameScreensProps) {
   // Open while a report is still accepted (D6), or to say thanks once it was.
   const sheetAllowed = canReport(state, clientNow) || (state.reported && state.phase !== 'landing' && state.phase !== 'searching')
   const windowClosed = state.notice?.code === 'report.window_closed'
+  const sheetOpen = (sheetAllowed || windowClosed) && roundId !== null && reportFor === roundId
   return (
     <>
-      <div key={state.phase} className="phase">
+      {/* Behind the open (modal) sheet the screen is inert: no focus, no clicks, hidden from screen readers. */}
+      <div key={state.phase} className="phase" inert={sheetOpen}>
         <PhaseScreen {...props} onReport={() => setReportFor(roundId)} />
       </div>
-      {(sheetAllowed || windowClosed) && roundId !== null && reportFor === roundId ? (
+      {sheetOpen ? (
         <div className="report-overlay">
           <ReportSheet
             onReport={actions.report}

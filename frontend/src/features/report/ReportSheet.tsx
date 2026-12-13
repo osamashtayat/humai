@@ -28,6 +28,13 @@ export function ReportSheet({ onReport, onClose, reported, problem }: ReportShee
   const titleId = useId()
   const sheetRef = useRef<HTMLElement>(null)
 
+  // Give focus back to whatever opened the sheet when it closes.
+  useEffect(() => {
+    const opener = document.activeElement
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    }
+  }, [])
   // Take focus on open (and when it turns into the thanks), and close on Escape.
   useEffect(() => {
     sheetRef.current?.querySelector<HTMLElement>('input, button')?.focus()

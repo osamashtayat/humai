@@ -28,3 +28,20 @@ describe('ReportSheet', () => {
     expect(screen.queryByText('Sending…')).not.toBeInTheDocument()
   })
 })
+
+describe('ReportSheet focus', () => {
+  it('takes focus on open, closes on Escape, and gives focus back to the opener', async () => {
+    const user = userEvent.setup()
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    opener.focus()
+    const onClose = vi.fn()
+    const { unmount } = render(<ReportSheet onReport={() => true} onClose={onClose} reported={false} />)
+    expect(screen.getByRole('radio', { name: 'Harassment or bullying' })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalled()
+    unmount()
+    expect(opener).toHaveFocus()
+    opener.remove()
+  })
+})
