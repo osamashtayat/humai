@@ -216,7 +216,7 @@ D1–D12, ADR-0001.
   the sets of types match; decode table tests incl. malformed JSON and limits.
 - **Docs:** `docs/protocol.md` (events, error codes with user-facing text, limits, versioning rule).
 
-### BE-02 — Server skeleton: config, logging, health, shutdown · `Todo`
+### BE-02 — Server skeleton: config, logging, health, shutdown · `Done (PR #11)`
 - **Objective:** a running `cmd/server` that later tasks plug into.
 - **Deps:** BE-01. **Modules:** `backend/cmd/server/main.go`, `backend/internal/config/`, `backend/internal/obs/`.
 - **Scope:** in: `config.Load()` from env with validation that fails at startup with a clear message (every key in
@@ -255,7 +255,7 @@ D1–D12, ADR-0001.
 - **Deps:** OPS-01. **Modules:** `.claude/`, `AGENTS.md` (pointers only).
 - **Acceptance:** `/do-task BE-02` in a fresh session reads this backlog and follows §3 without other context.
 
-### FE-00 — Frontend skeleton · `In review (PR #6)`
+### FE-00 — Frontend skeleton · `Done (PR #6)`
 - **Objective:** a Vite + React + TypeScript (`strict: true`) app with the tooling every frontend task uses.
 - **Deps:** OPS-01. **Modules:** `frontend/` (new).
 - **Scope:** in: Vite, ESLint (with a rule that only `src/shared/socket/` may use `WebSocket`), Vitest + Testing Library,
@@ -268,7 +268,7 @@ D1–D12, ADR-0001.
 - **Acceptance:** all npm checks green in CI; a production build contains no mock code; the drift check fails if the
   generated types are stale.
 
-### FE-01 — Game socket and state machine · `Todo`
+### FE-01 — Game socket and state machine · `Done (PR #13)`
 - **Objective:** the one way the UI talks to the server, and the one place phases change (plan §1.3).
 - **Deps:** BE-01, FE-00. **Modules:** `src/shared/socket/useGameSocket.ts`, `src/features/game/gameReducer.ts`,
   `src/features/game/useGame.ts`, `src/mocks/`.

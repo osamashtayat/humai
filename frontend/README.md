@@ -24,10 +24,23 @@ src/shared/protocol/  generated types (never hand-edited)
 src/shared/socket/    useGameSocket: the ONLY code that touches WebSocket
 src/shared/ui/        tokens.css and shared components
 src/features/<name>/  one folder per phase or feature (game, landing, searching, chat, vote, reveal, stats)
-src/mocks/            MSW handlers (dev in the browser, Vitest in Node)
-src/test/setup.ts     Vitest setup: jest-dom matchers, MSW server, cleanup
+src/mocks/            MSW handlers: game.ts is a scripted game server (dev in the browser, Vitest in Node)
+src/test/setup.ts     Vitest setup: jest-dom matchers, MSW server (no handlers; tests add theirs), cleanup
 scripts/              protocol type generator, production build check
 ```
+
+## The game loop (FE-01)
+
+- `src/features/game/gameReducer.ts` is pure and the only place phases change (`landing → searching → chatting →
+  voting → revealed`, plus `error`). Invalid transitions return the same state; `useGame` logs them in dev.
+- `src/shared/socket/gameConnection.ts` owns the socket: resume with `{ token, lastSeq }` inside the 15 s grace
+  (backoff with jitter, `visibilitychange` / `online` / silent-drop watchdog), dedup by `seq`, re-sending un-acked
+  messages, token + `lastSeq` in `sessionStorage`. `useGameSocket` wraps it for React.
+- `src/features/game/useGame.ts` joins the two and exposes the intents (`find`, `sendMessage`, `requestVote`, `leave`,
+  `guess`, `report`…). It ends the session after 30 s in a hidden tab during the chat (D13), and keeps the round's
+  timing (never message text) in `sessionStorage` so a reload resumes.
+- **Mock partners in dev:** `npm run dev` then open `/?mock=<scenario>` (remembered): `human` (default, chatty), `bot`
+  (quick), `partner_leaves`, `partner_decides`, `busy`, `rejects`. The mock plays real timings (45 s, 2 min, 20 s).
 
 ## Stats (FE-05)
 

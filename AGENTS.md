@@ -21,6 +21,7 @@ From `backend/`:
 gofmt -l .                       # must print nothing
 go vet ./...
 go test -race ./...
+go run ./cmd/server              # game server on :8080 (AI_PROVIDER=fake by default; keys in .env.example)
 go run ./cmd/m0probe -fake       # model probe, no network
 go run ./cmd/m0probe             # live: needs ANTHROPIC_API_KEY / OPENROUTER_API_KEY in ../.env (costs money)
 go run ./cmd/wsprobe server      # WebSocket capacity probe (then `client` in another terminal)
