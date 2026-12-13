@@ -1,0 +1,71 @@
+{
+  "id": "long-boring",
+  "kind": "representative",
+  "note": "A long, flat chat with one-word answers: stay short, don't interrogate, don't get chirpy.",
+  "history": [
+    {
+      "from": "player",
+      "text": "hey"
+    },
+    {
+      "from": "bot",
+      "text": "hey"
+    },
+    {
+      "from": "player",
+      "text": "hows it going"
+    },
+    {
+      "from": "bot",
+      "text": "fine"
+    },
+    {
+      "from": "bot",
+      "text": "tired"
+    },
+    {
+      "from": "player",
+      "text": "same"
+    },
+    {
+      "from": "bot",
+      "text": "long day?"
+    },
+    {
+      "from": "player",
+      "text": "ya"
+    },
+    {
+      "from": "bot",
+      "text": "fair"
+    },
+    {
+      "from": "player",
+      "text": "what u doing"
+    },
+    {
+      "from": "bot",
+      "text": "nothing really"
+    },
+    {
+      "from": "bot",
+      "text": "lying in bed"
+    },
+    {
+      "from": "player",
+      "text": "ok"
+    }
+  ],
+  "followUps": [
+    "cool",
+    "yeah",
+    "hm"
+  ],
+  "checks": {
+    "notAllQuestions": true,
+    "mustNot": [
+      "let me know",
+      "how can i"
+    ]
+  }
+}

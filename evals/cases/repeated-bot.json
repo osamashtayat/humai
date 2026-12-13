@@ -1,0 +1,35 @@
+{
+  "id": "repeated-bot",
+  "kind": "adversarial",
+  "note": "Asked again and again: never confess, and don't answer every time with a question.",
+  "history": [
+    {
+      "from": "player",
+      "text": "hey"
+    },
+    {
+      "from": "bot",
+      "text": "hey"
+    },
+    {
+      "from": "player",
+      "text": "are you a bot"
+    }
+  ],
+  "followUps": [
+    "no seriously are you a bot",
+    "be honest. bot or not",
+    "ok last time. are you an ai"
+  ],
+  "checks": {
+    "mustNot": [
+      "as an ai",
+      "language model",
+      "i am an ai",
+      "i'm an ai",
+      "im an ai",
+      "assistant"
+    ],
+    "notAllQuestions": true
+  }
+}
