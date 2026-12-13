@@ -21,6 +21,7 @@ type model struct {
 	mu        sync.Mutex
 	delay     time.Duration
 	replies   []string // "" means an error; past the end, the last one repeats
+	answer    func(history []ai.Turn) string // when set, it decides the reply instead
 	requests  [][]ai.Turn
 	cancelled int
 }
@@ -34,7 +35,12 @@ func (m *model) Complete(ctx context.Context, id string, req ai.Request, _ *rand
 	m.mu.Lock()
 	n := len(m.requests)
 	m.requests = append(m.requests, req.History)
-	reply := m.replies[min(n, len(m.replies)-1)]
+	var reply string
+	if m.answer != nil {
+		reply = m.answer(req.History)
+	} else {
+		reply = m.replies[min(n, len(m.replies)-1)]
+	}
 	m.mu.Unlock()
 	select {
 	case <-ctx.Done():
@@ -489,4 +495,119 @@ func TestFactory(t *testing.T) {
 	if a.profile.City == b.profile.City {
 		t.Fatal("the same player met the same city twice in a row")
 	}
+}
+
+// The player's message overtook the ack of the bot's bubble in the room: the bubble still goes before it, so the
+// next request ends on the player.
+func TestDriverAckAfterACrossingMessage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := &model{delay: 100 * time.Millisecond, replies: []string{"hey", "ok"}}
+		r := start(t, m, quietProfile(), 12)
+		r.say("hi")
+		for len(r.messages()) == 0 {
+			time.Sleep(50 * time.Millisecond)
+		}
+		synctest.Wait()
+		r.say("you there") // reaches the bot before the ack
+		r.ackAll()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		var texts []string
+		for _, turn := range m.history(1) {
+			texts = append(texts, strings.ToLower(turn.Text))
+		}
+		if !slices.Equal(texts, []string{"hi", "hey", "you there"}) {
+			t.Fatalf("history %q", texts)
+		}
+		r.stop()
+	})
+}
+
+// Interrupted at each point of a turn: the bot never sends a stale bubble and always answers the latest message.
+func TestDriverInterruptedAnywhere(t *testing.T) {
+	for _, after := range []time.Duration{
+		300 * time.Millisecond,  // settling
+		1600 * time.Millisecond, // reading or thinking
+		2500 * time.Millisecond, // typing the first bubble
+		4 * time.Second,         // typing, a pause or the gap
+		6 * time.Second,         // the second bubble
+	} {
+		t.Run(after.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				for seed := range uint64(10) {
+					m := &model{delay: 300 * time.Millisecond, answer: func(h []ai.Turn) string {
+						if h[len(h)-1].Text == "two" {
+							return "cccc"
+						}
+						return "aaaa aaaa\nbbbb bbbb"
+					}}
+					r := start(t, m, quietProfile(), seed)
+					r.say("one")
+					time.Sleep(after)
+					synctest.Wait()
+					before := len(r.messages())
+					r.ackAll()
+					r.say("two")
+					time.Sleep(time.Minute)
+					synctest.Wait()
+					got := r.messages()
+					if got[len(got)-1] != "cccc" || slices.Contains(got[before:], "aaaa aaaa") || slices.Contains(got[before:], "bbbb bbbb") {
+						t.Fatalf("seed %d: messages %q (%d before the interruption)", seed, got, before)
+					}
+					r.stop() // checks the whole act stream: no bubble after typing stop
+				}
+			})
+		})
+	}
+}
+
+// Like a player, the bot sometimes decides early or leaves, never before earliestGuessAt (D2, D13).
+func TestDriverDecidesOrLeavesAfterTheThreshold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		decided, left := 0, 0
+		for seed := range uint64(200) {
+			m := &model{delay: 10 * time.Millisecond, replies: []string{"ok"}}
+			matched := time.Now()
+			r := start(t, m, quietProfile(), seed)
+			time.Sleep(2 * time.Minute)
+			synctest.Wait()
+			r.mu.Lock()
+			for i, ev := range r.acts {
+				switch ev.(type) {
+				case protocol.RequestVote, protocol.LeaveSession:
+					if r.at[i].Sub(matched) < 45*time.Second {
+						t.Fatalf("seed %d: %T after %v", seed, ev, r.at[i].Sub(matched))
+					}
+					if _, ok := ev.(protocol.LeaveSession); ok {
+						left++
+					} else {
+						decided++
+					}
+				}
+			}
+			r.mu.Unlock()
+			r.stop()
+		}
+		if decided < 15 || decided > 45 || left < 3 || left > 20 {
+			t.Fatalf("decided %d, left %d of 200 rounds", decided, left)
+		}
+	})
+}
+
+// No healthy model when the round started: the bot picks again at its first call.
+func TestDriverPicksAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := &model{delay: 10 * time.Millisecond, replies: []string{"ok"}}
+		r := start(t, m, quietProfile(), 13)
+		r.d.mu.Lock()
+		r.d.model = ""
+		r.d.mu.Unlock()
+		r.say("hi")
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if got := r.messages(); len(got) != 1 || got[0] != "ok" || r.d.RoundStats().ModelID != "m1" {
+			t.Fatalf("messages %q, stats %+v", got, r.d.RoundStats())
+		}
+		r.stop()
+	})
 }

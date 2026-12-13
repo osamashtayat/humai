@@ -421,7 +421,10 @@ Idle ──player msg──► Settling(wait until player stopped typing + 0.7�
 > shows at the persona's `MsPerChar` ±15% per bubble (at least 0.6 s) with a typing-stop-typing pause in ~12% of
 > bubbles; `SlowReplyChance` adds 3–8 s to the reading delay. A reply that `persona.Clean` rejects is regenerated once
 > on the same model, then replaced by a scripted confused line (foreign) or filler. A model failure gets one scripted
-> filler per room, then silence; the 20-call cap ends with one "gtg in a sec". History keeps the last 40 turns of at
+> filler per room, then silence; the 20-call cap ends with one "gtg in a sec" (sent when the cap is hit, not timed to
+> the end of the round), and later messages get no reply. A bubble acked after a player message that crossed it in the
+> room goes before that message in the history. A round that started with every breaker open picks a model again at
+> its first call. History keeps the last 40 turns of at
 > most 512 bytes and never starts with a bot turn. The persona is drawn in `Factory.New` on the matchmaker goroutine,
 > which owns the per-player `persona.Memory` (keyed by the salted IP hash). The decide-early and leave rates are the
 > fake bot's (15% and 5%).

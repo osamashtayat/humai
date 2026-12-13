@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -120,10 +121,13 @@ func (d *Driver) RoundStats() session.BotStats {
 			st.ModelID, best = m, n
 		}
 	}
-	if st.ModelID == "" {
-		st.ModelID = d.model
-	}
-	return st
+	return st // no model answered: ModelID stays empty (NULL), so no model is credited with the round
+}
+
+func (d *Driver) currentModel() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.model
 }
 
 func (d *Driver) answered(r ai.Reply) {
@@ -145,16 +149,24 @@ type result struct {
 	err   error
 }
 
+// sent is a bubble the room hasn't acked yet.
+type sent struct {
+	text    string
+	players int // player turns in the history when it was sent
+}
+
 // state is the driver's round, owned by the Run goroutine.
 type state struct {
 	chatting bool
 	roundID  string
 	system   ai.System
 	history  []ai.Turn
-	pending  map[string]string // sent bubbles waiting for their ack, by clientMsgId
+	pending  map[string]sent // sent bubbles waiting for their ack, by clientMsgId
+	players  int             // player turns so far, to place a late ack before the messages that overtook it
 	sentIDs  int
 	calls    int
-	scripted bool // the one scripted line (failure or call cap) is used
+	scripted bool // the one scripted line for a model failure is used
+	capped   bool // the call cap's goodbye line is used
 	opened   bool // somebody spoke, or the bot opened
 
 	partnerTyping bool
@@ -183,7 +195,7 @@ type state struct {
 
 // Run implements session.Bot.
 func (d *Driver) Run(ctx context.Context, events <-chan protocol.ServerEvent, act func(protocol.ClientEvent)) {
-	st := &state{pending: map[string]string{}}
+	st := &state{pending: map[string]sent{}}
 	results := make(chan result, 1)
 	var calls sync.WaitGroup
 	defer calls.Wait()
@@ -246,6 +258,7 @@ func (d *Driver) on(ctx context.Context, st *state, ev protocol.ServerEvent, now
 		st.openAt, st.nudgeAt = time.Time{}, time.Time{}
 		d.interrupt(st, act)
 		st.add(ai.Turn{Role: ai.Player, Text: e.Text})
+		st.players++
 		if st.replyAt.IsZero() {
 			st.settleSince = now
 			st.waitedMore = false
@@ -254,15 +267,15 @@ func (d *Driver) on(ctx context.Context, st *state, ev protocol.ServerEvent, now
 	case protocol.PartnerTyping:
 		st.partnerTyping = e.State == protocol.TypingStart
 	case protocol.MessageAck:
-		if text, ok := st.pending[e.ClientMsgID]; ok { // delivered: now it is part of the conversation
+		if b, ok := st.pending[e.ClientMsgID]; ok { // delivered: now it is part of the conversation
 			delete(st.pending, e.ClientMsgID)
-			st.add(ai.Turn{Role: ai.Bot, Text: text})
+			st.addBot(b)
 		}
 	case protocol.MessageRejected:
 		delete(st.pending, e.ClientMsgID) // blocked (moderation): the player never saw it
 	case protocol.RoundEnd, protocol.RevealResult:
 		d.interrupt(st, act)
-		*st = state{pending: map[string]string{}, system: st.system, turn: st.turn} // it never votes (D12)
+		*st = state{pending: map[string]sent{}, system: st.system, turn: st.turn} // it never votes (D12)
 	}
 }
 
@@ -299,21 +312,29 @@ func (d *Driver) startTurn(ctx context.Context, st *state, now time.Time, opener
 func (d *Driver) call(ctx context.Context, st *state, results chan result, calls *sync.WaitGroup) {
 	if st.calls >= maxCalls {
 		st.thinking = false
-		if !st.scripted {
-			st.scripted = true
+		if !st.capped {
+			st.capped = true
 			st.bubbles = []string{leaveNote}
 		}
 		return
 	}
 	st.calls++
+	rng := rand.New(rand.NewPCG(d.seed, uint64(st.calls))) // the router's failover pick, owned by this call
+	if d.currentModel() == "" {                            // every breaker was open when the round started: try again now
+		if m, err := d.router.Pick(rng); err == nil {
+			d.mu.Lock()
+			d.model = m
+			d.mu.Unlock()
+		}
+	}
+	model := d.currentModel()
 	st.thinking = true
 	cctx, cancel := context.WithCancel(ctx)
 	st.cancel = cancel
 	req := ai.Request{System: st.system, History: append([]ai.Turn(nil), st.history...), Session: st.roundID}
 	turn := st.turn
-	rng := rand.New(rand.NewPCG(d.seed, uint64(st.calls))) // the router's failover pick, owned by this call
 	calls.Go(func() {
-		reply, err := d.router.Complete(cctx, d.model, req, rng)
+		reply, err := d.router.Complete(cctx, model, req, rng)
 		select {
 		case results <- result{turn: turn, reply: reply, err: err}:
 		case <-cctx.Done(): // interrupted or the round is over: nobody reads it
@@ -367,6 +388,7 @@ func (d *Driver) fire(ctx context.Context, st *state, now time.Time, act func(pr
 		st.leaveAt = time.Time{}
 		d.interrupt(st, act)
 		act(protocol.LeaveSession{})
+		st.chatting = false // left: nothing more to say this round
 		return
 	}
 	if due(st.decideAt) {
@@ -445,7 +467,7 @@ func (d *Driver) typeNext(st *state, now time.Time, act func(protocol.ClientEven
 		st.bubbles = st.bubbles[1:]
 		st.sentIDs++
 		id := "b" + strconv.Itoa(st.sentIDs)
-		st.pending[id] = text
+		st.pending[id] = sent{text: text, players: st.players}
 		st.typingShown = false // the room turns the indicator off before the message
 		act(protocol.ChatMessage{ClientMsgID: id, Text: text})
 		if len(st.bubbles) > 0 {
@@ -488,18 +510,46 @@ func (d *Driver) between(lo, hi time.Duration) time.Duration {
 	return lo + time.Duration(d.rng.Int64N(int64(hi-lo)))
 }
 
-// add appends a turn, capped in size and count. The oldest go first, and the history never starts with a bot turn.
+// add appends a turn, capped in size, and trims the history.
 func (st *state) add(t ai.Turn) {
+	st.history = append(st.history, clip(t))
+	st.trim()
+}
+
+// clip caps a turn at maxTurnBytes.
+func clip(t ai.Turn) ai.Turn {
 	if len(t.Text) > maxTurnBytes {
 		t.Text = strings.ToValidUTF8(t.Text[:maxTurnBytes], "") // drops a rune cut in half
 	}
-	st.history = append(st.history, t)
+	return t
+}
+
+// trim keeps the last maxHistory turns; the oldest go first, and the history never starts with a bot turn.
+func (st *state) trim() {
 	if len(st.history) > maxHistory {
 		st.history = st.history[len(st.history)-maxHistory:]
 		for len(st.history) > 0 && st.history[0].Role == ai.Bot {
 			st.history = st.history[1:]
 		}
 	}
+}
+
+// addBot adds an acked bubble. Player messages that reached the bot after it was sent (the two crossed in the room)
+// stay after it, so the history reads as the player saw it and never ends on the bot while a message waits.
+func (st *state) addBot(b sent) {
+	t := ai.Turn{Role: ai.Bot, Text: b.text}
+	later := st.players - b.players
+	i := len(st.history)
+	for ; i > 0 && later > 0; i-- {
+		if st.history[i-1].Role == ai.Player {
+			later--
+		}
+	}
+	if later > 0 { // the messages it crossed were trimmed away already
+		i = len(st.history)
+	}
+	st.history = slices.Insert(st.history, i, clip(t))
+	st.trim()
 }
 
 func (st *state) next() time.Time {
