@@ -291,6 +291,11 @@ Matched ──(reveal time)──► Chatting(120 s) ──timeout / request_vot
 
 The read pump ends and the `Player` enters "detached" state for 15 s, keeping the seat. `resume{token}` within the grace period re-attaches it, and the room sends `timer_sync` plus the messages the player missed (from a small per-seat outbox ring of the last ~10 server events, never stored to disk). After the grace period the seat is gone and D2 applies.
 
+> As built (BE-06): the ring lives in the connection (`ws.Player`, the last 10 encoded frames by `seq`), not the seat,
+> so frames the transport sends itself (rate-limit rejections) are numbered and replayed too. A dropped connection keeps
+> numbering and keeping what the room sends during the grace; a resume hands that tail to the new connection, which
+> continues the same `seq`. The lobby maps resume tokens to running rooms; details in docs/protocol.md "Resume".
+
 ### 3.5 Shutdown
 
 SIGTERM: stop the matchmaker from admitting (new `find_session` gets `server.busy`), keep running rooms until they finish or 150 s pass, flush analytics, close.

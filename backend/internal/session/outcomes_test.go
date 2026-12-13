@@ -34,7 +34,7 @@ func (r *recorder) take() []analytics.Outcome {
 func startRecorded(t *testing.T) (*Lobby, *recorder, *conn, *conn) {
 	t.Helper()
 	rec := &recorder{}
-	l := NewLobby(Options{Outcomes: rec})
+	l := newTestLobby(Options{Outcomes: rec})
 	l.UseQueue(&queue{})
 	a, b := newConn(1, l), newConn(2, l)
 	a.do(protocol.FindSession{AgeConfirmed: true})
@@ -115,6 +115,8 @@ func TestOutcomesEarlyGuessThenLeaveUnvoted(t *testing.T) {
 		synctest.Wait()
 		a.cancel() // leaves during its vote window without voting
 		synctest.Wait()
+		time.Sleep(DefaultResumeGrace) // held for a resume first (BE-06); the grace ends before the vote window
+		synctest.Wait()
 		got := rec.take()
 		if len(got) != 1 || got[0].EndReason != analytics.EndEarlyGuess || got[0].Guess != "" || got[0].MessageCount != 4 {
 			t.Fatalf("a's outcome %+v", got)
@@ -138,7 +140,7 @@ func TestOutcomesAIRound(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		rec := &recorder{}
 		bot := reportingBot{newEchoBot()}
-		l := NewLobby(Options{Outcomes: rec, NewBot: func(uint64) Bot { return bot }})
+		l := newTestLobby(Options{Outcomes: rec, NewBot: func(uint64) Bot { return bot }})
 		l.UseQueue(&queue{})
 		a := newConn(1, l)
 		t.Cleanup(a.cancel)
@@ -172,7 +174,7 @@ func TestOutcomesAIRound(t *testing.T) {
 func TestOutcomesGhost(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		rec := &recorder{}
-		l := NewLobby(Options{Outcomes: rec})
+		l := newTestLobby(Options{Outcomes: rec})
 		l.UseQueue(&queue{})
 		a, b := newConn(1, l), newConn(2, l)
 		a.do(protocol.FindSession{AgeConfirmed: true})
@@ -195,7 +197,7 @@ func TestOutcomesGhost(t *testing.T) {
 func TestRevealCarriesGlobalAccuracy(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		acc := 0.61
-		l := NewLobby(Options{GlobalAccuracy: func() *float64 { return &acc }, NewBot: func(uint64) Bot { return newEchoBot() }})
+		l := newTestLobby(Options{GlobalAccuracy: func() *float64 { return &acc }, NewBot: func(uint64) Bot { return newEchoBot() }})
 		l.UseQueue(&queue{})
 		a := newConn(1, l)
 		t.Cleanup(a.cancel)

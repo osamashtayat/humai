@@ -24,5 +24,4 @@ The rules make a round last at least 45 s before anyone may guess (D11), so each
 run in parallel. Locally, servers already running on those ports are reused. To see a failure, rerun it with
 `npx playwright test --trace on` and open the trace with `npx playwright show-trace`.
 
-`resume.spec.ts` accepts either outcome of a resume. Until BE-06 the server answers `session.expired` and the client
-shows "Your chat ended.". After BE-06 the chat goes on. When BE-06 lands, narrow the test to the chat going on.
+`resume.spec.ts` drops the socket mid-round and checks that the client resumes and the chat goes on (BE-06).
