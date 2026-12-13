@@ -47,6 +47,7 @@ flowchart LR
   BE01 & FE00 --> FE01[FE-01 socket + state machine]
   FE01 --> FE02[FE-02 landing + searching] & FE03[FE-03 chat room] & FE06[FE-06 errors + reconnect]
   FE03 --> FE04[FE-04 vote, reveal, report]
+  BE07 & FE04 --> OPS03[OPS-03 e2e smoke in CI]
   BE01 & FE00 --> FE05[FE-05 stats]
   P02[P-02 legal texts] --> FE07[FE-07 terms + privacy]
   P01[P-01 visual design] --> FE08[FE-08 visual polish + a11y]
@@ -66,15 +67,78 @@ the frontend checks the screen against the real server and fixes gaps in its nex
 |---|---|---|
 | Backend | BE-01 → BE-02 → BE-03 → BE-04 → BE-05 → BE-07 → BE-06 → BE-08 → BE-10 → BE-09 → BE-11 → BE-12 → BE-13 → BE-14 → BE-15 → BE-16 → BE-17 → BE-18 → BE-19 → BE-20 | BE-08, BE-10 and BE-19 need only BE-02 and may be pulled earlier by a second backend agent. BE-07 before BE-06 so the whole loop runs end to end early. |
 | Frontend | FE-00 → FE-01 → FE-02 → FE-03 → FE-04 → FE-06 → FE-05 → FE-07 → FE-08 | FE-00 can start before BE-01 merges; FE-05 needs only the stats shape from BE-01. |
-| Ops | OPS-02 any time after OPS-01 · OPS-04 → OPS-05 → OPS-06 → OPS-07 at the end | OPS-04 may start once the server runs end to end (after BE-11). |
-| Owner | P-01, P-02, P-03 | Start early: they gate FE-07, FE-08 and launch. |
+| Ops | OPS-02 any time after OPS-01 · OPS-03 once BE-07 and FE-04 are done · OPS-04 → OPS-05 → OPS-06 → OPS-07 at the end | OPS-04 may start once the server runs end to end (after BE-11). |
+| Owner | P-01, P-02, P-03, P-04 | Start early: P-01–P-03 gate FE-07, FE-08 and launch; P-04 can wait for launch data. |
 
-**Milestones** (plan §7): M1 = BE-01–03, FE-00–01, OPS-02 · M2 = BE-04–07, FE-02–04, FE-06 · M3 = BE-08–13 ·
+**Milestones** (plan §7): M1 = BE-01–03, FE-00–01, OPS-02 · M2 = BE-04–07, FE-02–04, FE-06, OPS-03 · M3 = BE-08–13 ·
 M4 = BE-14–15, FE-05 · M5 = BE-16–18 · M6 = FE-07–08 · M7 = BE-19–20, OPS-04–07.
 
 **Contract changes are backend work** (as in Ithaca, ADR-0021): a change to `contracts/protocol.schema.json` lands in a
 backend task (with its Go types and contract test) before a frontend task relies on it. A frontend agent that needs a
 change opens an issue labelled `contract` and keeps going on mocks of what exists.
+
+---
+
+## Coverage map: every topic from the plan and its task
+
+Use this to check nothing was dropped, and to find the task that owns a topic. Sources: plan §0–§7, owner decisions
+D1–D12, ADR-0001.
+
+| Area | Topic | Decided in | Task |
+|---|---|---|---|
+| **WebSocket** | Library: coder/websocket, read + write pump per connection, 25 s pings, 1 KB frames | plan §1, §5.1; ADR-0001 | BE-03 |
+| | Admission: `MAX_CONCURRENT_USERS` → 503 before upgrade; per-IP connection cap | plan §5.2 | BE-03 (limit set in OPS-05) |
+| | Client IP only from trusted proxies, salted hash, never stored | plan §5.2, §0.3 | BE-03, BE-17 |
+| | Origin check on upgrade | this backlog | BE-03 |
+| | Slow consumers closed, no goroutine leaks | plan §3.1, §7.1 | BE-03, every BE test (`goleak`) |
+| | Resume after a dropped phone connection (15 s grace, replay, `timer_sync`) | plan §0.2-11, §3.4 | BE-06, FE-01, FE-06 |
+| | Capacity: ~36 KB per connection measured; TLS spike still to measure | ADR-0001 | OPS-05 |
+| **Protocol** | One schema, Go types, generated TS, error codes with user text | plan §2 | BE-01, FE-00 |
+| | Events for D2 (`partner_deciding`), D6 (`report`, `report_ack`), D7 (`ageConfirmed`) | D2, D6, D7 | BE-01 |
+| **Matchmaking** | Single-goroutine queue, O(1) pairing, exactly one outcome per ticket | plan §3.2 | BE-04 |
+| | Real 50% AI mix (adaptive pick rate) | D1 | BE-04, shown by BE-15 / FE-05 |
+| | No timing tells: random 5–10 s fallback, AI delay from real match times, shared reveal time | plan §0.2-1 | BE-04 |
+| | Ghost matches (closed tab) and dead seats re-queued | plan §3.2 | BE-04, BE-05 |
+| | No self-matching (same IP hash), round limits per IP | plan §0.2-10 | BE-04, BE-17 |
+| **Chats** | Human↔human relay with no storage | spec, plan §3.3 | BE-05 |
+| | 2-minute clock from the server, `endsAt` + clock offset | plan §2 | BE-05, FE-01, FE-03 |
+| | Typing indicators normalized so humans and bots look the same | plan §0.2-4 | BE-05, BE-11, FE-03 |
+| | Message limits (512 bytes UTF-8), ack / reject, retries not duplicated | plan §2 | BE-01, BE-05, FE-03 |
+| | Early guess after 20 s and 2 messages each; locks only your chat; partner sees "deciding" | D2, D11 | BE-05, FE-03 |
+| | Partner leaves → round ends for the other | D2 | BE-05, BE-06 |
+| | Vote window 20 s, no vote = no score; reveal without model or persona | D12, plan §2 | BE-05, FE-04 |
+| **AI partner** | Models: DeepSeek V4.1 Flash 55% via OpenRouter (DeepInfra fp8 → Fireworks), Haiku 5.5 45% direct; GLM dropped | D3, D4, ADR-0001 | BE-08 |
+| | No reasoning: DeepSeek `effort: "none"`, Haiku `thinking: disabled` (tested in request bodies) | ADR-0001 | BE-08 |
+| | Failover, circuit breaker, 2.5 s timeout, refusal handling | plan §4.1 | BE-08 |
+| | Provider data settings (`data_collection: deny`, retention recorded) | plan §0.3 | BE-08, P-02 |
+| | Reply format: one message per line (not the tool) | ADR-0001 | BE-08 |
+| | Prompt files, versions, cached static prefix (~850 tokens, ≥ 512 for Haiku) | plan §4.3, ADR-0001 | BE-10 |
+| | Persona: vibe, mood, activity, typing, quirk, interests, city + local time | spec §7, plan §0.2-7 | BE-10 |
+| | English only: never understands, names or answers another language | D5, ADR-0001 | BE-10 (prompt + guard), BE-12 (evals) |
+| | Mechanics in code: case, punctuation, word and bubble caps, typos, banned words, tool-syntax guard | plan §4.4, ADR-0001 | BE-10 |
+| | Pacing: wait for the player to finish, reading delay hides the model call, typing speed, gaps | plan §4.5 | BE-11 |
+| | Interruption: cancel the call, drop unsent bubbles from history | plan §0.2-9, §4.5 | BE-11 |
+| | Who speaks first; not answering everything; bot "decides early" / "leaves" like people | plan §0.2-5, -6; D2 | BE-11 |
+| | Caps per room (calls, history), behaviour when every model fails | plan §4.5 | BE-11 |
+| | Evals (replay in CI, live before shipping), prompt v3 for the M0 slips, A/B prompt weights | plan §4.7, ADR-0001 | BE-12, BE-13 |
+| | Budget $20/day, AI room cap, lower AI share near the limit, honest "busy" | D8, plan §5.3 | BE-09 |
+| **Safety & privacy** | 18+ gate | D7 | FE-02, BE-17 |
+| | Moderation filter on player and bot messages | spec §9 | BE-16 |
+| | Rate limits, temporary blocks | spec §9 | BE-17 |
+| | Reports: one conversation kept 14 days, encrypted, reviewed offline | D6 | BE-18, FE-04, P-03 |
+| | Never log or store message text; no IPs in logs | plan §0.3 | AGENTS.md rule, BE-02 guard test, OPS-04 |
+| | Legal review, terms, privacy notice, AI disclosure | plan §0.3 | P-02, FE-02, FE-07 |
+| | Scripted players draining the AI budget | this backlog | P-04 |
+| **Analytics** | Anonymous outcomes in SQLite WAL, never blocking chat, schema with fell-back / model / prompt version | plan §5.4 | BE-14 |
+| | `/api/stats` with real AI share and fooled rate per model/prompt (n ≥ 50) | D1, plan §5.4 | BE-15, FE-05 |
+| **Frontend** | One socket hook, pure state machine, phases | plan §1.3 | FE-01 |
+| | Screens: landing, searching, chat, vote, reveal, errors | spec §2 | FE-02, FE-03, FE-04, FE-06 |
+| | Design, accessibility, mobile polish | — | P-01, FE-08 |
+| **Ops** | Agent tooling, CI, end-to-end browser test | D10 | OPS-02, OPS-03 |
+| | VPS 8 GB, `GOMEMLIMIT=5600MiB`, TLS, drain deploys, backups, security headers | D8, plan §5.1 | OPS-04 |
+| | Load test on the VPS, metrics, monitoring, spend limits, launch checklist | plan §7.2 | BE-19, BE-20, OPS-05–07 |
+
+"This backlog" rows were added after the plan, from a review of what the plan left out.
 
 ---
 
@@ -112,6 +176,12 @@ change opens an issue labelled `contract` and keeps going on mocks of what exist
 - **Objective:** decide who holds the report private key and reads reports (BE-18), how often, and what actions they take
   (extend a block, nothing, escalate). Written into `docs/moderation.md`.
 - **Deps:** none (needed before launch).
+
+### P-04 — Protection against scripted players · `Todo`
+- **Objective:** decide whether to add bot protection (e.g. Cloudflare Turnstile before `find_session`) so scripts can't
+  burn the $20/day AI budget (D8) from many IPs and leave real players with `server.ai_capacity`. Per-IP limits (BE-17)
+  don't stop an attacker who rotates IPs.
+- **Deps:** none. **Owner:** decides now or after launch data; if yes, it becomes a BE + FE task pair.
 
 ---
 
@@ -155,9 +225,12 @@ change opens an issue labelled `contract` and keeps going on mocks of what exist
   (`TRUSTED_PROXIES`), hashed with a per-process random salt, never stored; read limit 1 KB; read pump decodes with
   `protocol.Decode`; write pump is the only writer, bounded `send` chan (64), slow consumer → close; pings every 25 s;
   a per-connection token bucket for messages (`chat.too_fast`); a `Player` that forwards decoded events to whatever owns
-  it (matchmaker or room) through a small consumer-defined interface. Out: matchmaking, rooms.
+  it (matchmaker or room) through a small consumer-defined interface; **Origin check on the upgrade** (only the site's
+  own origin, `ALLOWED_ORIGINS`; coder/websocket's `OriginPatterns`), so another site can't open sockets from a
+  visitor's browser. Out: matchmaking, rooms.
 - **Acceptance:** shape matches the M0 probe (read + write pump); admission refuses over the cap without upgrading; a
-  spoofed `X-Forwarded-For` from an untrusted address is ignored; closing a socket cancels the connection context.
+  spoofed `X-Forwarded-For` from an untrusted address is ignored; an upgrade from a foreign `Origin` is refused; closing
+  a socket cancels the connection context.
 - **Tests:** httptest + real websocket client: admission, slow consumer, oversize frame, invalid JSON → `protocol.invalid`,
   trusted/untrusted proxy IP; `goleak` shows no goroutine left after close.
 
@@ -176,7 +249,9 @@ change opens an issue labelled `contract` and keeps going on mocks of what exist
   `npm run typecheck/lint/test/build`; neutral design tokens in one CSS file (FE-08 swaps in [design.md](design.md)); folder layout from plan §1.2/§1.3;
   `npm run protocol:types` generating `src/shared/protocol/types.ts` from `contracts/protocol.schema.json`
   (`json-schema-to-typescript`) once BE-01 exists, with a drift check; MSW with its WebSocket API set up for dev and tests
-  (Ithaca ADR-0020 pattern; no mock code in production builds); a frontend job in CI. Out: screens.
+  (Ithaca ADR-0020 pattern; no mock code in production builds); a Vite dev proxy for `/ws` (WebSocket) and `/api` to the
+  Go server, for when mocks are off; **no third-party requests** (fonts self-hosted, no analytics or trackers); a frontend
+  job in CI. Out: screens.
 - **Acceptance:** all npm checks green in CI; a production build contains no mock code; the drift check fails if the
   generated types are stale.
 
@@ -216,7 +291,8 @@ change opens an issue labelled `contract` and keeps going on mocks of what exist
 - **Objective:** a full round between two humans (plan §3.3; D2, D11, D12).
 - **Deps:** BE-03, BE-04. **Modules:** `backend/internal/session/`, wiring in `cmd/server`.
 - **Scope:** in: `Room` goroutine owning seats, clock (120 s), message count, votes, phase; `match_found` at `RevealAt`;
-  relay with **no storage** (moderation hook as a no-op interface for BE-16); `message_ack`; **typing normalization**
+  relay with **no storage** (moderation hook as a no-op interface for BE-16); `message_ack`; a repeated `clientMsgId`
+  (a client retry) is acked again but never relayed twice; **typing normalization**
   (debounce, minimum duration, stop after idle, so both partner kinds produce the same stream; plan §0.2-4);
   early vote **per seat** (D2): `request_vote` only after 20 s **and** 2 messages from each side (D11, else
   `vote.too_early`), locks that seat and sends the partner `partner_deciding`; voting window 20 s, no vote = no score (D12);
@@ -275,6 +351,14 @@ change opens an issue labelled `contract` and keeps going on mocks of what exist
   (D6): a sheet with reasons, `report` → `report_ack`, `report.window_closed` handled. Out: stats page.
 - **Acceptance:** with mocks: vote, timeout, reveal and report paths; play again starts a new search.
 
+### OPS-03 — End-to-end smoke test in CI · `Todo`
+- **Objective:** prove the whole game works in a real browser on every PR, as Ithaca's Docker stack smoke does.
+- **Deps:** BE-07, FE-04. **Modules:** `e2e/` (Playwright), `.github/workflows/ci.yml`.
+- **Scope:** in: build the SPA and start the server with `AI_PROVIDER=fake`; two browsers play a human↔human round (chat,
+  early guess, vote, reveal); one browser plays against the fake bot after the fallback; a resume after a dropped socket;
+  the run takes under ~2 min (short round and timers via test config). Out: load (OPS-05).
+- **Acceptance:** the job runs on every PR and fails on any broken phase.
+
 ### FE-06 — Errors, busy and reconnect UX · `Todo`
 - **Objective:** every failure has a calm, specific screen (plan §5.2).
 - **Deps:** FE-01. **Modules:** `src/features/game/`, `src/shared/ui/`.
@@ -294,7 +378,9 @@ change opens an issue labelled `contract` and keeps going on mocks of what exist
   **Anthropic adapter** (official `anthropic-sdk-go/v2`, `claude-haiku-5-5`, `thinking: disabled`, `cache_control` on the
   static system block, persona as a second block, no temperature, no prefill, `max_tokens` 120, `refusal` →
   `ErrRefused`); **OpenRouter adapter** (`deepseek/deepseek-v4.1-flash`, `reasoning: {effort: "none"}`,
-  `provider: {order: ["deepinfra/fp8", "fireworks"], allow_fallbacks: true}`, `usage` cost); **reply format: lines**
+  `provider: {order: ["deepinfra/fp8", "fireworks"], allow_fallbacks: true, data_collection: "deny"}`, `usage` cost;
+  check both providers still serve with `data_collection: "deny"`, and with `zdr: true` if they support it, because
+  player messages go to them (privacy notice, P-02); record what each provider and Anthropic retain in `docs/ai.md`); **reply format: lines**
   (ADR-0001), parsed into ≤ 3 bubbles; fake provider with a configurable latency distribution; **router**: model chosen
   once per room by weight (DeepSeek 55 / Haiku 45, `AI_MODELS` config), 2.5 s timeout, one failover to the next healthy
   model on 429 / 5xx / timeout / refusal / invalid output, circuit breaker per model (plan §4.1), usage and cost recorded.
@@ -333,10 +419,12 @@ change opens an issue labelled `contract` and keeps going on mocks of what exist
 - **Objective:** the bot behaves like a person in time, not just in text (plan §4.5; §0.2-5…9; D2).
 - **Deps:** BE-07, BE-08, BE-10. **Modules:** `backend/internal/bot/`.
 - **Scope:** in: one goroutine per AI room; states Idle → Settling (wait until the player stops typing + 0.7–1.5 s, more
-  messages reset it) → Thinking (LLM call starts at once; a 0.8–1.8 s reading delay runs in parallel) → Typing per bubble
+  messages reset it, and sometimes it waits for one more player message before answering) → Thinking (LLM call starts at once; a 0.8–1.8 s reading delay runs in parallel) → Typing per bubble
   (persona ms/char 45–85 ± jitter, sometimes typing-stop-typing) → Gap 500–1100 ms; **interruption** cancels the turn
   context (aborting the HTTP call), sends `typing stop`, and **undelivered bubbles never enter history**; opener policy
-  (~45% open after 2–6 s, else one nudge after 8–15 s of silence); **D2 behaviours**: ~15% of rounds "decide early" in the
+  (~45% open after 2–6 s, else one nudge after 8–15 s of silence), using the bracketed system note that M0 tested
+  (`[chat connected. your partner hasn't typed anything yet. you can open.]`) as the first user turn, never a fake player
+  message, and never shown to the player; **D2 behaviours**: ~15% of rounds "decide early" in the
   second half, ~3% "leave" in the last 20 s; occasional slow or one-word replies; caps (20 LLM calls, 40 × 512 B
   history); on AI failure after failover, at most one scripted line per room, else silence; history dropped with the
   room. Out: evals.
@@ -361,7 +449,9 @@ change opens an issue labelled `contract` and keeps going on mocks of what exist
   and anything BE-12's cases find.
 - **Deps:** BE-12. **Modules:** `prompts/partner.v3.md`, eval cases, the prompt id.
 - **Scope:** in: `partner.v3` (never edit v2); evals for v2 and v3 on both models; switch only if v3 is at least as good
-  everywhere; record in an ADR. Out: weighting experiments in production (later, via `prompt_version` in analytics).
+  everywhere; record in an ADR; **weighted prompt versions** in config (`PROMPT_WEIGHTS`, e.g. v2 50 / v3 50), chosen once
+  per room and recorded as `prompt_version`, so live A/B tests need no code change (the fooled rate per version comes
+  from BE-15).
 - **Acceptance:** v3 passes every case v2 passed, plus the two slips.
 
 ---
@@ -414,7 +504,8 @@ change opens an issue labelled `contract` and keeps going on mocks of what exist
 - **Deps:** BE-03. **Modules:** `backend/internal/ratelimit/`, matchmaker entry.
 - **Scope:** in: token buckets per IP hash: rounds per hour on `find_session` (start 30), messages per second, connections
   (BE-03 cap); `rate.limited` with `retryAfter`; a temporary block list (default 24 h, RAM) used by BE-18; `find_session`
-  without `ageConfirmed: true` → `age.not_confirmed`. Out: persistent bans.
+  without `ageConfirmed: true` → `age.not_confirmed`. Out: persistent bans; bot protection against scripted players
+  draining the AI budget from many IPs (P-04 decides).
 - **Acceptance:** limits trip and recover with time; a blocked IP hash can't queue; nothing about the IP is written
   anywhere.
 
@@ -470,7 +561,8 @@ change opens an issue labelled `contract` and keeps going on mocks of what exist
   Ithaca ADR-0030, with trusted proxy ranges set); the binary as a systemd service or container with `GOMEMLIMIT=5600MiB`;
   **access logs off or without IPs**; the SPA served from the same origin; deploys that drain (stop admitting, finish
   rounds) in quiet windows; SQLite backups off the server (analytics and encrypted reports); secrets only in the
-  server's env file; a deploy workflow the owner triggers.
+  server's env file; security headers for the SPA (Content-Security-Policy allowing only the site and its `wss:`
+  origin, HSTS, `nosniff`, `frame-ancestors 'none'`); a deploy workflow the owner triggers.
 - **Acceptance:** `https://<domain>` plays a full round; a deploy doesn't cut a running round.
 
 ### OPS-05 — Load test on the VPS · `Todo`
