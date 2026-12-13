@@ -106,6 +106,8 @@ func (Resume) clientEvent()       {}
 func (Report) clientEvent()       {}
 
 // clientEvents maps each wire type to its strict decoder. Decode returns values, not pointers.
+//
+//archcheck:allow package-state: read-only decoder table, never written
 var clientEvents = map[string]func([]byte) (ClientEvent, *Error){
 	"find_session":  decodeFindSession,
 	"cancel_search": decodeClient[CancelSearch],

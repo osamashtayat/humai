@@ -11,8 +11,9 @@ Everything you need is in the repository; don't rely on earlier conversations. F
 ## 1. Read the rules
 
 1. Read `AGENTS.md` in full (commands, rules, process, end-of-task report).
-2. Read `docs/backlog.md` → **How to use**, **Definition of Done**, **Lanes and order**, and the full entry for the task.
-3. Read `docs/plan.md` once (if not read in this session), then re-read the sections the task names, owner decisions
+2. Read `docs/architecture.md` (package map, import table, named rules) before editing code.
+3. Read `docs/backlog.md` → **How to use**, **Definition of Done**, **Lanes and order**, and the full entry for the task.
+4. Read `docs/plan.md` once (if not read in this session), then re-read the sections the task names, owner decisions
    D1–D12 (plan §8), and every ADR in `docs/decisions/`. Where they disagree: ADR-0001 and D1–D12 win, then the backlog,
    then the plan.
 
@@ -51,6 +52,7 @@ Run the AGENTS.md §1 checks from `backend/` and fix until all pass:
 ```bash
 gofmt -l .        # prints nothing
 go vet ./...
+go run ./cmd/archcheck   # architecture rules (docs/architecture.md); also part of go test
 go test -race ./...
 go run ./cmd/m0probe -fake -repeats 1 -workers 8 -root ..
 ```
