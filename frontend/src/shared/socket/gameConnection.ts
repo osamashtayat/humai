@@ -270,11 +270,20 @@ export class GameConnection {
     this.lastEventAt = this.opts.now()
     if (typeof event.seq === 'number') {
       if (event.seq <= this.lastSeq) return // already seen: a replay after resume
+      if (import.meta.env.DEV && event.seq > this.lastSeq + 1 && this.lastSeq > 0) {
+        console.warn(`[socket] seq gap: ${this.lastSeq} → ${event.seq}`)
+      }
       this.lastSeq = event.seq
     }
 
     switch (event.type) {
       case 'match_found':
+        if (!this.search) {
+          // The player cancelled while the server was pairing them (the two crossed). Don't take the seat: close, so
+          // the server sees a dead seat and handles it like a closed tab.
+          this.endSession()
+          return
+        }
         this.search = null
         this.token = event.resumeToken
         this.unacked.clear()

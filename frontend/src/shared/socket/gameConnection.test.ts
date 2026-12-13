@@ -263,4 +263,17 @@ describe('GameConnection', () => {
     conn.send({ type: 'leave_session' })
     expect(conn.hasSession).toBe(false)
   })
+
+  it('refuses a match that crossed a cancel_search, and closes', async () => {
+    const srv = fakeServer()
+    const { conn, events, storage, statuses } = connect()
+    conn.send(find)
+    await vi.waitFor(() => expect(srv).toHaveLength(1))
+    conn.send({ type: 'cancel_search' })
+    nth(srv, 0).send(matchFound(1))
+    await vi.waitFor(() => expect(statuses.at(-1)).toBe('idle'))
+    expect(events).toEqual([])
+    expect(conn.hasSession).toBe(false)
+    expect(storage.getItem(RESUME_STORAGE_KEY)).toBeNull()
+  })
 })

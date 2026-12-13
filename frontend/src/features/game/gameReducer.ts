@@ -48,6 +48,8 @@ export interface GameState {
   connection: ConnectionStatus
   /** serverTime ≈ Date.now() + clockOffsetMs */
   clockOffsetMs: number
+  /** `serverNow` of the sync the offset came from; an older one (a replayed timer_sync) is ignored. */
+  lastServerNow: number
   round: Round | null
   messages: ChatEntry[]
   partnerTyping: boolean
@@ -56,6 +58,8 @@ export interface GameState {
   myGuess: Guess | null
   reveal: Reveal | null
   reported: boolean
+  /** Accepted message counts from before a reload (the texts aren't kept), for the early-guess rule. */
+  carried: { mine: number; partner: number }
   /** Why the game is in the `error` phase. */
   error: { code: GameErrorCode; retryAfterSec?: number } | null
   /** A refusal that doesn't change the phase (e.g. `vote.too_early`), or why we're back on the landing page. */
@@ -78,6 +82,7 @@ export const initialGameState: GameState = {
   phase: 'landing',
   connection: 'idle',
   clockOffsetMs: 0,
+  lastServerNow: 0,
   round: null,
   messages: [],
   partnerTyping: false,
@@ -86,6 +91,7 @@ export const initialGameState: GameState = {
   myGuess: null,
   reveal: null,
   reported: false,
+  carried: { mine: 0, partner: 0 },
   error: null,
   notice: null,
 }
@@ -100,9 +106,10 @@ export const MIN_MESSAGES_EACH = 2
 
 const inRound = (phase: Phase) => phase === 'chatting' || phase === 'voting'
 
-/** Back to a clean slate in `phase`, keeping only the connection status and clock offset. */
+/** Back to a clean slate in `phase`, keeping only the connection status and clock. */
 function fresh(state: GameState, phase: Phase, patch: Partial<GameState> = {}): GameState {
-  return { ...initialGameState, connection: state.connection, clockOffsetMs: state.clockOffsetMs, phase, ...patch }
+  const { connection, clockOffsetMs, lastServerNow } = state
+  return { ...initialGameState, connection, clockOffsetMs, lastServerNow, phase, ...patch }
 }
 
 function updateOwn(state: GameState, clientMsgId: string, patch: Partial<Extract<ChatEntry, { from: 'me' }>>): GameState {
@@ -124,6 +131,7 @@ function onServer(state: GameState, event: ServerEvent, receivedAt: number): Gam
       if (state.phase !== 'searching') return state
       return fresh(state, 'chatting', {
         clockOffsetMs: event.serverNow - receivedAt,
+        lastServerNow: event.serverNow,
         round: { roundId: event.roundId, endsAt: event.endsAt, earliestGuessAt: event.earliestGuessAt },
       })
 
@@ -149,8 +157,13 @@ function onServer(state: GameState, event: ServerEvent, receivedAt: number): Gam
       return { ...state, partnerTyping: event.state === 'start' }
 
     case 'timer_sync':
-      if (!inRound(state.phase) || !state.round) return state
-      return { ...state, clockOffsetMs: event.serverNow - receivedAt, round: { ...state.round, endsAt: event.endsAt } }
+      if (!inRound(state.phase) || !state.round || event.serverNow < state.lastServerNow) return state
+      return {
+        ...state,
+        clockOffsetMs: event.serverNow - receivedAt,
+        lastServerNow: event.serverNow,
+        round: { ...state.round, endsAt: event.endsAt },
+      }
 
     case 'round_end':
       if (state.phase !== 'chatting') return state
@@ -259,8 +272,7 @@ export function voteRemainingMs(state: GameState, now: number): number {
 }
 
 export function acceptedCounts(state: GameState): { mine: number; partner: number } {
-  let mine = 0
-  let partner = 0
+  let { mine, partner } = state.carried
   for (const m of state.messages) {
     if (m.from === 'partner') partner++
     else if (m.status === 'sent') mine++

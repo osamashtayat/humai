@@ -137,6 +137,15 @@ describe('useGame against the mock server', () => {
     h.unmount()
   })
 
+  it('find does nothing mid-round', async () => {
+    const h = play('human')
+    await startRound(h)
+    const before = h.current().state
+    act(() => h.current().actions.find())
+    expect(h.current().state).toBe(before)
+    h.unmount()
+  })
+
   it('refuses text over 512 bytes before sending', async () => {
     const h = play('human')
     await startRound(h)
@@ -180,6 +189,8 @@ describe('useGame against the mock server', () => {
   it('resumes the round after a page reload', async () => {
     const h = play('human', { ...fast, roundMs: 60_000 })
     await startRound(h)
+    await exchange(h, 'one', 2)
+    await waitFor(() => expect(h.current().state.messages.filter((m) => m.from === 'me')[0]).toMatchObject({ status: 'sent' }))
     const endsAt = h.current().state.round?.endsAt
     h.unmount() // the tab reloads: socket closed, sessionStorage kept
 
@@ -187,6 +198,8 @@ describe('useGame against the mock server', () => {
     expect(reloaded.result.current.state.phase).toBe('chatting')
     expect(reloaded.result.current.state.round?.endsAt).toBe(endsAt)
     expect(reloaded.result.current.state.messages).toEqual([]) // no message text is stored
+    expect(h.storage.getItem(ROUND_STORAGE_KEY)).not.toContain('hey')
+    expect(reloaded.result.current.state.carried).toEqual({ mine: 1, partner: 2 })
     await waitFor(() => expect(reloaded.result.current.state.connection).toBe('open'))
     reloaded.unmount()
   })

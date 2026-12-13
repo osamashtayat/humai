@@ -5,6 +5,7 @@ import { type GameSocketOptions, useGameSocket } from '../../shared/socket/useGa
 import {
   type GameAction,
   type GameState,
+  acceptedCounts,
   canLeave,
   canRequestVote,
   gameReducer,
@@ -38,7 +39,10 @@ export interface GameActions {
   dismiss: () => void
 }
 
-type RoundSnapshot = Pick<GameState, 'phase' | 'clockOffsetMs' | 'round' | 'roundEnd' | 'partnerDeciding' | 'myGuess'>
+type RoundSnapshot = Pick<
+  GameState,
+  'phase' | 'clockOffsetMs' | 'lastServerNow' | 'round' | 'roundEnd' | 'partnerDeciding' | 'myGuess' | 'carried'
+>
 
 function sessionStorageOrNull() {
   try {
@@ -84,7 +88,7 @@ export function useGame(options: UseGameOptions = {}): { state: GameState; actio
 
   const socket = useGameSocket(
     {
-      onEvent: (event) => dispatch({ type: 'server', event, receivedAt: Date.now() }),
+      onEvent: (event) => dispatch({ type: 'server', event, receivedAt: now() }),
       onStatus: (status) => dispatch({ type: 'connection', status }),
       onLost: () => dispatch({ type: 'connection_lost' }),
     },
@@ -92,11 +96,14 @@ export function useGame(options: UseGameOptions = {}): { state: GameState; actio
   )
 
   // Keep the round's timing in sessionStorage so a reload can resume it. Never the message text.
-  const { phase, clockOffsetMs, round, roundEnd, partnerDeciding, myGuess } = state
+  const { phase, clockOffsetMs, lastServerNow, round, roundEnd, partnerDeciding, myGuess } = state
+  // Counts only (no text), so the early-guess rule (D11) still holds after a reload.
+  const { mine, partner } = acceptedCounts(state)
   useEffect(() => {
     try {
       if ((phase === 'chatting' || phase === 'voting') && round) {
-        const snap: RoundSnapshot = { phase, clockOffsetMs, round, roundEnd, partnerDeciding, myGuess }
+        const carried = { mine, partner }
+        const snap: RoundSnapshot = { phase, clockOffsetMs, lastServerNow, round, roundEnd, partnerDeciding, myGuess, carried }
         storage?.setItem(ROUND_STORAGE_KEY, JSON.stringify(snap))
       } else {
         storage?.removeItem(ROUND_STORAGE_KEY)
@@ -104,7 +111,7 @@ export function useGame(options: UseGameOptions = {}): { state: GameState; actio
     } catch {
       // Storage blocked: a reload won't resume.
     }
-  }, [storage, phase, clockOffsetMs, round, roundEnd, partnerDeciding, myGuess])
+  }, [storage, phase, clockOffsetMs, lastServerNow, round, roundEnd, partnerDeciding, myGuess, mine, partner])
 
   // A tab hidden for 30 s during the chat ends the session cleanly; the partner just sees partner_left (D13).
   useEffect(() => {
@@ -132,10 +139,13 @@ export function useGame(options: UseGameOptions = {}): { state: GameState; actio
     }
   }, [phase, socket, hiddenLimit])
 
+  const { phase: currentPhase } = state
   const find = useCallback(() => {
+    // Only where the reducer accepts it: a find mid-round would make the socket drop the round.
+    if (currentPhase !== 'landing' && currentPhase !== 'revealed' && currentPhase !== 'error') return
     dispatch({ type: 'find' })
     socket.send({ type: 'find_session', ageConfirmed: true })
-  }, [socket])
+  }, [socket, currentPhase])
 
   const actions = useMemo<GameActions>(
     () => ({

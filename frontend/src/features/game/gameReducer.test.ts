@@ -237,6 +237,12 @@ describe('gameReducer: local actions', () => {
   })
 })
 
+it('ignores a timer_sync older than the last one (a replay after resume)', () => {
+  const synced = gameReducer(states.chatting, server({ type: 'timer_sync', seq: 9, serverNow: T0 + 60_000, endsAt: T0 + 120_500 }, T0 + 60_000 - SKEW))
+  const replayed = server({ type: 'timer_sync', seq: 10, serverNow: T0 + 30_000, endsAt: T0 + 120_000 }, T0 + 61_000 - SKEW)
+  expect(gameReducer(synced, replayed)).toBe(synced)
+})
+
 describe('selectors', () => {
   const withMessages = (mine: number, partner: number) => {
     let s = states.chatting
@@ -272,6 +278,11 @@ describe('selectors', () => {
       server({ type: 'message_rejected', seq: 40, clientMsgId: 'r', code: 'chat.blocked_content' }),
     )
     expect(canRequestVote(rejected, at(T0 + 50_000))).toBe(false)
+  })
+
+  it('counts carried over a reload toward the early guess', () => {
+    const restored = { ...states.chatting, carried: { mine: 2, partner: 2 } }
+    expect(canRequestVote(restored, at(T0 + 50_000))).toBe(true)
   })
 
   it('skip needs 45 s and no messages (D13)', () => {
