@@ -1,6 +1,7 @@
 import { Notice } from '../../shared/ui/Notice'
 import { Wordmark } from '../../shared/ui/Wordmark'
 import { type GameState, canLeave, canRequestVote, chatRemainingMs, isUndelivered } from '../game/gameReducer'
+import { ConnectionNotice } from '../game/ConnectionNotice'
 import { gameErrorText } from '../game/errorText'
 import type { GameActions } from '../game/useGame'
 import { useNow } from '../game/useNow'
@@ -42,6 +43,7 @@ export function ChatRoom({ state, actions, now = Date.now, ackTimeoutMs = ACK_TI
       <header className="chat-header">
         <Wordmark />
       </header>
+      <ConnectionNotice connection={state.connection} />
       {state.partnerDeciding ? <Notice>Your partner is ready to guess. You can keep chatting.</Notice> : null}
       {state.notice ? <Notice onDismiss={actions.dismiss}>{gameErrorText(state.notice.code)}</Notice> : null}
       <p className="chat-subline small">

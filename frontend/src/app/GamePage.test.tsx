@@ -129,3 +129,16 @@ describe('chat (with the mock server)', () => {
     expect(screen.getByRole('button', { name: 'Find my session' })).toBeInTheDocument()
   })
 })
+
+describe('errors (with the mock server)', () => {
+  it('a busy server shows the busy screen with its wait', async () => {
+    const user = userEvent.setup()
+    renderGame('busy')
+    await user.click(screen.getByRole('checkbox', { name: "I'm 18 or older" }))
+    await user.click(screen.getByRole('button', { name: 'Find my session' }))
+    expect(await screen.findByRole('heading', { name: 'Too busy right now.' })).toBeInTheDocument()
+    expect(screen.getByRole('timer')).toHaveTextContent('0:10')
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('button', { name: 'Find my session' })).toBeInTheDocument()
+  })
+})
