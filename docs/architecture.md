@@ -83,7 +83,7 @@ no baseline file: the codebase is small, so fix existing violations or mark them
 ## Prompts
 
 - `prompt-version`: A `prompts/<name>.vN.md` file that is on `main` is never changed or deleted. A change is a new
-  `vN+1`. CI enforces this (OPS-10).
+  `vN+1`. CI enforces this with `.github/scripts/check-prompt-versions.sh`, which you can also run locally.
 - Player text is only ever a user message. It is never formatted into a prompt or template (plan §4.3).
 
 ## Frontend

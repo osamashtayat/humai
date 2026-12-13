@@ -74,3 +74,16 @@ jobs:
 
       - name: Build (fails on mock code or third-party URLs in dist/)
         run: npm run build
+
+  prompts:
+    name: Prompts (shipped versions unchanged)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: No shipped prompt version changed (prompt-version)
+        # A PR is compared with its base branch, a push to main with the commit before it.
+        run: .github/scripts/check-prompt-versions.sh "${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}"

@@ -40,8 +40,14 @@ npm run build                    # fails on mock code or third-party URLs in dis
 npm run dev                      # MSW mocks on; VITE_MOCKS=off proxies /ws and /api to the Go server
 ```
 
-CI (`.github/workflows/ci.yml`) runs the backend checks (format, vet, race tests, fake probe run) and the frontend
-checks above on every PR and push to `main`.
+From the repository root:
+
+```bash
+.github/scripts/check-prompt-versions.sh   # fails if a prompts/<name>.vN.md already on main was changed or deleted
+```
+
+CI (`.github/workflows/ci.yml`) runs the backend checks (format, vet, race tests, fake probe run), the frontend
+checks and the prompt-version check above on every PR and push to `main`.
 
 ## 2. Rules that already apply
 
