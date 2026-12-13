@@ -18,6 +18,20 @@ type Bot interface {
 	Run(ctx context.Context, events <-chan protocol.ServerEvent, act func(protocol.ClientEvent))
 }
 
+// BotStats is what analytics records about the AI side of a round (BE-14). Empty fields are stored as NULL.
+type BotStats struct {
+	ModelID       string // the model that answered most turns, after failover
+	FailoverCount int
+	PromptVersion string
+	PersonaVibe   string
+}
+
+// BotReporter is optional on a Bot: the room asks it once, when the player's round ends, while Run may still be
+// running, so RoundStats must be safe for concurrent use. A Bot without it is recorded with empty BotStats.
+type BotReporter interface {
+	RoundStats() BotStats
+}
+
 // botEvents bounds what the room may queue for a slow bot. A bot that falls this far behind misses events, which only
 // costs it context; it can never stall the room.
 const botEvents = 64

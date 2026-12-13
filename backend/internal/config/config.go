@@ -44,6 +44,8 @@ const (
 	KeyAIModels      = "AI_MODELS"
 	// Metrics and profiling (BE-19).
 	KeyMetricsAddr = "METRICS_ADDR"
+	// Analytics (BE-14).
+	KeyAnalyticsDB = "ANALYTICS_DB"
 )
 
 // Keys lists every key Load reads, in .env.example order.
@@ -54,6 +56,7 @@ var Keys = []string{
 	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins,
 	KeyAITargetShare, KeyAIModels,
 	KeyMetricsAddr,
+	KeyAnalyticsDB,
 }
 
 // Defaults.
@@ -65,6 +68,7 @@ const (
 	DefaultMaxConnsPerIP      = 3                // plan §5.2
 	DefaultAITargetShare      = 0.5              // D1: a real 50% mix
 	DefaultMetricsAddr        = "127.0.0.1:9090" // loopback: /metrics and pprof never face the internet by default
+	DefaultAnalyticsDB        = "humai.db"       // relative to the working directory; OPS-04 points it at the data volume
 )
 
 // Config is the validated server configuration.
@@ -93,6 +97,8 @@ type Config struct {
 	AIModels string
 	// MetricsAddr is the admin listener for /metrics (and pprof when it is a loopback address). Empty: disabled.
 	MetricsAddr string
+	// AnalyticsDB is the SQLite file for anonymous round outcomes (plan §5.4). Empty: analytics off.
+	AnalyticsDB string
 }
 
 // Load reads the configuration through getenv (os.Getenv in main, a map in tests) and validates it.
@@ -112,6 +118,7 @@ func Load(getenv func(string) string) (Config, error) {
 		MaxConnsPerIP:      DefaultMaxConnsPerIP,
 		AITargetShare:      DefaultAITargetShare,
 		MetricsAddr:        DefaultMetricsAddr,
+		AnalyticsDB:        DefaultAnalyticsDB,
 	}
 	var errs []error
 	bad := func(key, format string, args ...any) {
@@ -140,6 +147,16 @@ func Load(getenv func(string) string) (Config, error) {
 		} else {
 			cfg.MetricsAddr = v
 		}
+	}
+
+	switch v := get(KeyAnalyticsDB); {
+	case v == "":
+	case strings.EqualFold(v, "off"):
+		cfg.AnalyticsDB = ""
+	case strings.ContainsAny(v, "?#"):
+		bad(KeyAnalyticsDB, "%q must be a plain file path, without ? or #", v)
+	default:
+		cfg.AnalyticsDB = v
 	}
 
 	if v := get(KeyLogLevel); v != "" {
@@ -248,6 +265,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Any("allowedOrigins", c.AllowedOrigins),
 		slog.Float64("aiTargetShare", c.AITargetShare),
 		slog.String("metricsAddr", c.MetricsAddr),
+		slog.String("analyticsDB", c.AnalyticsDB),
 	)
 }
 

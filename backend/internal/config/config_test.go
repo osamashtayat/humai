@@ -24,7 +24,8 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatalf("Load with empty env: %v", err)
 	}
 	want := Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, ShutdownGrace: 150 * time.Second, AIProvider: AIProviderFake,
-		MaxConcurrentUsers: 12000, MaxConnsPerIP: 3, AITargetShare: 0.5, MetricsAddr: "127.0.0.1:9090"}
+		MaxConcurrentUsers: 12000, MaxConnsPerIP: 3, AITargetShare: 0.5, MetricsAddr: "127.0.0.1:9090",
+		AnalyticsDB: "humai.db"}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("defaults = %+v, want %+v", cfg, want)
 	}
@@ -88,6 +89,11 @@ func TestLoad(t *testing.T) {
 			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "10.0.0.2:9100") }},
 		{name: "ai models kept raw", env: map[string]string{KeyAIModels: ` [{"id":"x"}] `},
 			check: func(t *testing.T, c Config) { eq(t, c.AIModels, `[{"id":"x"}]`) }},
+		{name: "analytics db", env: map[string]string{KeyAnalyticsDB: "/var/lib/humai/a.db"},
+			check: func(t *testing.T, c Config) { eq(t, c.AnalyticsDB, "/var/lib/humai/a.db") }},
+		{name: "analytics off", env: map[string]string{KeyAnalyticsDB: "off"},
+			check: func(t *testing.T, c Config) { eq(t, c.AnalyticsDB, "") }},
+		{name: "analytics db with a query", env: map[string]string{KeyAnalyticsDB: "a.db?mode=memory"}, wantErr: []string{KeyAnalyticsDB}},
 		{name: "metrics off", env: map[string]string{KeyMetricsAddr: "OFF"},
 			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "") }},
 		{name: "metrics on the public port", env: map[string]string{KeyMetricsAddr: ":8080"}, wantErr: []string{KeyMetricsAddr}},

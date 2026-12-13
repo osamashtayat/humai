@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/osamashtayat/humai/backend/internal/analytics"
 	"github.com/osamashtayat/humai/backend/internal/matchmaker"
 	"github.com/osamashtayat/humai/backend/internal/protocol"
 	"github.com/osamashtayat/humai/backend/internal/ws"
@@ -39,6 +40,11 @@ type seat struct {
 	guess      *protocol.Guess
 	typing     typingNormalizer // this seat's typing, as its partner sees it
 	stopWatch  func() bool
+
+	// For the analytics outcome (BE-14), set when this seat's chat closes.
+	endReason analytics.EndReason
+	closedAt  time.Time
+	seen      int // accepted messages in the room by then, both sides
 }
 
 func (s *seat) send(ev protocol.ServerEvent) {
@@ -63,7 +69,12 @@ type Room struct {
 	bot      Bot      // nil in a human round
 	botConn  *botConn // the bot seat's connection
 
+	intended matchmaker.Target // what the matchmaker aimed for, for analytics
+	fellBack bool
+	opener   *seat // the seat whose message was accepted first; nil while nobody has spoken
+
 	started         bool
+	startedAt       time.Time
 	endsAt          time.Time
 	earliestGuessAt time.Time
 	nextMsg         uint64
@@ -76,6 +87,8 @@ func newRoom(l *Lobby, o matchmaker.Outcome, a, b Conn, bot Bot) *Room {
 		lobby:    l,
 		id:       rand.Text(),
 		revealAt: o.RevealAt,
+		intended: o.Intended,
+		fellBack: o.FellBack(),
 		inbox:    make(chan roomMsg, 32),
 		done:     make(chan struct{}),
 	}
@@ -319,6 +332,9 @@ func (r *Room) chat(s, o *seat, ev protocol.ChatMessage, now time.Time) {
 		s.acks[ev.ClientMsgID] = ack
 	}
 	s.accepted++
+	if r.opener == nil {
+		r.opener = s
+	}
 	stops := s.typing.message()
 	// A partner who locked their chat to vote (D2) gets nothing: the sender may keep typing into a closed chat.
 	if o.phase == phaseChatting {
@@ -341,6 +357,7 @@ func (r *Room) relayTyping(s, o *seat, states []protocol.TypingState) {
 func (r *Room) closeChat(s, o *seat, reason protocol.RoundEndReason, now time.Time) {
 	r.relayTyping(s, o, s.typing.message())
 	s.typing.reset()
+	s.endReason, s.closedAt, s.seen = endReasonOf(reason), now, int(r.nextMsg)
 	s.phase = phaseVoting
 	s.voteEndsAt = now.Add(r.lobby.opts.VoteWindow)
 	s.send(protocol.RoundEnd{Reason: reason, VoteEndsAt: s.voteEndsAt.UnixMilli()})
@@ -351,6 +368,10 @@ func (r *Room) closeChat(s, o *seat, reason protocol.RoundEndReason, now time.Ti
 func (r *Room) abandon(s, o *seat, now time.Time) {
 	r.relayTyping(s, o, s.typing.message())
 	s.typing.reset()
+	if s.phase == phaseChatting { // a seat that leaves during its vote window keeps the reason its chat closed for
+		s.endReason, s.closedAt, s.seen = analytics.EndAbandoned, now, int(r.nextMsg)
+	}
+	r.record(s)
 	s.phase = phaseDone
 	r.release(s)
 	if o.phase == phaseChatting {
@@ -370,6 +391,7 @@ func (r *Room) reveal(s *seat) {
 		correct := *s.guess == truth
 		res.Correct = &correct
 	}
+	r.record(s)
 	s.phase = phaseDone
 	r.release(s) // first, so a find_session sent on seeing the reveal reaches the lobby
 	s.send(res)
@@ -422,6 +444,7 @@ func (r *Room) tick(ctx context.Context, now time.Time) {
 
 func (r *Room) start(now time.Time) {
 	r.started = true
+	r.startedAt = now
 	r.endsAt = now.Add(r.lobby.opts.RoundLength)
 	r.earliestGuessAt = now.Add(r.lobby.opts.EarliestGuess)
 	for _, s := range r.seats {
@@ -433,5 +456,53 @@ func (r *Room) start(now time.Time) {
 			EarliestGuessAt: r.earliestGuessAt.UnixMilli(),
 			ResumeToken:     rand.Text(), // BE-06 makes it resume something; until then it is only unguessable
 		})
+	}
+}
+
+// record hands the analytics writer this human seat's outcome (BE-14): counts, times and kinds only, never text or
+// anything that identifies the player or links the two seats of a human round.
+func (r *Room) record(s *seat) {
+	if s.bot || !r.started {
+		return
+	}
+	o := analytics.Outcome{
+		Start:          r.startedAt,
+		Partner:        analytics.Human,
+		Intended:       analytics.Human,
+		Wait:           max(0, r.startedAt.Sub(s.queuedAt)),
+		EndReason:      s.endReason,
+		Duration:       max(0, s.closedAt.Sub(r.startedAt)),
+		MessageCount:   s.seen,
+		PlayerMessages: s.accepted,
+	}
+	if r.intended == matchmaker.TargetAI {
+		o.Intended = analytics.AI
+	}
+	if p := r.partnerOf(s); p.bot {
+		o.Partner, o.FellBack = analytics.AI, r.fellBack
+		opened := r.opener != nil && r.opener.bot
+		o.BotOpened = &opened
+		if rep, ok := r.bot.(BotReporter); ok {
+			st := rep.RoundStats()
+			o.ModelID, o.FailoverCount, o.PromptVersion, o.PersonaVibe = st.ModelID, st.FailoverCount, st.PromptVersion, st.PersonaVibe
+		}
+	}
+	if s.guess != nil {
+		o.Guess = analytics.Human
+		if *s.guess == protocol.GuessAI {
+			o.Guess = analytics.AI
+		}
+	}
+	r.lobby.opts.Outcomes.Record(o)
+}
+
+func endReasonOf(r protocol.RoundEndReason) analytics.EndReason {
+	switch r {
+	case protocol.RoundEndEarlyGuess:
+		return analytics.EndEarlyGuess
+	case protocol.RoundEndPartnerLeft:
+		return analytics.EndPartnerLeft
+	default:
+		return analytics.EndTimeout
 	}
 }
