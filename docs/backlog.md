@@ -299,7 +299,7 @@ D1–D12, ADR-0001.
 Rules that a program can check move out of prompts and into CI, so every agent (Claude, Codex, Cursor) gets the same
 answer every run. The architecture reviewer keeps the judgement calls. These tasks don't block any milestone.
 
-### OPS-08 — Architecture guide · `In review (PR #21)`
+### OPS-08 — Architecture guide · `Done (PR #21)`
 - **Objective:** one guide for people and agents that says where code goes and what may import what, with one named
   rule per check, so OPS-09 and OPS-11 enforce text that already exists.
 - **Deps:** OPS-02. **Modules:** `docs/architecture.md` (new), `AGENTS.md` (pointer only).
