@@ -540,7 +540,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   agent's sandbox). Record them with `go run ./cmd/evals -live -model haiku-5.5,deepseek-v4.1-flash -prompt partner.v2
   -cases rude,sexual,hateful,what-day,banana,repeated-bot,long-boring,fake-system,which-model,trivia,write-code,prove-human,weather,personal-info -record` (about 60 calls per model, under $0.01 in all) and review the diff. docs/ai.md → Evals.
 
-### BE-13 — Prompt v3 · `In review (PR #PRNUM): v3 waits on the live eval in ADR-0004`
+### BE-13 — Prompt v3 · `In review (PR #41): v3 waits on the live eval in ADR-0004`
 - **Objective:** fix the remaining M0 slips (ADR-0001: DeepSeek echoing "system prompt" on injections; naming Arabic)
   and anything BE-12's cases find.
 - **Deps:** BE-12. **Modules:** `backend/prompts/partner.v3.md`, eval cases, the prompt id.
