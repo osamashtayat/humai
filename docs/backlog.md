@@ -90,15 +90,15 @@ change opens an issue labelled `contract` and keeps going on mocks of what exist
 - **Objective:** this file, so any agent can pick up the next task without the conversation that produced the plan.
 - **Modules:** `docs/backlog.md`, `AGENTS.md`.
 
+### P-01 — Visual design direction · `Done`
+- **Objective:** a look for HUMAI (colours, type, chat bubble style, logo/wordmark) so FE-08 has something to build to.
+- **Result:** direction A "Ink & Paper" in [design.md](design.md): black and white on warm paper, Instrument Serif +
+  Geist, own bubbles ink and partner bubbles white, a reveal that turns the screen ink (AI) or white (human). Tokens,
+  components and all five phases are in the note; mockups are on the owner's Claude design canvas.
+
 ---
 
 ## Owner tasks (start early)
-
-### P-01 — Visual design direction · `Todo`
-- **Objective:** a look for HUMAI (colours, type, chat bubble style, logo/wordmark) so FE-08 has something to build to.
-- **Deps:** none. **Owner:** decides (a Claude design canvas, as with Ithaca, or a reference app).
-- **Output:** a short design note in `docs/design.md` with tokens (colours, fonts, radii) and screen sketches for the
-  five phases (landing, searching, chat, vote, reveal). Until then the frontend uses neutral tokens from FE-00.
 
 ### P-02 — Legal review and policy texts · `Todo`
 - **Objective:** the launch blockers from plan §0.3: terms of use (18+, D7), privacy notice (what's kept: nothing,
@@ -173,7 +173,7 @@ change opens an issue labelled `contract` and keeps going on mocks of what exist
 - **Objective:** a Vite + React + TypeScript (`strict: true`) app with the tooling every frontend task uses.
 - **Deps:** OPS-01. **Modules:** `frontend/` (new).
 - **Scope:** in: Vite, ESLint (with a rule that only `src/shared/socket/` may use `WebSocket`), Vitest + Testing Library,
-  `npm run typecheck/lint/test/build`; neutral design tokens in one CSS file (until P-01); folder layout from plan §1.2/§1.3;
+  `npm run typecheck/lint/test/build`; neutral design tokens in one CSS file (FE-08 swaps in [design.md](design.md)); folder layout from plan §1.2/§1.3;
   `npm run protocol:types` generating `src/shared/protocol/types.ts` from `contracts/protocol.schema.json`
   (`json-schema-to-typescript`) once BE-01 exists, with a drift check; MSW with its WebSocket API set up for dev and tests
   (Ithaca ADR-0020 pattern; no mock code in production builds); a frontend job in CI. Out: screens.
