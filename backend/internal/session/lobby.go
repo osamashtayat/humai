@@ -98,13 +98,14 @@ type Options struct {
 	Outcomes  Recorder // nil: outcomes are not recorded
 	// Reports stores reported conversations (D6). Nil: a report still blocks the partner and is acked, but nothing is
 	// kept (REPORTS_PUBLIC_KEY unset, for development).
-	Reports       ReportSink
-	Blocker       Blocker // nil: reports block nobody
-	Logger        *slog.Logger
-	RoundLength   time.Duration
-	EarliestGuess time.Duration
-	VoteWindow    time.Duration
-	RetryAfter    time.Duration // on server.busy and server.ai_capacity
+	Reports        ReportSink
+	Blocker        Blocker         // nil: reports block nobody
+	GlobalAccuracy func() *float64 // reveal_result's stats (BE-15); must not block. Nil: null.
+	Logger         *slog.Logger
+	RoundLength    time.Duration
+	EarliestGuess  time.Duration
+	VoteWindow     time.Duration
+	RetryAfter     time.Duration // on server.busy and server.ai_capacity
 	// NewBot builds the bot for one AI round from a per-round seed (BE-07: the fake bot; BE-11: the LLM driver).
 	// Nil means AI outcomes are refused with server.ai_capacity. It runs on the matchmaker goroutine under the lobby's
 	// lock, so it must be cheap: no I/O, no waiting (BE-11 starts its work in Run).

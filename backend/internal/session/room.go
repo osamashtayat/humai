@@ -452,6 +452,9 @@ func (r *Room) reveal(s *seat) {
 		partner, truth = protocol.PartnerAI, protocol.GuessAI
 	}
 	res := protocol.RevealResult{Partner: partner, YourGuess: s.guess}
+	if r.lobby.opts.GlobalAccuracy != nil {
+		res.Stats.GlobalAccuracy = r.lobby.opts.GlobalAccuracy()
+	}
 	if s.guess != nil {
 		correct := *s.guess == truth
 		res.Correct = &correct

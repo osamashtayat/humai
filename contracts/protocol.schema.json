@@ -51,6 +51,7 @@
         "chat.blocked_content",
         "chat.too_fast",
         "chat.too_long",
+        "chat.not_english",
         "vote.too_early",
         "vote.already_cast",
         "leave.too_early",
@@ -256,7 +257,7 @@
     },
     "MessageRejected": {
       "title": "MessageRejected",
-      "description": "The player's message was not delivered, e.g. `chat.blocked_content`, `chat.too_fast`, `chat.too_long`.",
+      "description": "The player's message was not delivered, e.g. `chat.blocked_content`, `chat.too_fast`, `chat.too_long`, `chat.not_english`.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "seq", "clientMsgId", "code"],
