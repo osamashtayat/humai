@@ -1,0 +1,67 @@
+# HUMAI game server (OPS-04, docs/deploy.md). Installed as /etc/systemd/system/humai.service by setup-vps.sh.
+[Unit]
+Description=HUMAI game server
+Documentation=https://github.com/osamashtayat/humai/blob/main/docs/deploy.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=humai
+Group=humai
+# The current release (deploy/scripts/release.sh swaps the symlink while the service is stopped).
+ExecStart=/opt/humai/current/bin/humai-server
+WorkingDirectory=/var/lib/humai
+StateDirectory=humai
+StateDirectoryMode=0750
+# Secrets and settings, mode 0640 root:humai. Never in this file or the repository.
+EnvironmentFile=/etc/humai/humai.env
+# 70% of the 8 GB VPS (plan §5.1, D8). A GOMEMLIMIT line in humai.env wins over this one.
+Environment=GOMEMLIMIT=5600MiB
+
+# Drain on SIGTERM (plan §3.5): stop admitting, let running rounds finish for up to SHUTDOWN_GRACE (150 s), flush.
+# The stop timeout must be longer than SHUTDOWN_GRACE + ~20 s, or systemd kills the server mid-drain.
+KillSignal=SIGTERM
+KillMode=mixed
+TimeoutStopSec=180
+# A clean drain exits 0 and stays stopped; a crash comes back.
+Restart=on-failure
+RestartSec=2s
+
+# One socket per player plus the model calls: 20,000 players need far more than the default 1,024.
+LimitNOFILE=65536
+
+# Logs go to journald (retention in journald-humai.conf). The server never logs message text or IPs (AGENTS.md §2).
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=humai
+
+# Hardening: the server needs the network, its state directory and nothing else.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# A call outside the set fails with EPERM instead of killing the process mid-round.
+SystemCallErrorNumber=EPERM
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

@@ -9,6 +9,7 @@ This file is the single source of truth for every agent (Claude, Codex, Cursor�
 | [docs/plan.md](docs/plan.md) | Always, once: architecture, protocol, matchmaking, AI design, owner decisions D1–D12 (§8) |
 | [docs/architecture.md](docs/architecture.md) | Before editing code: where it goes, what may import what, the named rules the checks enforce |
 | [docs/backlog.md](docs/backlog.md) | Before any task: your task's entry (scope, deps, acceptance) and the lane order |
+| [docs/deploy.md](docs/deploy.md) | Hosting, deploys, backups, geoblock and the no-IPs-in-logs rule ([deploy/](deploy/), OPS-04) |
 | [docs/decisions/](docs/decisions/) | Why things are the way they are (ADRs); ADR-0001 = M0 results |
 | [.claude/](.claude/) | Claude Code: `/do-task <ID>` (one task end to end, §3), `/report` (§4), the read-only `architecture-reviewer` agent, `launch.json` (server :8080, Vite :5173), allowed commands |
 
@@ -55,6 +56,7 @@ From the repository root:
 
 ```bash
 .github/scripts/check-prompt-versions.sh   # fails if a prompts/<name>.vN.md already on main was changed or deleted
+deploy/scripts/check-config.sh             # Caddyfile, deploy scripts and systemd units (needs caddy, shellcheck)
 ```
 
 CI (`.github/workflows/ci.yml`) runs the backend checks (format, vet, architecture, race tests, fake probe run), the frontend

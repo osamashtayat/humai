@@ -136,3 +136,31 @@ jobs:
       - name: Play the game (human round, fake-bot round, dropped socket)
         working-directory: e2e
         run: npm test
+
+  deploy-config:
+    name: Deploy config (Caddyfile, scripts, systemd units)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CADDY_VERSION: v2.11.9
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        id: caddy
+        with:
+          path: ~/caddy-bin
+          key: caddy-${{ env.CADDY_VERSION }}
+
+      - uses: actions/setup-go@v5
+        if: steps.caddy.outputs.cache-hit != 'true'
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Build Caddy
+        if: steps.caddy.outputs.cache-hit != 'true'
+        run: GOBIN="$HOME/caddy-bin" go install "github.com/caddyserver/caddy/v2/cmd/caddy@$CADDY_VERSION"
+
+      - name: Check the deploy files
+        run: CADDY="$HOME/caddy-bin/caddy" deploy/scripts/check-config.sh

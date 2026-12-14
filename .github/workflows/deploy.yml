@@ -1,0 +1,113 @@
+# Build a release and deploy it to the VPS (OPS-04, docs/deploy.md). Only the owner runs it: Actions → Deploy →
+# Run workflow. The deploy drains the running server (rounds finish, up to ~150 s), so pick a quiet window.
+#
+# Needs, in the repository's "production" environment (Settings → Environments):
+#   secrets   DEPLOY_SSH_KEY      private key whose public half setup-vps.sh put in /home/deploy/.ssh/authorized_keys
+#             DEPLOY_KNOWN_HOSTS  the server's host key line(s): ssh-keyscan -t ed25519 <host>, checked by hand
+#   variables DEPLOY_HOST         the server's address or name, e.g. [[SERVER_ADDRESS]]
+#             DEPLOY_USER         optional, default deploy
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, tag or branch to deploy (main is CI-checked on every push)
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      name: ${{ steps.pkg.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Server (static linux/amd64 binary)
+        working-directory: backend
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        run: go build -trimpath -ldflags="-s -w" -o ../release/bin/humai-server ./cmd/server
+
+      - name: SPA (fails on mock code or third-party URLs)
+        working-directory: frontend
+        run: npm ci && npm run build && cp -r dist ../release/web
+
+      - name: Package
+        id: pkg
+        run: |
+          name="humai-$(date -u +%Y%m%d%H%M)-$(git rev-parse --short=12 HEAD)"
+          git rev-parse HEAD > release/COMMIT
+          tar -czf "$name.tar.gz" -C release .
+          sha256sum "$name.tar.gz"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.name }}
+          path: ${{ steps.pkg.outputs.name }}.tar.gz
+          retention-days: 30
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy to the VPS
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    env:
+      NAME: ${{ needs.build.outputs.name }}
+      HOST: ${{ vars.DEPLOY_HOST }}
+      USER_AT: ${{ vars.DEPLOY_USER || 'deploy' }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.name }}
+
+      - name: SSH key and known host
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$KEY" ] || [ -z "$KNOWN_HOSTS" ]; then
+            echo "::error::Set DEPLOY_HOST (variable), DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS (secrets) in the production environment. See docs/deploy.md."
+            exit 1
+          fi
+          install -d -m 0700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 0600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Upload and switch (drains the running server)
+        run: |
+          ssh_opts="-i $HOME/.ssh/id_deploy -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          scp $ssh_opts "$NAME.tar.gz" "$USER_AT@$HOST:/tmp/$NAME.tar.gz"
+          ssh $ssh_opts "$USER_AT@$HOST" "sudo /usr/local/sbin/humai-release /tmp/$NAME.tar.gz; rc=\$?; rm -f /tmp/$NAME.tar.gz; exit \$rc"
+
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/id_deploy
