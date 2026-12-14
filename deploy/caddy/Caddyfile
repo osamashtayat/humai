@@ -124,7 +124,8 @@
 			header @assets Cache-Control "public, max-age=31536000, immutable"
 			@not_assets not path /assets/*
 			header @not_assets Cache-Control "no-cache"
-			try_files {path} /index.html
+			# /terms and /privacy have their own HTML (title, canonical URL; FE-11); every other path gets the SPA.
+			try_files {path} {path}.html /index.html
 			file_server
 		}
 	}
