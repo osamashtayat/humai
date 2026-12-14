@@ -4,7 +4,7 @@
 > [docs/ai.md](../ai.md) as of 2026-12-13. Placeholders are in `[[DOUBLE BRACKETS]]`. `> CHECK:` notes are facts
 > that must be re-verified against the shipped code and config before launch. Remove all `>` notes before publishing.
 
-Effective date: `[[EFFECTIVE DATE]]`
+Effective date: 14 December 2026
 
 ## The short version
 
@@ -20,8 +20,7 @@ Effective date: `[[EFFECTIVE DATE]]`
 
 ## Who we are
 
-Osama, `[[OPERATOR ADDRESS]]`, is responsible for your data (the “controller”). Contact:
-lohengram23@gmail.com. Our representative in the EU under GDPR Art. 27: `[[EU REPRESENTATIVE]]`.
+Osama is responsible for your data (the “controller”). Contact: lohengram23@gmail.com.
 
 ## What we handle, why, and for how long
 
@@ -75,19 +74,17 @@ provider's retention, is available on request at lohengram23@gmail.com.
 We don't sell or share your data for advertising. We share it only with:
 
 - AI providers, in AI rounds (see above);
-- our hosting provider `[[HOSTING PROVIDER AND COUNTRY]]`, which runs our server, and our backup storage provider
-  `[[BACKUP PROVIDER]]`, which only holds encrypted copies;
+- our hosting provider, which runs our server, and our backup storage provider, which only holds encrypted copies;
 - our CDN provider, Cloudflare, which delivers the site and sees your IP address to do so;
 - our error-tracking provider, Sentry (Functional Software, Inc.), which stores error reports in the EU (Germany) and
   never receives your IP address or chat messages;
-- `[[REPORT REVIEWER ROLE]]`, who can decrypt and read reported chats;
 - the police or other authorities, when the law requires it or when a reported chat shows a serious risk to someone's
   safety or a serious crime (for example child sexual abuse material).
 
 ## International transfers
 
-Our AI providers are currently in the USA. When we send them messages we rely on `[[EU–US Data Privacy Framework certification
-of the provider / Standard Contractual Clauses in the provider's data processing terms]]` and the UK equivalents.
+Our AI providers are currently in the USA. When we send them messages we rely on the safeguards in their data processing terms, such as the EU Standard Contractual Clauses, and the UK
+equivalents.
 
 > CHECK (OPS-12): Sentry is a US company storing our data in its EU (Frankfurt) region. Accept its Data Processing
 > Addendum (sentry.io/legal/dpa, includes SCCs) in the Sentry organization settings, and confirm the 90-day retention

@@ -1,18 +1,18 @@
-import { Blank, Email } from './Blank'
+import { Email } from './Email'
 
 /** Text from docs/legal/terms.md (P-02). Keep the two in step: change the doc first, then this page. */
 export function TermsOfUse() {
   return (
     <>
       <p className="legal-meta">
-        Effective date: <Blank>effective date</Blank>
+        Effective date: 14 December 2026
       </p>
       <p className="legal-lead">
         Important: your chat partner may be an AI, and an AI partner may tell you it is human. You learn the truth at
         the end of each round.
       </p>
       <p>
-        These terms are an agreement between you and Osama (“we”, “us”), <Blank>postal address</Blank>, who runs HUMAI
+        These terms are an agreement between you and Osama (“we”, “us”), who runs HUMAI
         (the “game”). By ticking the 18+ box and starting a round, you accept these terms and our{' '}
         <a href="/privacy">Privacy Notice</a>. If you don't accept them, don't play.
       </p>
@@ -82,8 +82,8 @@ export function TermsOfUse() {
         </li>
         <li>
           <strong>Reports.</strong> You can report your partner during a round or up to 60 seconds after the reveal,
-          and pick a reason. The reported chat is kept encrypted for up to 14 days so that{' '}
-          <Blank>who reviews reports</Blank> can review it (see the <a href="/privacy">Privacy Notice</a>). After review
+          and pick a reason. The reported chat is kept encrypted for up to 14 days so that we can
+          review it (see the <a href="/privacy">Privacy Notice</a>). After review
           we may extend a block, do nothing, or pass the chat to the police or another authority where the law requires
           or allows it.
         </li>
@@ -97,7 +97,7 @@ export function TermsOfUse() {
       <h2>5. Complaints and appeals</h2>
       <p>
         If you think we blocked you by mistake, or you disagree with how we handled a report, email <Email /> with the
-        approximate time and what happened. A person will look at it and reply within <Blank>number of</Blank> days. You
+        approximate time and what happened. A person will look at it and reply within 5 days. You
         can also complain about our handling of illegal content this way. If you are in the EU you may also have the
         right to go to an out-of-court dispute settlement body or your national regulator.
       </p>
@@ -118,8 +118,8 @@ export function TermsOfUse() {
       <p>
         Nothing in these terms limits liability that can't be limited by law (for example for death or personal injury
         caused by negligence, or for fraud), or takes away your rights as a consumer under the law where you live.
-        Otherwise, to the extent the law allows, our total liability to you is limited to <Blank>amount</Blank>. The
-        game is free.
+        Otherwise, to the extent the law allows, our total liability to you is limited to the amount you have paid us to
+        use HUMAI, which is nothing, because the game is free.
       </p>
 
       <h2>8. Ending your use</h2>
@@ -150,11 +150,11 @@ export function TermsOfUse() {
 
       <h2>12. Contact</h2>
       <p>
-        Osama, <Blank>postal address</Blank>, <Email />.
+        Osama, <Email />.
       </p>
       <p>
         Single point of contact for authorities and for users under the EU Digital Services Act: <Email /> (language:
-        English). EU legal representative: <Blank>EU representative</Blank>.
+        English).
       </p>
     </>
   )

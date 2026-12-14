@@ -19,10 +19,13 @@ describe('LegalPage', () => {
     expect(screen.getByText(/governed by the law of the Hashemite Kingdom of Jordan/)).toBeInTheDocument()
   })
 
-  it('shows unfilled details as visible blanks, not hidden text', () => {
-    render(<LegalPage doc="privacy" />)
-    expect(screen.getAllByText(/^\[to be filled: /).length).toBeGreaterThan(0)
-    expect(screen.getByText(/postal address/, { selector: 'mark' })).toBeInTheDocument()
+  it('has no unfilled details left', () => {
+    for (const doc of ['terms', 'privacy'] as const) {
+      const { unmount } = render(<LegalPage doc={doc} />)
+      expect(screen.queryByText(/to be filled/)).not.toBeInTheDocument()
+      expect(screen.getByText(/Effective date: 14 December 2026/)).toBeInTheDocument()
+      unmount()
+    }
   })
 
   it('links the two pages to each other and back to the game', () => {

@@ -57,12 +57,6 @@
   color: var(--muted);
 }
 
-.legal-blank {
-  background: var(--ink);
-  color: var(--paper);
-  padding: 0 var(--space-1);
-}
-
 .legal-back {
   display: inline-flex;
   align-items: center;

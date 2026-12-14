@@ -15,10 +15,12 @@
 
 - Filled (Osama, 2026-12-14): operator **Osama**, an individual in Amman, Jordan; contact **lohengram23@gmail.com**;
   governing law **Jordan**, courts of **Amman**.
-- `[[DOUBLE BRACKETS]]` are placeholders still to fill: `[[OPERATOR ADDRESS]]`, `[[HOSTING PROVIDER AND COUNTRY]]`,
-  `[[EFFECTIVE DATE]]`, `[[EU REPRESENTATIVE]]` (needed under GDPR Art. 27 and DSA Art. 13, since the operator is
-  outside the EU), the complaint reply time `[[N]]`, the liability cap `[[AMOUNT]]`, and the report reviewer role
-  (P-03). A UK representative isn't needed while the UK is geoblocked.
+- Filled 2026-12-14 (Osama): effective date 14 December 2026; no postal address; reports reviewed by "we" (the
+  operator); complaints answered within 5 days; liability limited to what the player paid (nothing, the game is free),
+  Osama's "limited to our budget"; hosting and backup providers named by category only.
+- **Removed at Osama's request: the EU representative.** GDPR Art. 27 and DSA Art. 13 likely require one for a
+  non-EU operator serving EU players. Risk accepted for now; revisit if EU traffic grows.
+- No `[[placeholders]]` remain in terms.md or privacy.md.
 - `> GUESS:` notes mark statements the agent inferred rather than checked. Each one needs a decision or a lawyer.
 - `> CHECK:` notes mark facts that are true of the code today but could change (providers, retention, routing).
   The privacy notice must be re-checked against [docs/ai.md](../ai.md) and the server config before launch and
