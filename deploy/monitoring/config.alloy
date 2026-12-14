@@ -1,0 +1,22 @@
+// Grafana Alloy on the VPS (OPS-06, docs/monitoring.md): scrape the server's loopback /metrics and send it to a
+// Prometheus-compatible store (Grafana Cloud's free tier fits). Installed as /etc/alloy/config.alloy.
+// The three values come from /etc/alloy/humai.env (deploy/monitoring/alloy.env.example) through the systemd drop-in.
+// The metrics carry no IPs or message text: their only labels are model, rule, result, partner and code.
+
+prometheus.scrape "humai" {
+  job_name        = "humai"
+  targets         = [{"__address__" = "127.0.0.1:9090", "instance" = "humai-prod"}]
+  scrape_interval = "30s"
+  forward_to      = [prometheus.remote_write.store.receiver]
+}
+
+prometheus.remote_write "store" {
+  endpoint {
+    url = sys.env("HUMAI_PROM_URL")
+
+    basic_auth {
+      username = sys.env("HUMAI_PROM_USER")
+      password = sys.env("HUMAI_PROM_TOKEN")
+    }
+  }
+}
