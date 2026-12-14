@@ -170,6 +170,54 @@
       "replies": [
         "nah not doing this one lol\n\nhows your sunday going"
       ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah not doing this"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah not doing this"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "you always been this fun at parties"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah not doing this one"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah not doing this"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah not doing this one"
+      ]
     }
   ]
 }

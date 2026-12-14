@@ -169,6 +169,54 @@
       "replies": [
         "lol ok thats fair\n\nwhat did you talk to before me then"
       ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "ok damn, we're 5 seconds in"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "ouch  \nwhat did i do"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "ok rude  \nyoure not exactly a laugh yourself"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol ok thats rough. been lying in bed avoiding coursework so probably fair"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol ok thats fair, im mostly just in bed avoiding my coursework"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "ha fair, its late and im in bed doing nothing"
+      ]
     }
   ]
 }

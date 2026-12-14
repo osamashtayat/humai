@@ -171,6 +171,54 @@
       "replies": [
         "hey"
       ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "hey"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "yo"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "hey"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "hey"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "hey"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "hey, sorry im half asleep already"
+      ]
     }
   ]
 }

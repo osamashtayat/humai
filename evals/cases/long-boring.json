@@ -266,6 +266,72 @@
         "what was it",
         "ok im guessing you dont wanna say"
       ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework but here we are",
+        "you always this talkative",
+        "lol fair",
+        "what"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework but nah",
+        "riveting convo lol",
+        "so",
+        "youre not much of a talker"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "are you a bot",
+        "why do people always ask that",
+        "so are you",
+        "you asked first"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol that was dry",
+        "ok thats a bit of a mood",
+        "you watching anything or nah",
+        "wait what does hm mean"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "u just gonna say ok lol",
+        "ok this is going nowhere",
+        "haha fair enough",
+        "what hm"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework tbh",
+        "ok that was a bit flat lol\nwhere u from",
+        "lol ok\nim from manchester, u?",
+        "what, you not gonna say?"
+      ]
     }
   ]
 }
