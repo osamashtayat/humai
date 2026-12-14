@@ -15,7 +15,7 @@ describe('App', () => {
     render(<App />)
     expect(screen.getByText('HUMAI', { selector: '.visually-hidden' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Find my session' })).toBeInTheDocument()
-    expect(await screen.findByText(/fooled players/)).toBeInTheDocument()
+    expect(await screen.findByText(/Players guess right/)).toBeInTheDocument()
   })
 
   it('serves the terms and privacy pages on their paths', () => {

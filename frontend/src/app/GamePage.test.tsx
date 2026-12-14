@@ -35,7 +35,7 @@ describe('landing', () => {
     expect(screen.getByText(DISCLOSURE)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms')
     expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy')
-    expect(await screen.findByText(/fooled players/)).toBeInTheDocument()
+    expect(await screen.findByText(/Players guess right/)).toBeInTheDocument()
   })
 
   it("won't search until the player confirms they're 18+ (D7)", async () => {

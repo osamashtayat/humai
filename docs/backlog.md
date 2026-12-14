@@ -647,6 +647,14 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   a teaser on landing, a fuller panel (accuracy, how often people get fooled, real AI share) reachable from reveal;
   empty and error states; MSW handler typed from the schema.
 
+### FE-09 — Hide the fooled rate until there are enough players · `In review`
+- **Objective:** with few players at launch, "The AI fooled players X%" swings too much to mean anything; hide it for now
+  and bring it back when there are more players (owner request, 2026-12-14).
+- **Deps:** FE-05. **Modules:** `src/features/stats/`.
+- **Scope:** `FOOLED_RATE_MIN_ROUNDS` in `visibility.ts` (1,000 voted AI rounds): below it the landing teaser leaves out
+  the fooled sentence and the reveal panel leaves out the fooled row and the per-model table; accuracy and the real AI share
+  stay. The numbers return on their own past the threshold; 0 shows them now. GET /api/stats is unchanged.
+
 ---
 
 ## M5 — Safety
