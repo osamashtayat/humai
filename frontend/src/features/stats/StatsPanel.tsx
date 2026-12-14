@@ -1,5 +1,6 @@
 import { formatCount, formatRate, fooledRate } from './format'
 import { useStats } from './useStats'
+import { showFooledRate } from './visibility'
 import type { Rate } from '../../shared/protocol/types'
 
 function Row({ label, rate, note }: { label: string; rate: Rate; note?: string }) {
@@ -46,16 +47,18 @@ export function StatsPanel() {
     )
   }
 
+  const showFooled = showFooledRate(data.accuracyByPartner.ai)
+
   return (
     <section className="stats-panel" aria-label="Stats">
       <dl>
         <Row label="Players guess right" rate={data.accuracy} />
         <Row label="…when the partner was human" rate={data.accuracyByPartner.human} />
         <Row label="…when the partner was AI" rate={data.accuracyByPartner.ai} />
-        <Row label="The AI fooled players" rate={fooledRate(data.accuracyByPartner.ai)} />
+        {showFooled ? <Row label="The AI fooled players" rate={fooledRate(data.accuracyByPartner.ai)} /> : null}
         <Row label="Partners who were AI" rate={data.aiShare} note="the real mix, about half by design" />
       </dl>
-      {data.models.length > 0 ? (
+      {showFooled && data.models.length > 0 ? (
         <table className="stats-models">
           <caption>How often each AI model fooled players</caption>
           <thead>

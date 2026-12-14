@@ -5,8 +5,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { server } from '../../mocks/node'
 import { sampleStats, statsHandler } from '../../mocks/stats'
 import { isStatsResponse } from './api'
+import { formatCount } from './format'
 import { StatsPanel } from './StatsPanel'
 import { StatsTeaser } from './StatsTeaser'
+import { FOOLED_RATE_MIN_ROUNDS } from './visibility'
 import { STATS_REFRESH_MS, statsStore } from './useStats'
 
 function countRequests() {
@@ -17,18 +19,36 @@ function countRequests() {
   return counter
 }
 
+// sampleStats with the AI-round count just over or under the threshold that shows the fooled rate (FE-09).
+const busyRounds = Math.max(FOOLED_RATE_MIN_ROUNDS, 1)
+function withAiRounds(n: number) {
+  const stats = { ...sampleStats, accuracyByPartner: { ...sampleStats.accuracyByPartner, ai: { rate: 0.56, n } } }
+  return http.get('*/api/stats', () => HttpResponse.json(stats))
+}
+const busyHandler = () => withAiRounds(busyRounds)
+const quietHandler = () => withAiRounds(FOOLED_RATE_MIN_ROUNDS - 1)
+const alwaysShown = FOOLED_RATE_MIN_ROUNDS === 0
+
 beforeEach(() => {
   statsStore.reset()
   server.events.removeAllListeners()
 })
 
 describe('StatsTeaser', () => {
-  it('shows how often the AI fools players', async () => {
-    server.use(statsHandler('full'))
+  it('shows how often the AI fools players once enough AI rounds were voted on', async () => {
+    server.use(busyHandler())
     render(<StatsTeaser />)
     expect(screen.getByText('Loading stats…')).toBeInTheDocument()
     const line = await screen.findByText(/The AI fooled players/)
     expect(line).toHaveTextContent('The AI fooled players 44% of the time. Players guess right 61% overall, over 1,240 rounds.')
+  })
+
+  it.skipIf(alwaysShown)('hides the fooled rate while there are few AI rounds', async () => {
+    server.use(quietHandler())
+    render(<StatsTeaser />)
+    const line = await screen.findByText(/Players guess right/)
+    expect(line).toHaveTextContent('Players guess right 61% overall, over 1,240 rounds.')
+    expect(line).not.toHaveTextContent('fooled')
   })
 
   it('has an empty state before any rounds', async () => {
@@ -58,8 +78,8 @@ it('teaser leaves out the fooled rate before any AI round was voted on', async (
 })
 
 describe('StatsPanel', () => {
-  it('shows accuracy, the fooled rate, the real AI share and the models', async () => {
-    server.use(statsHandler('full'))
+  it('shows the fooled rate and the models once enough AI rounds were voted on', async () => {
+    server.use(busyHandler())
     render(<StatsPanel />)
     const panel = await screen.findByRole('region', { name: 'Stats' })
     await within(panel).findByText('Players guess right')
@@ -67,14 +87,24 @@ describe('StatsPanel', () => {
     expect(rows).toEqual([
       '61% 1,240 rounds',
       '66% 610 rounds',
-      '56% 630 rounds',
-      '44% 630 rounds',
+      `56% ${formatCount(busyRounds)} rounds`,
+      `44% ${formatCount(busyRounds)} rounds`,
       '50% 1,415 rounds · the real mix, about half by design',
     ])
     const table = within(panel).getByRole('table', { name: /each AI model/ })
     expect(within(table).getAllByRole('row')).toHaveLength(3)
     expect(within(table).getByText('deepseek-v4.1-flash')).toBeInTheDocument()
     expect(within(table).getByText('46%')).toBeInTheDocument()
+  })
+
+  it.skipIf(alwaysShown)('hides the fooled rate and the per-model table while there are few AI rounds', async () => {
+    server.use(quietHandler())
+    render(<StatsPanel />)
+    const panel = await screen.findByRole('region', { name: 'Stats' })
+    await within(panel).findByText('Players guess right')
+    expect(within(panel).queryByText('The AI fooled players')).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('table')).not.toBeInTheDocument()
+    expect(within(panel).getAllByRole('definition')).toHaveLength(4)
   })
 
   it('has an empty state', async () => {

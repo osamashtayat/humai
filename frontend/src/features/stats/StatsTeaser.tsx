@@ -1,5 +1,6 @@
 import { formatCount, formatRate, fooledRate } from './format'
 import { useStats } from './useStats'
+import { showFooledRate } from './visibility'
 
 /** One line for the landing page. Quiet on errors: the game works without it. */
 export function StatsTeaser() {
@@ -11,7 +12,8 @@ export function StatsTeaser() {
       </p>
     ) : null
   }
-  const fooled = formatRate(fooledRate(data.accuracyByPartner.ai))
+  const ai = data.accuracyByPartner.ai
+  const fooled = showFooledRate(ai) ? formatRate(fooledRate(ai)) : null
   const accuracy = formatRate(data.accuracy)
   if (!accuracy) {
     return <p className="stats-teaser muted">No rounds played yet. Be one of the first.</p>
