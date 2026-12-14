@@ -194,6 +194,18 @@ describe('Composer', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('That message is too long.')
   })
 
+  it('keeps focus in the input when tapping Send so the phone keyboard stays open', async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn(() => null)
+    render(<Composer onSend={onSend} onTyping={() => {}} />)
+    const input = screen.getByRole('textbox', { name: 'Message' })
+    await user.type(input, 'hello')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(onSend).toHaveBeenCalledWith('hello')
+    expect(input).toHaveValue('')
+    expect(input).toHaveFocus()
+  })
+
   it('shows the English-only note as soon as a non-Latin letter is typed, and drops it when it is gone', async () => {
     const user = userEvent.setup()
     render(<Composer onSend={() => null} onTyping={() => {}} />)

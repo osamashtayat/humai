@@ -11,6 +11,8 @@ export interface MessageListProps {
   /** Own messages pending longer than the ack timeout. */
   failed: ReadonlySet<string>
   onRetry: (clientMsgId: string) => void
+  /** Visual viewport height, so opening or closing a phone keyboard keeps the latest message in view. */
+  viewportHeight?: number | undefined
 }
 
 function OwnStatus({ entry, failed, onRetry }: { entry: Extract<ChatEntry, { from: 'me' }>; failed: boolean; onRetry: (id: string) => void }) {
@@ -31,14 +33,14 @@ function OwnStatus({ entry, failed, onRetry }: { entry: Extract<ChatEntry, { fro
 }
 
 /** The conversation. Follows new messages unless the player has scrolled up to read. */
-export function MessageList({ messages, partnerTyping, failed, onRetry }: MessageListProps) {
+export function MessageList({ messages, partnerTyping, failed, onRetry, viewportHeight }: MessageListProps) {
   const listRef = useRef<HTMLOListElement>(null)
   const atBottom = useRef(true)
 
   useLayoutEffect(() => {
     const el = listRef.current
     if (el && atBottom.current) el.scrollTop = el.scrollHeight
-  }, [messages, partnerTyping])
+  }, [messages, partnerTyping, viewportHeight])
 
   return (
     <ol

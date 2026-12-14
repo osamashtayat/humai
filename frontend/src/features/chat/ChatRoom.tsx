@@ -54,7 +54,13 @@ export function ChatRoom({ state, actions, now = Date.now, ackTimeoutMs = ACK_TI
         </span>
         <span className="muted">May be an AI, even if they say they're not · English chat</span>
       </p>
-      <MessageList messages={state.messages} partnerTyping={state.partnerTyping} failed={failed} onRetry={(id) => actions.retryMessage(id)} />
+      <MessageList
+        messages={state.messages}
+        partnerTyping={state.partnerTyping}
+        failed={failed}
+        onRetry={(id) => actions.retryMessage(id)}
+        viewportHeight={viewportHeight?.height}
+      />
       <footer className="chat-footer">
         <div className="chat-actions">
           <div className="guess">

@@ -21,6 +21,7 @@ export interface ComposerProps {
 export function Composer({ onSend, onTyping, disabled = false }: ComposerProps) {
   const [text, setText] = useState('')
   const [problem, setProblem] = useState<TextProblem | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const typing = useRef(false)
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null)
   // The latest callback, so the unmount cleanup below can stop typing without re-running on every render.
@@ -72,10 +73,13 @@ export function Composer({ onSend, onTyping, disabled = false }: ComposerProps) 
     const result = onSend(text)
     if (result) {
       setProblem(result)
+      inputRef.current?.focus({ preventScroll: true })
       return
     }
     stopTyping()
     setText('')
+    // Keep the soft keyboard open on phones instead of losing focus when the send button turns disabled.
+    inputRef.current?.focus({ preventScroll: true })
   }
 
   return (
@@ -85,6 +89,7 @@ export function Composer({ onSend, onTyping, disabled = false }: ComposerProps) 
           Message
         </label>
         <input
+          ref={inputRef}
           id="composer-input"
           className="composer-input"
           type="text"
@@ -95,7 +100,14 @@ export function Composer({ onSend, onTyping, disabled = false }: ComposerProps) 
           aria-invalid={over || problem === 'too_long' || notEnglish}
           onChange={(e) => change(e.target.value)}
         />
-        <button type="submit" className="send-button" aria-label="Send" disabled={disabled || text.trim() === ''}>
+        <button
+          type="submit"
+          className="send-button"
+          aria-label="Send"
+          disabled={disabled || text.trim() === ''}
+          // Keep focus in the input on pointer press so tapping Send doesn't bounce the phone keyboard shut.
+          onMouseDown={(e) => e.preventDefault()}
+        >
           <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M10 16V4M4 10l6-6 6 6" />
           </svg>

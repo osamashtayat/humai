@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChatRoom } from '../features/chat'
 import { ConnectionNotice } from '../features/game/ConnectionNotice'
 import { ErrorScreen } from '../features/game/ErrorScreen'
@@ -33,6 +33,17 @@ export function GameScreens(props: GameScreensProps) {
   const sheetAllowed = canReport(state, clientNow) || (state.reported && state.phase !== 'landing' && state.phase !== 'searching')
   const windowClosed = state.notice?.code === 'report.window_closed'
   const sheetOpen = (sheetAllowed || windowClosed) && roundId !== null && reportFor === roundId
+
+  useEffect(() => {
+    if (
+      (globalThis.scrollY ?? 0) !== 0 ||
+      (globalThis.scrollX ?? 0) !== 0 ||
+      (globalThis.visualViewport?.offsetTop ?? 0) !== 0
+    ) {
+      globalThis.scrollTo?.(0, 0)
+    }
+  }, [state.phase])
+
   return (
     <>
       {/* Behind the open (modal) sheet the screen is inert: no focus, no clicks, hidden from screen readers. */}

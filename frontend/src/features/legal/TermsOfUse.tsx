@@ -12,7 +12,7 @@ export function TermsOfUse() {
         the end of each round.
       </p>
       <p>
-        These terms are an agreement between you and Osama (“we”, “us”), who runs HUMAI
+        These terms are an agreement between you and Osama, who runs HUMAI
         (the “game”). By ticking the 18+ box and starting a round, you accept these terms and our{' '}
         <a href="/privacy">Privacy Notice</a>. If you don't accept them, don't play.
       </p>
