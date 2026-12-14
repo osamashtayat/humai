@@ -14,15 +14,26 @@ if ! "$caddy" fmt --diff caddy/Caddyfile >/dev/null 2>&1; then
 	echo "caddy/Caddyfile is not formatted: run caddy fmt --overwrite deploy/caddy/Caddyfile" >&2
 	status=1
 fi
-HUMAI_DOMAIN=humai.example.com ACME_EMAIL=ops@example.com \
-	HUMAI_CDN_RANGES="173.245.48.0/20 2400:cb00::/32" HUMAI_GEOBLOCK="GB|AU" \
-	"$caddy" validate --config caddy/Caddyfile --adapter caddyfile >/tmp/caddy-validate.log 2>&1 || {
-	cat /tmp/caddy-validate.log >&2
-	status=1
+# Both modes: Let's Encrypt on 443 (a VPS of HUMAI's own) and an origin certificate on 2053 (setup-vps.sh --shared).
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 90 -subj /CN=humai.example.com \
+	-keyout "$tmp/origin.key" -out "$tmp/origin.pem" >/dev/null 2>&1
+validate() { # mode, then KEY=value pairs
+	local mode="$1"
+	shift
+	env HUMAI_DOMAIN=humai.example.com HUMAI_CDN_RANGES="173.245.48.0/20 2400:cb00::/32" HUMAI_GEOBLOCK="GB|AU" "$@" \
+		"$caddy" validate --config caddy/Caddyfile --adapter caddyfile >"$tmp/validate.log" 2>&1 || {
+		echo "Caddyfile ($mode):" >&2
+		cat "$tmp/validate.log" >&2
+		status=1
+	}
+	if grep -E '"level":"warn"' "$tmp/validate.log"; then
+		status=1
+	fi
 }
-if grep -E '"level":"warn"' /tmp/caddy-validate.log; then
-	status=1
-fi
+validate own HUMAI_TLS=ops@example.com
+validate shared HUMAI_TLS="$tmp/origin.pem $tmp/origin.key" HUMAI_HTTPS_PORT=2053 HUMAI_HTTP_PORT=2052
 grep -q '^HUMAI_GEOBLOCK=GB|' caddy/caddy.env.example || {
 	echo "caddy.env.example must block GB first (compliance memo §6)" >&2
 	status=1

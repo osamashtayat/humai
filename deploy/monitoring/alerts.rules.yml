@@ -78,8 +78,10 @@ groups:
           summary: "{{ $value }} open connections, over 80% of MAX_CONCURRENT_USERS (update this rule when OPS-05 sets it)."
 
       - alert: HumaiMemoryHigh
-        expr: max(go_memory_total_bytes) > 0.9 * 5600 * 1024 * 1024
+        # Keep in step with the server's GOMEMLIMIT: 3072MiB on the shared Ithaca server (setup-vps.sh --shared), 5600MiB on
+        # an 8 GB VPS of HUMAI's own.
+        expr: max(go_memory_total_bytes) > 0.9 * 3072 * 1024 * 1024
         for: 10m
         labels: {severity: warn}
         annotations:
-          summary: Go memory over 90% of GOMEMLIMIT (5600MiB) for 10 minutes.
+          summary: Go memory over 90% of GOMEMLIMIT (3072MiB) for 10 minutes.

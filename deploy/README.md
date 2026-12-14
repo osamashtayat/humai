@@ -30,7 +30,8 @@ SQLite page cache and the OS (plan §5.1, D8). Keep `GOGC` at its default (100).
 
 | Machine | `GOMEMLIMIT` |
 |---|---|
-| 8 GB VPS (launch, D8) | `5600MiB` |
+| 8 GB VPS of HUMAI's own (D8) | `5600MiB` |
+| 8 GB server shared with Ithaca (`setup-vps.sh --shared` writes it to `humai.env`) | `3072MiB` |
 | 2 GB box | `1400MiB` |
 
 It's a static value read by the Go runtime, not by `internal/config`, so it isn't in `.env.example`.
