@@ -7,10 +7,10 @@ export interface VisibleViewport {
 }
 
 /**
- * Wait this long after focus leaves an input for iOS Safari's keyboard-dismiss animation to settle, in case WebKit
- * updates `visualViewport.offsetTop` or leaves `window.scrollY` shifted without firing a trailing `visualViewport` event.
+ * Wait this long after focus leaves an input for iOS Safari's keyboard-dismiss animation to finish (~300–350 ms),
+ * in case WebKit settles `visualViewport.offsetTop` or leaves `window.scrollY` shifted without a trailing event.
  */
-export const KEYBOARD_SETTLE_MS = 300
+export const KEYBOARD_SETTLE_MS = 400
 
 function isEditableFocused(): boolean {
   const el = globalThis.document?.activeElement
@@ -19,18 +19,17 @@ function isEditableFocused(): boolean {
   return el instanceof HTMLElement && el.isContentEditable
 }
 
-function layoutHeight(vvHeight: number): number {
-  const inner = globalThis.innerHeight
-  return typeof inner === 'number' && inner > 0 ? inner : vvHeight
+function isUnzoomed(vv: VisualViewport): boolean {
+  return (vv.scale ?? 1) <= 1.01
 }
 
-function read(): VisibleViewport | undefined {
+function read(forceTop = false): VisibleViewport | undefined {
   const vv = globalThis.visualViewport
   if (!vv) return undefined
-  // Clamp against the slack between layout and visual viewports: on iOS Safari, `offsetTop` can stay non-zero after
-  // the keyboard closes even once `vv.height` is back to full height, which would push the fixed chat down.
-  const maxOffset = Math.max(0, layoutHeight(vv.height) - vv.height)
-  const offsetTop = Math.max(0, Math.min(vv.offsetTop, maxOffset))
+  // Do NOT clamp `offsetTop` against `window.innerHeight - vv.height`: on iOS 26 Safari, `window.innerHeight` shrinks
+  // to match `vv.height` while `vv.offsetTop` is still ~340 px, so that clamp would force `top: 0` and push the chat
+  // off the top of the screen while the keyboard is up.
+  const offsetTop = forceTop && isUnzoomed(vv) ? 0 : Math.max(0, vv.offsetTop)
   return { height: vv.height, offsetTop }
 }
 
@@ -49,57 +48,58 @@ function resetScrollIfNeeded(): void {
  * Undefined where the API is missing; CSS then falls back to 100dvh.
  */
 export function useViewportHeight(): VisibleViewport | undefined {
-  const [viewport, setViewport] = useState(read)
+  const [viewport, setViewport] = useState(() => read(!isEditableFocused()))
   useEffect(() => {
     const vv = globalThis.visualViewport
     if (!vv) return
 
-    let rafId: number | null = null
+    // Track the tallest visual viewport height seen at the current width so we can tell when the keyboard has returned
+    // to full height even on iOS 26 where `window.innerHeight` shrinks alongside `vv.height`.
+    let lastWidth = vv.width
+    let closedHeight = vv.height
     let settleTimer: ReturnType<typeof setTimeout> | null = null
 
     const clearPending = () => {
-      if (rafId !== null) {
-        globalThis.cancelAnimationFrame?.(rafId)
-        rafId = null
-      }
       if (settleTimer !== null) {
         clearTimeout(settleTimer)
         settleTimer = null
       }
     }
 
-    const sync = () => {
-      const next = read()
+    const sync = (forceTop = false) => {
+      const next = read(forceTop)
       setViewport((prev) =>
         prev && next && prev.height === next.height && prev.offsetTop === next.offsetTop ? prev : next,
       )
     }
 
     const update = () => {
-      // When the keyboard is closed and nothing editable is focused, snap any leftover iOS scroll back to the top.
-      if (!isEditableFocused() && vv.height >= layoutHeight(vv.height) - 1) {
-        resetScrollIfNeeded()
+      if (vv.width !== lastWidth) {
+        lastWidth = vv.width
+        closedHeight = vv.height
+      } else if (vv.height > closedHeight) {
+        closedHeight = vv.height
       }
-      sync()
+      // Only snap back to top when nothing editable is focused AND the keyboard has returned to full height.
+      const keyboardClosed = !isEditableFocused() && vv.height >= closedHeight - 2
+      if (keyboardClosed) resetScrollIfNeeded()
+      sync(keyboardClosed)
+    }
+
+    const onFocusIn = () => {
+      if (isEditableFocused()) clearPending()
     }
 
     const onFocusOut = () => {
       clearPending()
-      const settle = () => {
-        if (!isEditableFocused()) resetScrollIfNeeded()
-        sync()
-      }
-      if (typeof globalThis.requestAnimationFrame === 'function') {
-        rafId = globalThis.requestAnimationFrame(() => {
-          rafId = null
-          settle()
-        })
-      } else {
-        settle()
-      }
+      // Wait for iOS's keyboard-hide animation to finish before forcing scroll back to top; clamping mid-animation can
+      // flash the chat off-screen or be undone by WebKit.
       settleTimer = setTimeout(() => {
         settleTimer = null
-        settle()
+        if (!isEditableFocused()) {
+          resetScrollIfNeeded()
+          sync(true)
+        }
       }, KEYBOARD_SETTLE_MS)
     }
 
@@ -110,6 +110,7 @@ export function useViewportHeight(): VisibleViewport | undefined {
     vv.addEventListener('scroll', update)
     globalThis.addEventListener('resize', update)
     globalThis.addEventListener('scroll', update)
+    globalThis.document?.addEventListener('focusin', onFocusIn)
     globalThis.document?.addEventListener('focusout', onFocusOut)
     return () => {
       clearPending()
@@ -117,6 +118,7 @@ export function useViewportHeight(): VisibleViewport | undefined {
       vv.removeEventListener('scroll', update)
       globalThis.removeEventListener('resize', update)
       globalThis.removeEventListener('scroll', update)
+      globalThis.document?.removeEventListener('focusin', onFocusIn)
       globalThis.document?.removeEventListener('focusout', onFocusOut)
     }
   }, [])
