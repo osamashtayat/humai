@@ -691,7 +691,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Deps:** OPS-04, BE-20. **Output:** an ADR with results; `MAX_CONCURRENT_USERS` (start 20,000) and
   `AI_MAX_CONCURRENT_ROOMS` set from it; pass criteria from plan §7.2.
 
-### OPS-06 — Monitoring, alerts and spend limits · `Todo`
+### OPS-06 — Monitoring, alerts and spend limits · `In review (PR #TBD)`
 - **Objective:** know when something breaks or costs too much.
 - **Deps:** OPS-04. **Scope:** uptime check on `/healthz`; alerts on error rate, breaker open, budget reached; provider
   dashboard spend limits just above $20/day (owner sets them on Anthropic and OpenRouter); error tracking (Sentry, as in

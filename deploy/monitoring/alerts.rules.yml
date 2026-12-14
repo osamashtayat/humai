@@ -1,0 +1,85 @@
+# Prometheus alert rules for HUMAI (OPS-06, docs/monitoring.md). Loaded by whatever evaluates rules for the metrics
+# Alloy sends (Grafana Cloud's alert rules, or a Prometheus with rule_files). Metric names are the server's /metrics
+# (backend/cmd/server). Thresholds are launch guesses; tune them after OPS-05 and the first week.
+groups:
+  - name: humai
+    rules:
+      # Nothing scraped: the server, the box or the agent is down. The external uptime check on /healthz says which.
+      - alert: HumaiMetricsMissing
+        expr: absent_over_time(humai_connections_open[5m])
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: No HUMAI metrics for 5 minutes (server down, or the Alloy agent stopped).
+
+      - alert: HumaiDrainingTooLong
+        expr: max_over_time(humai_draining[10m]) == 1 and min_over_time(humai_draining[10m]) == 1
+        labels: {severity: page}
+        annotations:
+          summary: The server has been draining for 10 minutes; a deploy or shutdown is stuck.
+
+      # A model's circuit breaker open (plan §4.1). One open is degraded, all open means no AI rounds.
+      - alert: HumaiLLMBreakerOpen
+        expr: max by (model) (humai_llm_breaker_open) == 1
+        for: 2m
+        labels: {severity: warn}
+        annotations:
+          summary: "Circuit breaker open for {{ $labels.model }} for 2 minutes."
+
+      - alert: HumaiLLMFailureRateHigh
+        expr: |
+          sum by (model) (rate(humai_llm_failures_total[10m]))
+            / clamp_min(sum by (model) (rate(humai_llm_calls_total[10m])), 0.001) > 0.10
+          and sum by (model) (rate(humai_llm_calls_total[10m])) > 0.05
+        for: 5m
+        labels: {severity: warn}
+        annotations:
+          summary: "Over 10% of calls to {{ $labels.model }} failed in the last 10 minutes."
+
+      # Budget (plan §5.3, D8). At the cap no new AI rounds start until the next hour.
+      - alert: HumaiBudgetExhausted
+        expr: max(humai_ai_budget_exhausted) == 1
+        labels: {severity: warn}
+        annotations:
+          summary: The AI budget is exhausted; players get server.ai_capacity or human partners only.
+
+      - alert: HumaiDailySpendNearCap
+        expr: max(humai_ai_spend_usd_today) > 18
+        labels: {severity: warn}
+        annotations:
+          summary: "AI spend today is {{ $value | printf \"%.2f\" }} USD, near the 20 USD cap (D8)."
+
+      # The real AI share drifting from the 50% target (D1) means players can game the guess.
+      - alert: HumaiAIShareOffTarget
+        expr: (max(humai_ai_share_real) > 0.65 or max(humai_ai_share_real) < 0.35) and sum(rate(humai_rounds_total[30m])) > 0.05
+        for: 30m
+        labels: {severity: info}
+        annotations:
+          summary: "Real AI share is {{ $value | printf \"%.2f\" }}, far from the 0.5 target (D1)."
+
+      - alert: HumaiAnalyticsWriteErrors
+        expr: increase(humai_analytics_write_errors_total[15m]) > 0 or increase(humai_analytics_dropped_total[15m]) > 0
+        labels: {severity: warn}
+        annotations:
+          summary: Round outcomes are being lost (SQLite write errors or a full buffer).
+
+      - alert: HumaiReportsFailing
+        expr: increase(humai_reports_total{result="failed"}[1h]) > 0
+        labels: {severity: warn}
+        annotations:
+          summary: A reported conversation failed to store (D6).
+
+      # Capacity (plan §5.2): near MAX_CONCURRENT_USERS players start getting server.busy.
+      - alert: HumaiNearCapacity
+        expr: max(humai_connections_open) > 0.8 * 20000
+        for: 5m
+        labels: {severity: warn}
+        annotations:
+          summary: "{{ $value }} open connections, over 80% of MAX_CONCURRENT_USERS (update this rule when OPS-05 sets it)."
+
+      - alert: HumaiMemoryHigh
+        expr: max(go_memory_total_bytes) > 0.9 * 5600 * 1024 * 1024
+        for: 10m
+        labels: {severity: warn}
+        annotations:
+          summary: Go memory over 90% of GOMEMLIMIT (5600MiB) for 10 minutes.
