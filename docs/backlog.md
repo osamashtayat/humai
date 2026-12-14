@@ -744,7 +744,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Scope:** in: tokens and components from P-01; `prefers-reduced-motion`; focus states; contrast ≥ 4.5:1; touch targets
   ≥ 44 px; iOS Safari keyboard and safe areas; Lighthouse pass on mobile; bundle size budget. Out: new features.
 
-### FE-11 — Search and sharing basics (SEO) · `In review`
+### FE-11 — Search and sharing basics (SEO) · `In review (PR #67)`
 - **Objective:** make playhumai.com findable and shareable: search engines and AI search bots (which don't run
   JavaScript) see what HUMAI is, and shared links show a card (owner request, 2026-12-14).
 - **Deps:** FE-02, FE-07. **Modules:** `frontend/index.html`, `frontend/scripts/seo.ts`, `frontend/public/`,
