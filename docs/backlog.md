@@ -556,7 +556,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Result:** `partner.v4` passed the live eval (ADR-0004, Accepted). Launch with `PROMPT_WEIGHTS=partner.v2=50,partner.v4=50`;
   BE-11 calls `prompts.Pick` per room.
 
-### BE-22 — Prompt v5: no final full stops, less "lol", varied replies · `In review (PR #50)`
+### BE-22 — Prompt v5: no final full stops, less "lol", varied replies · `Done (PR #50)`
 - **Objective:** remove the tells the owner hit in live play (2026-12-14): the bot ends lines with a full stop, opens
   most answers with "lol", and copies the prompt's examples ("lol are you" to every "are you a bot"), which anyone who
   plays twice notices.
@@ -569,6 +569,11 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   and repeat share than v4 in the Variety table.
 - **Left for the owner:** record v5 live (needs keys) and compare with v4. The eval persona types all lowercase, so
   `noFinalPeriod` can't show the full stop habit of the "normal punctuation" preset; check that in a local round.
+- **Result (live run by the owner, 2026-12-14, $0.0056):** no final full stops on either model. DeepSeek: every case
+  passes; "lol" openers 30% → 3%, repeats 16% → 10%. Haiku: "lol" 46% → 30%, repeats 26% → 29%, and one 17-word reply
+  to an insult (rude, 2/3 vs v4's 3/3). Both models now reuse v5's own new example lines ("why does everyone ask me
+  that", "why would a bot be in bed…"), so quotable example lines are the tell, not "lol" itself. Not given weight;
+  a v6 follows.
 
 ---
 
