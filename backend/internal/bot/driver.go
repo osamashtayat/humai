@@ -17,10 +17,10 @@ import (
 	"github.com/osamashtayat/humai/backend/prompts"
 )
 
-// Pacing (plan §4.5). The persona's MsPerChar range sets the typing speed; these are the parts every persona shares
-// (settleMin/Max and the decide/leave chances are shared with Fake).
+// Pacing (plan §4.5, BE-26). Reading, thinking, the reply floor and the typing speed scale are in Pacing; the
+// persona's MsPerChar range sets the typing speed; these are the parts every persona shares (settleMin/Max and the
+// decide/leave chances are shared with Fake).
 const (
-	readMin, readMax         = 800 * time.Millisecond, 1800 * time.Millisecond // reading, while the model thinks
 	slowMin, slowMax         = 3 * time.Second, 8 * time.Second                // added to a "slow" reply
 	gapMin, gapMax           = 500 * time.Millisecond, 1100 * time.Millisecond // between bubbles
 	openMin, openMax         = 2 * time.Second, 6 * time.Second                // when the bot opens
@@ -49,6 +49,7 @@ type Factory struct {
 	router Completer
 	memory *persona.Memory
 	prompt func(rng *rand.Rand) prompts.ID
+	pacing Pacing
 	now    func() time.Time
 }
 
@@ -59,11 +60,13 @@ type FactoryOptions struct {
 	Memory *persona.Memory
 	// Prompt picks the partner prompt version for a room (BE-13's weights); nil: prompts.Partner.
 	Prompt func(rng *rand.Rand) prompts.ID
+	// Pacing sets how fast the bot answers (BE-26); zero fields take DefaultPacing's.
+	Pacing Pacing
 }
 
 // NewFactory returns a factory.
 func NewFactory(o FactoryOptions) *Factory {
-	f := &Factory{router: o.Router, memory: o.Memory, prompt: o.Prompt, now: time.Now}
+	f := &Factory{router: o.Router, memory: o.Memory, prompt: o.Prompt, pacing: o.Pacing.withDefaults(), now: time.Now}
 	if f.prompt == nil {
 		f.prompt = func(*rand.Rand) prompts.ID { return prompts.Partner }
 	}
@@ -81,7 +84,7 @@ func (f *Factory) New(seed, playerKey uint64) session.Bot {
 	if f.memory != nil {
 		f.memory.Remember(playerKey, p)
 	}
-	d := &Driver{router: f.router, rng: rng, profile: p, prompt: f.prompt(rng), seed: seed}
+	d := &Driver{router: f.router, rng: rng, profile: p, prompt: f.prompt(rng), pacing: f.pacing, seed: seed}
 	d.model, _ = f.router.Pick(rng) // no healthy model: every call fails, and the bot goes quiet after one line
 	return d
 }
@@ -95,6 +98,7 @@ type Driver struct {
 	rng     *rand.Rand // the Run goroutine's; calls get their own
 	profile persona.Profile
 	prompt  prompts.ID
+	pacing  Pacing
 	model   string
 	seed    uint64
 
@@ -171,6 +175,8 @@ type state struct {
 
 	partnerTyping bool
 	settleSince   time.Time // when settling began, for the typing stall cap
+	lastSaid      time.Time // the player's last message, for the reply floor
+	unread        int       // runes the player sent since the bot's last turn began, for the reading time
 
 	openAt, nudgeAt time.Time
 	replyAt         time.Time // settling: when the turn starts
@@ -185,6 +191,8 @@ type state struct {
 	read        bool      // the reading delay is over: bubbles may be typed
 	bubbles     []string  // to type, in order
 	typingShown bool
+	typingSince time.Time // the indicator went on while the model was still answering: that time counts as typing
+	floorAt     time.Time // the first bubble of this turn goes out no sooner (Pacing.MinReply)
 	typingUntil time.Time // the current bubble goes out
 	pauseAt     time.Time // typing-stop-typing: when typing stops
 	resumeAt    time.Time // and when it starts again
@@ -259,6 +267,8 @@ func (d *Driver) on(ctx context.Context, st *state, ev protocol.ServerEvent, now
 		d.interrupt(st, act)
 		st.add(ai.Turn{Role: ai.Player, Text: e.Text})
 		st.players++
+		st.lastSaid = now
+		st.unread += len([]rune(e.Text))
 		if st.replyAt.IsZero() {
 			st.settleSince = now
 			st.waitedMore = false
@@ -290,16 +300,21 @@ func (d *Driver) interrupt(st *state, act func(protocol.ClientEvent)) {
 	st.bubbles = nil
 	st.readyAt, st.typingUntil, st.pauseAt, st.resumeAt, st.gapUntil = time.Time{}, time.Time{}, time.Time{},
 		time.Time{}, time.Time{}
+	st.typingSince, st.floorAt = time.Time{}, time.Time{}
 	if st.typingShown {
 		st.typingShown = false
 		act(protocol.Typing{State: protocol.TypingStop})
 	}
 }
 
-// startTurn begins a turn: the model call starts now, and the reading delay runs alongside it.
+// startTurn begins a turn: the model call starts now, and reading and thinking run alongside it.
 func (d *Driver) startTurn(ctx context.Context, st *state, now time.Time, opener bool, results chan result,
 	calls *sync.WaitGroup) {
-	st.readyAt = now.Add(d.between(readMin, readMax))
+	st.readyAt = now.Add(d.reading(st.unread) + d.between(d.pacing.ThinkMin, d.pacing.ThinkMax))
+	st.unread = 0
+	if !opener && !st.lastSaid.IsZero() {
+		st.floorAt = st.lastSaid.Add(d.pacing.MinReply)
+	}
 	if d.rng.Float64() < d.profile.SlowReplyChance {
 		st.readyAt = st.readyAt.Add(d.between(slowMin, slowMax))
 	}
@@ -428,11 +443,12 @@ func (d *Driver) typeNext(st *state, now time.Time, act func(protocol.ClientEven
 	}
 	if len(st.bubbles) == 0 {
 		if st.thinking && !st.typingShown { // the model is slow: people pause, then start typing anyway
-			st.typingShown = true
+			st.typingShown, st.typingSince = true, now
 			act(protocol.Typing{State: protocol.TypingStart})
 		}
 		if !st.thinking {
 			st.read = false // turn over
+			st.typingSince, st.floorAt = time.Time{}, time.Time{}
 			if st.typingShown {
 				st.typingShown = false
 				act(protocol.Typing{State: protocol.TypingStop})
@@ -473,22 +489,44 @@ func (d *Driver) typeNext(st *state, now time.Time, act func(protocol.ClientEven
 	case !st.typingUntil.IsZero():
 		return
 	}
-	// Start typing the next bubble.
-	dur := max(d.typing(st.bubbles[0]), typingFloor)
+	// Start typing the next bubble. Typing shown while the model was still answering counts towards it, and the
+	// turn's first bubble never beats the reply floor.
+	from := now
+	if !st.typingSince.IsZero() {
+		from, st.typingSince = st.typingSince, time.Time{}
+	}
+	until := later(from.Add(d.typing(st.bubbles[0])), now.Add(typingFloor))
+	if !st.floorAt.IsZero() {
+		until = later(until, st.floorAt)
+		st.floorAt = time.Time{}
+	}
 	if !st.typingShown {
 		st.typingShown = true
 		act(protocol.Typing{State: protocol.TypingStart})
 	}
-	st.typingUntil = now.Add(dur)
+	st.typingUntil = until
 	if d.rng.Float64() < pauseChance {
 		pause := d.between(pauseMin, pauseMax)
-		st.pauseAt = now.Add(dur / 2)
+		st.pauseAt = now.Add(until.Sub(now) / 2)
 		st.resumeAt = st.pauseAt.Add(pause)
 		st.typingUntil = st.typingUntil.Add(pause)
 	}
 }
 
-// typing is how long a bubble takes at the persona's speed, ±15%.
+// reading is how long the player's unread messages take to read, ±20%, within [ReadMin, ReadMax].
+func (d *Driver) reading(runes int) time.Duration {
+	t := time.Duration(float64(time.Duration(runes)*d.pacing.ReadPerChar) * (0.8 + 0.4*d.rng.Float64()))
+	return min(max(t, d.pacing.ReadMin), d.pacing.ReadMax)
+}
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+// typing is how long a bubble takes at the persona's speed scaled by Pacing.TypingSpeed, ±15%, at most MaxTyping.
 func (d *Driver) typing(text string) time.Duration {
 	lo, hi := d.profile.MsPerChar[0], d.profile.MsPerChar[1]
 	ms := lo
@@ -496,7 +534,8 @@ func (d *Driver) typing(text string) time.Duration {
 		ms += d.rng.IntN(hi - lo + 1)
 	}
 	jitter := 0.85 + 0.3*d.rng.Float64()
-	return time.Duration(float64(len([]rune(text))*ms)*jitter) * time.Millisecond
+	t := time.Duration(float64(len([]rune(text))*ms)*jitter/d.pacing.TypingSpeed) * time.Millisecond
+	return min(t, d.pacing.MaxTyping)
 }
 
 func (d *Driver) between(lo, hi time.Duration) time.Duration {

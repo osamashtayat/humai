@@ -133,6 +133,17 @@ func TestLoad(t *testing.T) {
 		{name: "sentry dsn without project", env: map[string]string{KeySentryFrontendDSN: "https://k@o1.ingest.sentry.io/"}, wantErr: []string{KeySentryFrontendDSN}},
 		{name: "sentry dsn over http", env: map[string]string{KeySentryDSN: "http://k@o1.ingest.sentry.io/42"}, wantErr: []string{KeySentryDSN}},
 		{name: "sentry traces rate bad", env: map[string]string{KeySentryTracesSampleRate: "1.5"}, wantErr: []string{KeySentryTracesSampleRate}},
+		{name: "bot pace", env: map[string]string{KeyBotTypingSpeed: "1.5", KeyBotThinkTime: "500ms - 2s", KeyBotMinReply: "6s"},
+			check: func(t *testing.T, c Config) {
+				eq(t, c.BotTypingSpeed, 1.5)
+				eq(t, c.BotThinkMin, 500*time.Millisecond)
+				eq(t, c.BotThinkMax, 2*time.Second)
+				eq(t, c.BotMinReply, 6*time.Second)
+			}},
+		{name: "bot typing speed zero", env: map[string]string{KeyBotTypingSpeed: "0"}, wantErr: []string{KeyBotTypingSpeed}},
+		{name: "bot think one value", env: map[string]string{KeyBotThinkTime: "2s"}, wantErr: []string{KeyBotThinkTime}},
+		{name: "bot think backwards", env: map[string]string{KeyBotThinkTime: "3s-1s"}, wantErr: []string{KeyBotThinkTime}},
+		{name: "bot min reply too long", env: map[string]string{KeyBotMinReply: "1m"}, wantErr: []string{KeyBotMinReply}},
 		{name: "every problem reported", env: map[string]string{KeyHTTPAddr: "x", KeyLogLevel: "x", KeyShutdownGrace: "x", KeyAIProvider: "x"},
 			wantErr: []string{KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider}},
 	}

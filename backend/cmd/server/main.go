@@ -159,7 +159,9 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	}
 
 	bots := bot.NewFactory(bot.FactoryOptions{Router: router, Memory: persona.NewMemory(personaMemory),
-		Prompt: promptPicker(promptWeights)})
+		Prompt: promptPicker(promptWeights),
+		Pacing: bot.Pacing{TypingSpeed: cfg.BotTypingSpeed, ThinkMin: cfg.BotThinkMin, ThinkMax: cfg.BotThinkMax,
+			MinReply: cfg.BotMinReply}})
 
 	// Lobby → matchmaker → rooms (BE-04, BE-05). The lobby is the matchmaker's sink and the matchmaker is the lobby's
 	// queue, so one is built first and handed the other.

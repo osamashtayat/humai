@@ -192,7 +192,7 @@ type preset struct {
 	weight     int
 	describe   string // goes into the prompt as {{typing}}
 	emoji      bool
-	msPerChar  [2]int // typing speed range for BE-11
+	msPerChar  [2]int // typing speed range for BE-11, ms per character: 300 ≈ 40 words a minute (BE-26)
 	typoRate   float64
 	burstiness float64 // chance a turn is split over 2–3 bubbles
 	minAge     int
@@ -203,9 +203,9 @@ type preset struct {
 //archcheck:allow package-state: read-only curated data, never written after package init
 var presets = []preset{
 	{id: PresetLowercase, weight: 40, describe: "all lowercase, almost no punctuation, uses rn idk tbh sometimes, no emojis",
-		msPerChar: [2]int{45, 70}, typoRate: 0.12, burstiness: 0.45, minAge: 18, maxAge: 35, slangOK: true},
+		msPerChar: [2]int{220, 300}, typoRate: 0.12, burstiness: 0.45, minAge: 18, maxAge: 35, slangOK: true},
 	{id: PresetMobile, weight: 35, describe: "phone keyboard: first letter capitalised, no full stop at the end, the odd emoji",
-		emoji: true, msPerChar: [2]int{55, 80}, typoRate: 0.08, burstiness: 0.35, minAge: 18, maxAge: 60, slangOK: true},
+		emoji: true, msPerChar: [2]int{260, 380}, typoRate: 0.08, burstiness: 0.35, minAge: 18, maxAge: 60, slangOK: true},
 	{id: PresetStandard, weight: 25, describe: "normal capitals and punctuation, full sentences but short, no emojis",
-		msPerChar: [2]int{60, 85}, typoRate: 0.05, burstiness: 0.2, minAge: 22, maxAge: 60},
+		msPerChar: [2]int{240, 340}, typoRate: 0.05, burstiness: 0.2, minAge: 22, maxAge: 60},
 }

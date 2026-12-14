@@ -44,6 +44,7 @@ flowchart LR
   BE22 --> BE23[BE-23 prompt v6]
   BE23 --> BE24[BE-24 DeepSeek only]
   BE23 --> BE25[BE-25 v6 is the live prompt]
+  BE11 --> BE26[BE-26 human reply pace]
   BE05 --> BE14[BE-14 analytics] --> BE15[BE-15 stats endpoint]
   BE05 --> BE16[BE-16 moderation]
   BE03 --> BE17[BE-17 rate limits + blocks]
@@ -74,7 +75,7 @@ the frontend checks the screen against the real server and fixes gaps in its nex
 
 | Lane | Order | Notes |
 |---|---|---|
-| Backend | BE-01 → BE-02 → BE-03 → BE-04 → BE-05 → BE-07 → BE-06 → BE-08 → BE-10 → BE-09 → BE-11 → BE-12 → BE-13 → BE-14 → BE-15 → BE-16 → BE-17 → BE-18 → BE-19 → BE-20 → BE-21 → BE-22 → BE-23 → BE-24 → BE-25 | BE-08, BE-10 and BE-19 need only BE-02 and may be pulled earlier by a second backend agent. BE-07 before BE-06 so the whole loop runs end to end early. |
+| Backend | BE-01 → BE-02 → BE-03 → BE-04 → BE-05 → BE-07 → BE-06 → BE-08 → BE-10 → BE-09 → BE-11 → BE-12 → BE-13 → BE-14 → BE-15 → BE-16 → BE-17 → BE-18 → BE-19 → BE-20 → BE-21 → BE-22 → BE-23 → BE-24 → BE-25 → BE-26 | BE-08, BE-10 and BE-19 need only BE-02 and may be pulled earlier by a second backend agent. BE-07 before BE-06 so the whole loop runs end to end early. |
 | Frontend | FE-00 → FE-01 → FE-02 → FE-03 → FE-04 → FE-06 → FE-05 → FE-07 → FE-08 | FE-00 can start before BE-01 merges; FE-05 needs only the stats shape from BE-01. |
 | Ops | OPS-02 any time after OPS-01 · OPS-08, then OPS-09 and OPS-10 (guardrails, any time) · OPS-11 once FE-02, FE-03 and FE-06 are done · OPS-03 once BE-07 and FE-04 are done · OPS-04 → OPS-05 → OPS-06 → OPS-07 at the end · OPS-12 (Sentry) after OPS-06 | OPS-04 may start once the server runs end to end (after BE-11). OPS-09 merges after the open backend PRs and fixes or marks what it flags in the same PR. |
 | Owner | P-01, P-02, P-03, P-04, P-05 | Start early: P-01–P-03 gate FE-07, FE-08 and launch; P-04 can wait for launch data; P-05 runs once BE-11, BE-13 and FE-04 are ready. |
@@ -529,6 +530,18 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   from the next request's history; pacing distributions match the configured ranges.
 - **Tests:** `synctest` state-machine tests for every interruption point (plan §7.1 bot rows); a request-history
   assertion on the fake; `goleak`.
+
+### BE-26 — Human reply pace · `In review`
+- **Objective:** the AI partner answers at a believable human pace (owner, 2026-12-14: replies came so fast they gave
+  the bot away).
+- **Deps:** BE-11. **Modules:** `backend/internal/bot/`, `internal/persona` (typing speeds), `internal/config`,
+  `cmd/server`, `.env.example`, plan §4.5.
+- **Scope:** in: persona typing speeds from 45–85 to 220–420 ms/char (≈30–55 words a minute); a reading time that
+  grows with the player's unread text (40 ms/char, 0.8–5 s); a 1–3 s think pause; a 4 s floor from the player's last
+  message to the first bubble; typing shown while a slow model answers counts as typing; at most 18 s per bubble;
+  `BOT_TYPING_SPEED`, `BOT_THINK_TIME` and `BOT_MIN_REPLY` in config. Out: prompt changes; the fake bot (`bot.Fake`).
+- **Acceptance:** with the fake provider: no reply sooner than the floor; reading, typing scale and cap stay within
+  their bounds; a slow model's wait counts towards typing; every persona types at 28–56 words a minute.
 
 ### BE-12 — Evals runner · `Done (PR #36)`
 - **Objective:** prompt and model changes are measured before they ship (plan §4.7; Ithaca `evals/`).

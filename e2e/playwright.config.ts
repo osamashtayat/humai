@@ -22,6 +22,9 @@ function gameServer(addr: string, share: string) {
       // browser context sends its own X-Forwarded-For, which the server believes from 127.0.0.1 (vite's proxy).
       TRUSTED_PROXIES: '127.0.0.1',
       SHUTDOWN_GRACE: '1s',
+      // The bot types at a person's pace (BE-26); four times faster keeps each answer well inside the test's waits.
+      BOT_TYPING_SPEED: '4',
+      BOT_MIN_REPLY: '1s',
     },
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
