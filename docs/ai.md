@@ -104,8 +104,9 @@ go run ./cmd/evals -live -model haiku-5.5 -prompt partner.v6     # Haiku too, fo
 go run ./cmd/evals -compare partner.v2,partner.v3                # per case and model; exits 1 if v3 is worse or unrecorded
 ```
 
-**Prompt versions in production.** `PROMPT_WEIGHTS` (e.g. `partner.v2=50,partner.v4=50`) picks the partner version
-once per room by weight (`prompts.Pick`), recorded as `prompt_version`. Empty means `prompts.Partner` everywhere. A
+**Prompt versions in production.** `prompts.Partner` is `partner.v6` (BE-25, owner 2026-12-14), and every room uses
+it while `PROMPT_WEIGHTS` is empty. `PROMPT_WEIGHTS` (e.g. `partner.v2=50,partner.v6=50`) picks the partner version
+once per room by weight (`prompts.Pick`), recorded as `prompt_version`. A
 version gets weight only after `-compare` shows it at least as good on every case (ADR-0004).
 
 Cost: 33 cases with follow-ups make 39 calls per run, so the default 3 repeats is 117 calls per model. DeepSeek

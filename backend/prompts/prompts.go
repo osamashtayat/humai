@@ -42,9 +42,10 @@ func ParseID(s string) (ID, error) {
 
 var idPattern = regexp.MustCompile(`^([a-z][a-z0-9_-]*)\.v([1-9][0-9]*)$`)
 
-// The live versions. Analytics records Partner.String() as prompt_version.
+// The live versions. Analytics records Partner.String() as prompt_version. partner.v6 since ADR-0006 (BE-25,
+// owner 2026-12-14): it passed every eval case on DeepSeek and was never worse than v5.
 var (
-	Partner = ID{"partner", 2}
+	Partner = ID{"partner", 6}
 	Persona = ID{"persona", 1}
 )
 
