@@ -3,9 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KEYBOARD_SETTLE_MS, useViewportHeight } from './useViewportHeight'
 
 class FakeViewport extends EventTarget {
+  width = 390
   height = 800
   offsetTop = 0
   pageTop = 0
+  scale = 1
 }
 
 const originalVV = Object.getOwnPropertyDescriptor(globalThis, 'visualViewport')
@@ -41,7 +43,40 @@ describe('useViewportHeight', () => {
     expect(result.current).toEqual({ height: 420, offsetTop: 120 })
   })
 
-  it('clamps stale offsetTop and resets window scroll when the keyboard closes', () => {
+  it('preserves offsetTop on iOS 26 Safari when window.innerHeight shrinks to match visualViewport.height', () => {
+    const vv = new FakeViewport()
+    vv.height = 714
+    const scrollTo = vi.fn()
+    Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: 714 })
+    Object.defineProperty(globalThis, 'scrollTo', { configurable: true, value: scrollTo })
+    Object.defineProperty(globalThis, 'visualViewport', { configurable: true, value: vv })
+
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+
+    try {
+      const { result } = renderHook(() => useViewportHeight())
+      expect(result.current).toEqual({ height: 714, offsetTop: 0 })
+
+      // On iOS 26 Safari, opening the keyboard shrinks both window.innerHeight and visualViewport.height to 377
+      // while panning visualViewport.offsetTop to 337.
+      act(() => {
+        input.focus()
+        document.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+        vv.height = 377
+        vv.offsetTop = 337
+        vv.pageTop = 337
+        Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: 377 })
+        vv.dispatchEvent(new Event('resize'))
+      })
+      expect(result.current).toEqual({ height: 377, offsetTop: 337 })
+      expect(scrollTo).not.toHaveBeenCalled()
+    } finally {
+      input.remove()
+    }
+  })
+
+  it('snaps stale offsetTop to 0 and resets window scroll when the keyboard closes', () => {
     const vv = new FakeViewport()
     const scrollTo = vi.fn(() => {
       Object.defineProperty(globalThis, 'scrollY', { configurable: true, value: 0 })
@@ -72,7 +107,7 @@ describe('useViewportHeight', () => {
     expect(result.current).toEqual({ height: 800, offsetTop: 0 })
   })
 
-  it('resets scroll after focus leaves an input even without a trailing visualViewport event', () => {
+  it('resets scroll and stale offsetTop after focus leaves an input even without a trailing visualViewport event', () => {
     vi.useFakeTimers()
     const vv = new FakeViewport()
     const scrollTo = vi.fn()
@@ -86,17 +121,18 @@ describe('useViewportHeight', () => {
     input.focus()
 
     try {
-      renderHook(() => useViewportHeight())
+      const { result } = renderHook(() => useViewportHeight())
       expect(scrollTo).not.toHaveBeenCalled()
 
       act(() => {
-        vv.height = 800
-        vv.offsetTop = 180
+        vv.height = 760
+        vv.offsetTop = 24
         input.blur()
         document.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
         vi.advanceTimersByTime(KEYBOARD_SETTLE_MS)
       })
       expect(scrollTo).toHaveBeenCalledWith(0, 0)
+      expect(result.current).toEqual({ height: 760, offsetTop: 0 })
     } finally {
       input.remove()
     }
