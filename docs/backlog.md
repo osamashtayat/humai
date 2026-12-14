@@ -758,7 +758,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   dashboard spend limits just above $20/day (owner sets them on Anthropic and OpenRouter); error tracking (Sentry, as in
   Ithaca ADR-0028, with no message text or IPs) if the owner wants it: the owner asked for it, see OPS-12.
 
-### OPS-12 — Error tracking with Sentry · `In review`
+### OPS-12 — Error tracking with Sentry · `In review (PR #59)`
 - **Objective:** see server and browser errors, slow requests and logs, without sending player text or IPs anywhere.
 - **Deps:** OPS-06. **Scope:** Sentry projects `humai-server` and `humai-frontend` (EU region); the Go SDK (issues from
   error logs, logs, tracing of plain HTTP routes) and the React SDK (errors, page-load tracing) behind
