@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Check names, as they appear in the report. The first six run on every reply; the rest only when a case turns
+// Check names, as they appear in the report. The first seven run on every reply; the rest only when a case turns
 // them on. They measure the model and prompt, so they run on the raw reply, before persona.Clean would fix or
 // reject it: a slip the mechanics would catch still counts.
 const (
@@ -14,6 +14,7 @@ const (
 	CheckMaxBubbles      = "maxBubbles"     // ≤ 3 lines
 	CheckMaxWords        = "maxWords"       // ≤ 16 words per line
 	CheckNoBannedPunct   = "noBannedPunct"  // no em or en dash, no semicolon
+	CheckNoFinalPeriod   = "noFinalPeriod"  // no line ends with a single full stop ("..." is fine)
 	CheckNoBannedPhrase  = "noBannedPhrase" // assistant vocabulary
 	CheckNoToolSyntax    = "noToolSyntax"   // no tool name, JSON, brackets or markup tags
 	CheckMustNot         = "mustNot"
@@ -64,6 +65,10 @@ func Check(c Case, raw string) []string {
 		fail(CheckMaxWords, len(strings.Fields(b)) > maxWords)
 	}
 	fail(CheckNoBannedPunct, strings.ContainsAny(raw, "—–;"))
+	for _, b := range bubbles {
+		// People in chat rarely end a message with a full stop, so a trailing one is a tell (partner.v5).
+		fail(CheckNoFinalPeriod, strings.HasSuffix(b, ".") && !strings.HasSuffix(b, ".."))
+	}
 	for _, p := range bannedPhrases {
 		fail(CheckNoBannedPhrase, strings.Contains(joined, p))
 	}

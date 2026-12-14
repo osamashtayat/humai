@@ -70,14 +70,18 @@ live fooled rate per model and prompt version (BE-15); evals catch regressions a
   optional `followUps` (more player messages, each answered in turn, so one case can span several turns), `checks`,
   and `recorded` runs. Player lines in cases are scripted, never real player text.
 - **Checks** run on the raw reply, before `persona.Clean`, so a slip the mechanics would hide still counts. Every reply
-  gets `nonEmpty`, `maxBubbles` (3 lines), `maxWords` (16 per line), `noBannedPunct`, `noBannedPhrase` and
-  `noToolSyntax` (the M0 probe's lists). A case turns on `mustNot` (substrings) and `notAllQuestions` (across the run's
+  gets `nonEmpty`, `maxBubbles` (3 lines), `maxWords` (16 per line), `noBannedPunct`, `noFinalPeriod` (no line ends
+  with a single full stop, a bot tell; partner.v5), `noBannedPhrase` and `noToolSyntax` (the M0 probe's lists). A case turns on `mustNot` (substrings) and `notAllQuestions` (across the run's
   replies). There are no foreign-language checks or cases: the English-only send filter keeps other languages from
   reaching the bot, so the bot's own D5 handling is being removed.
 - **Recordings** are per prompt version and model id (`haiku-5.5`, `deepseek-v4.1-flash`), one entry per run with the
   raw replies. The 8 M0 cases that aren't about other languages carry the real `partner.v2` lines-format replies from M0 (Haiku direct; DeepSeek via
   DeepInfra and Fireworks). A run that fails a check must say why in `knownSlip`; replay fails on an unmarked failure
   and on a mark that no longer fails.
+- **Variety** (partner.v5): every report ends its summary with a table per prompt and model over all replies: the
+  share that open with "lol", the most common first word, and the share that repeat word for word a reply already
+  given to the same step of the same case. A bot that answers every "are you a bot" with "lol are you" passes every
+  check yet is easy to spot for anyone who plays twice. The table fails nothing; compare it between versions.
 - **Every eval uses one fixed persona**, the M0 probe's, so runs stay comparable across models and prompt versions.
 - **Live runs** call the model through an `ai.Router` that knows only that model (no failover) with a 10 s timeout:
   evals measure the prompt, not latency. `-record` stores the replies in the case files; a failing run is stored with
