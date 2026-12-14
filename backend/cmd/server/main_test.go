@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -213,7 +214,8 @@ func TestSIGTERM(t *testing.T) {
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestSIGTERM$")
 	cmd.Env = append(os.Environ(), "HUMAI_TEST_MAIN=1", "HTTP_ADDR=127.0.0.1:0", "SHUTDOWN_GRACE=1s",
-		"METRICS_ADDR=127.0.0.1:0", "ANALYTICS_DB="+filepath.Join(t.TempDir(), "analytics.db"))
+		"METRICS_ADDR=127.0.0.1:0", "ANALYTICS_DB="+filepath.Join(t.TempDir(), "analytics.db"),
+		"OWNER_TOKEN="+ownerToken, "OWNER_TIMEZONE=Asia/Amman")
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
@@ -274,6 +276,7 @@ func TestSIGTERM(t *testing.T) {
 			t.Fatalf("%s on the public port = %d, want 404", path, resp.StatusCode)
 		}
 	}
+	checkOwnerPage(t, "http://"+addr)
 	http.DefaultClient.CloseIdleConnections()
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
@@ -287,5 +290,48 @@ func TestSIGTERM(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("server did not exit after SIGTERM")
+	}
+}
+
+const ownerToken = "0123456789abcdef0123456789abcdef0123456789abcdef"
+
+// checkOwnerPage: on the real mux, the owner page answers strangers exactly like a path that doesn't exist (no 405, no
+// extra header), and the token path opens it (BE-27).
+func checkOwnerPage(t *testing.T, base string) {
+	t.Helper()
+	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	get := func(method, path, cookie string) (*http.Response, string) {
+		t.Helper()
+		req, _ := http.NewRequest(method, base+path, nil)
+		if cookie != "" {
+			req.Header.Set("Cookie", cookie)
+		}
+		resp, err := noRedirect.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		resp.Header.Del("Date")
+		return resp, string(body)
+	}
+	for _, method := range []string{"GET", "POST", "PUT"} {
+		want, wantBody := get(method, "/api/no-such-route", "")
+		for _, path := range []string{"/api/owner", "/api/owner/", "/api/owner/wrong-token"} {
+			got, body := get(method, path, "")
+			if got.StatusCode != want.StatusCode || body != wantBody || fmt.Sprint(got.Header) != fmt.Sprint(want.Header) {
+				t.Errorf("%s %s = %d %v %q, want %d %v %q", method, path, got.StatusCode, got.Header, body,
+					want.StatusCode, want.Header, wantBody)
+			}
+		}
+	}
+	resp, _ := get("GET", "/api/owner/"+ownerToken, "")
+	cookies := resp.Cookies()
+	if resp.StatusCode != http.StatusSeeOther || len(cookies) != 1 {
+		t.Fatalf("token path = %d %v", resp.StatusCode, cookies)
+	}
+	resp, body := get("GET", "/api/owner", cookies[0].Name+"="+cookies[0].Value)
+	if resp.StatusCode != 200 || !strings.Contains(body, "players on the site") || !strings.Contains(body, "Asia/Amman") {
+		t.Fatalf("owner page = %d %s", resp.StatusCode, body)
 	}
 }

@@ -33,6 +33,7 @@ the map is wrong.
 | `internal/ai` | `Request`, `Reply`, `Provider`, the router and breaker; budget (*planned*, BE-09). See [ai.md](ai.md) | BE-08, BE-09 |
 | `internal/ai/openaicompat`, `internal/ai/anthropic`, `internal/ai/fake` | One provider adapter each | BE-08 |
 | `internal/analytics` | Round outcomes (`Outcome`), the SQLite WAL database and migrations, the batching `Writer`, and `Stats` behind `GET /api/stats` (30 s cache, single-flight refresh) | BE-14, BE-15 |
+| `internal/owner` | The owner's private stats page at `/api/owner` (404 for anyone without the owner's cookie): live counters and round counts. See [owner-stats.md](owner-stats.md) | BE-27 |
 | `internal/moderation` | The chat text filter (`Filter`): normalization, the embedded word list, link, contact and spam rules, an optional classifier hook; reported conversations (`Report`, `ReportStore`: age encryption, the `reports` table, the 14-day purge). See [moderation.md](moderation.md) | BE-16, BE-18 |
 
 ### Imports
@@ -47,6 +48,7 @@ Prefer a small interface declared by the consumer over a new import (plan §1.2)
 | `ai` | Its adapters, `bot`, `session`, `matchmaker`, `ws` | The router only knows the `Provider` interface. The wiring registers the adapters. |
 | `bot` | `ws`, `matchmaker`, `analytics`, the `ai/...` adapters | The bot talks to its room through channels and to the LLM only through the router. |
 | `analytics` | `ws`, `matchmaker`, `session`, `bot`, `ai/...` | It receives finished round outcomes as values. |
+| `owner` | `ws`, `matchmaker`, `session`, `bot`, `ai/...`, `moderation` | It reads counts: the database's, and live ones through a function main gives it. |
 | Every package outside `cmd/` | `ai/openaicompat`, `ai/anthropic`, `ai/fake` | `ai.Router` is the only caller of providers. Only the wiring builds the adapters. Tests may use `ai/fake`. |
 
 The rule is `imports`. Test files follow the same table, except that any test may import `ai/fake`.

@@ -59,6 +59,9 @@ const (
 	KeyAnalyticsDB = "ANALYTICS_DB"
 	// Reported conversations (BE-18).
 	KeyReportsPublicKey = "REPORTS_PUBLIC_KEY"
+	// The owner's private stats page (BE-27).
+	KeyOwnerToken    = "OWNER_TOKEN"
+	KeyOwnerTimezone = "OWNER_TIMEZONE"
 
 	KeySentryDSN              = "SENTRY_DSN"          // OPS-12
 	KeySentryFrontendDSN      = "SENTRY_FRONTEND_DSN" // OPS-12
@@ -77,6 +80,7 @@ var Keys = []string{
 	KeyMetricsAddr,
 	KeyAnalyticsDB,
 	KeyReportsPublicKey,
+	KeyOwnerToken, KeyOwnerTimezone,
 	KeySentryDSN, KeySentryFrontendDSN, KeySentryEnvironment, KeySentryTracesSampleRate,
 }
 
@@ -94,6 +98,7 @@ const (
 	DefaultMetricsAddr        = "127.0.0.1:9090" // loopback: /metrics and pprof never face the internet by default
 	DefaultAnalyticsDB        = "humai.db"       // relative to the working directory; OPS-04 points it at the data volume
 	DefaultSentryEnvironment  = "development"    // production sets SENTRY_ENVIRONMENT=production (deploy/humai.env.example)
+	MinOwnerTokenLen          = 32               // OWNER_TOKEN: long enough that guessing it is hopeless
 	DefaultSentryTracesRate   = 0.1              // share of plain HTTP requests and page loads traced (OPS-12)
 )
 
@@ -147,6 +152,10 @@ type Config struct {
 	// ReportsPublicKey is the age public key reports are encrypted to (D6); the private key is never on the server.
 	// Empty: a report still blocks the partner, but no conversation is kept. cmd/server parses it (moderation).
 	ReportsPublicKey string
+	// OwnerToken unlocks the owner's stats page at /api/owner (BE-27). Empty: the page doesn't exist (404).
+	OwnerToken string
+	// OwnerLocation is the time zone the owner page counts days in (OWNER_TIMEZONE). nil: UTC.
+	OwnerLocation *time.Location
 
 	// SentryDSN is the server's Sentry project (OPS-12). Empty: no error tracking, nothing leaves the server.
 	SentryDSN string
@@ -173,6 +182,7 @@ func Load(getenv func(string) string) (Config, error) {
 		AIModels:         get(KeyAIModels),
 		PromptWeights:    get(KeyPromptWeights),
 		ReportsPublicKey: get(KeyReportsPublicKey),
+		OwnerToken:       get(KeyOwnerToken),
 
 		SentryEnvironment:      DefaultSentryEnvironment,
 		SentryTracesSampleRate: DefaultSentryTracesRate,
@@ -389,6 +399,18 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 
+	if n := len(cfg.OwnerToken); n > 0 && n < MinOwnerTokenLen {
+		bad(KeyOwnerToken, "is %d characters; use at least %d random ones (openssl rand -hex 24)", n, MinOwnerTokenLen)
+	}
+	if v := get(KeyOwnerTimezone); v != "" {
+		loc, err := time.LoadLocation(v)
+		if err != nil {
+			bad(KeyOwnerTimezone, "%q is not a time zone name like Asia/Amman or UTC", v)
+		} else {
+			cfg.OwnerLocation = loc
+		}
+	}
+
 	if cfg.ReportsPublicKey != "" && cfg.AnalyticsDB == "" {
 		bad(KeyReportsPublicKey, "reports are stored in the %s database, which is off", KeyAnalyticsDB)
 	}
@@ -430,6 +452,8 @@ func (c Config) LogValue() slog.Value {
 		slog.String("metricsAddr", c.MetricsAddr),
 		slog.String("analyticsDB", c.AnalyticsDB),
 		slog.Bool("reportsKeySet", c.ReportsPublicKey != ""),
+		slog.Bool("ownerPageOn", c.OwnerToken != ""),
+		slog.String("ownerTimezone", c.OwnerLocation.String()),
 		slog.Bool("sentrySet", c.SentryDSN != ""),
 		slog.Bool("sentryFrontendSet", c.SentryFrontendDSN != ""),
 		slog.String("sentryEnvironment", c.SentryEnvironment),

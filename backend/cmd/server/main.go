@@ -13,6 +13,7 @@ import (
 	"runtime/debug"
 	"syscall"
 	"time"
+	_ "time/tzdata" // OWNER_TIMEZONE works on a server without the tz database
 
 	"github.com/osamashtayat/humai/backend/internal/ai"
 	"github.com/osamashtayat/humai/backend/internal/analytics"
@@ -21,6 +22,7 @@ import (
 	"github.com/osamashtayat/humai/backend/internal/matchmaker"
 	"github.com/osamashtayat/humai/backend/internal/moderation"
 	"github.com/osamashtayat/humai/backend/internal/obs"
+	"github.com/osamashtayat/humai/backend/internal/owner"
 	"github.com/osamashtayat/humai/backend/internal/persona"
 	"github.com/osamashtayat/humai/backend/internal/ratelimit"
 	"github.com/osamashtayat/humai/backend/internal/session"
@@ -205,6 +207,22 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	srv.onFlush("ws", sockets.Close)                    // after the rooms drained: close what's left with 1001
 	srv.onFlush("rooms", lobby.Stop)
 	srv.onFlush("matchmaker", func(context.Context) error { stopMM(); return nil })
+
+	// The owner's private stats page (BE-27). Without OWNER_TOKEN, or without its cookie, /api/owner answers like any
+	// unknown path. Registered for every method, so the mux never answers 405, and untimed, untraced, so its 404 is
+	// byte for byte the mux's own and its token path never reaches Sentry.
+	if cfg.OwnerToken != "" {
+		opts := owner.Options{Token: cfg.OwnerToken, Location: cfg.OwnerLocation, Logger: logger,
+			Live: func() owner.Live {
+				return owner.Live{Online: int(sockets.Open()), Waiting: int(mm.Stats().QueueLen), Rooms: int(lobby.RoomsOpen())}
+			}}
+		if db != nil {
+			opts.Counts = db
+		}
+		page := owner.New(opts)
+		srv.handle(owner.PagePath, page)
+		srv.handle(owner.PagePath+"/", page)
+	}
 
 	// Metrics (BE-19). Each feature registers its own numbers here as it lands, from its Stats() or counters:
 	//   ws: humai_connections_open, humai_rejected_messages_total{code}   matchmaker: humai_queue_length,
