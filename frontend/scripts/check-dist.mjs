@@ -23,7 +23,14 @@ const ALLOWED_URL_PREFIXES = [
   'http://www.w3.org/',
   'https://www.w3.org/',
   'https://docs.sentry.io/',
+  // FE-11: the site's own canonical and share-image URLs, the JSON-LD vocabulary and the sitemap namespace.
+  'https://playhumai.com/',
+  'https://schema.org',
+  'http://www.sitemaps.org/schemas/sitemap/',
 ]
+
+// FE-11: files scripts/seo.ts writes; Caddy serves /terms and /privacy from the .html files.
+const REQUIRED_FILES = ['index.html', 'terms.html', 'privacy.html', 'robots.txt', 'sitemap.xml', 'og.png', 'favicon.svg']
 
 const URL_PATTERN = /\b(?:https?|wss?):\/\/[^\s"'`)<>\\]+/g
 
@@ -55,6 +62,16 @@ for (const file of await files(dist)) {
   }
   for (const [url] of text.matchAll(URL_PATTERN)) {
     if (!ALLOWED_URL_PREFIXES.some((p) => url.startsWith(p))) problems.push(`${name}: third-party URL ${url}`)
+  }
+}
+
+const built = new Set((await files(dist)).map((f) => path.relative(dist, f).split(path.sep).join('/')))
+for (const file of REQUIRED_FILES) {
+  if (!built.has(file)) problems.push(`${file} is missing (scripts/seo.ts)`)
+}
+for (const file of ['index.html', 'terms.html', 'privacy.html']) {
+  if (built.has(file) && (await readFile(path.join(dist, file), 'utf8')).includes('<!--seo-')) {
+    problems.push(`${file}: an unfilled <!--seo-…--> placeholder`)
   }
 }
 

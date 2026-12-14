@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="Two minutes. One stranger. Human or AI?" />
-    <link rel="icon" href="data:," />
-    <title>HUMAI</title>
+    <!-- Title, description, share tags, icons and structured data: scripts/seo.ts (FE-11). -->
+    <!--seo-head-->
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Static text for crawlers that don't run JavaScript (scripts/seo.ts); React replaces it on mount. -->
+    <div id="root"><!--seo-body--></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
