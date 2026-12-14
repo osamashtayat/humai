@@ -40,6 +40,8 @@ type server struct {
 	http     *http.Server
 	mux      *http.ServeMux
 	draining atomic.Bool
+	// trace wraps plain HTTP routes for Sentry tracing and panic reports (OPS-12). Identity when Sentry is off.
+	trace func(http.Handler) http.Handler
 
 	stopAdmitting []hook // stop taking new work (matchmaker refuses find_session)
 	drain         []hook // wait for running work (rooms), bounded by SHUTDOWN_GRACE together
@@ -48,7 +50,7 @@ type server struct {
 
 func newServer(cfg config.Config, logger *slog.Logger) *server {
 	mux := http.NewServeMux()
-	s := &server{cfg: cfg, log: logger, mux: mux}
+	s := &server{cfg: cfg, log: logger, mux: mux, trace: func(h http.Handler) http.Handler { return h }}
 	mux.Handle("GET /healthz", http.TimeoutHandler(http.HandlerFunc(s.healthz), handlerTimeout, ""))
 	s.http = &http.Server{
 		Handler:           mux,
@@ -60,8 +62,14 @@ func newServer(cfg config.Config, logger *slog.Logger) *server {
 	return s
 }
 
-// handleTimed registers a plain HTTP route that main wires, bounded by the handler timeout like /healthz.
+// handleTimed registers a plain HTTP route that main wires, bounded by the handler timeout like /healthz, and traced
+// when Sentry is on.
 func (s *server) handleTimed(pattern string, h http.Handler) {
+	s.mux.Handle(pattern, s.trace(http.TimeoutHandler(h, handlerTimeout, "")))
+}
+
+// handleUntraced is handleTimed without tracing, for the Sentry tunnel itself.
+func (s *server) handleUntraced(pattern string, h http.Handler) {
 	s.mux.Handle(pattern, http.TimeoutHandler(h, handlerTimeout, ""))
 }
 

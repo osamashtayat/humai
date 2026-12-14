@@ -12,6 +12,7 @@ import (
 	"math"
 	"net"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -54,6 +55,11 @@ const (
 	KeyAnalyticsDB = "ANALYTICS_DB"
 	// Reported conversations (BE-18).
 	KeyReportsPublicKey = "REPORTS_PUBLIC_KEY"
+
+	KeySentryDSN              = "SENTRY_DSN"          // OPS-12
+	KeySentryFrontendDSN      = "SENTRY_FRONTEND_DSN" // OPS-12
+	KeySentryEnvironment      = "SENTRY_ENVIRONMENT"
+	KeySentryTracesSampleRate = "SENTRY_TRACES_SAMPLE_RATE"
 )
 
 // Keys lists every key Load reads, in .env.example order.
@@ -66,6 +72,7 @@ var Keys = []string{
 	KeyMetricsAddr,
 	KeyAnalyticsDB,
 	KeyReportsPublicKey,
+	KeySentryDSN, KeySentryFrontendDSN, KeySentryEnvironment, KeySentryTracesSampleRate,
 }
 
 // Defaults.
@@ -81,6 +88,8 @@ const (
 	DefaultAIMaxRooms         = 6000             // plan §0.1: provider rate limits, not memory; OPS-05 sets it
 	DefaultMetricsAddr        = "127.0.0.1:9090" // loopback: /metrics and pprof never face the internet by default
 	DefaultAnalyticsDB        = "humai.db"       // relative to the working directory; OPS-04 points it at the data volume
+	DefaultSentryEnvironment  = "development"    // production sets SENTRY_ENVIRONMENT=production (deploy/humai.env.example)
+	DefaultSentryTracesRate   = 0.1              // share of plain HTTP requests and page loads traced (OPS-12)
 )
 
 // Config is the validated server configuration.
@@ -126,6 +135,16 @@ type Config struct {
 	// ReportsPublicKey is the age public key reports are encrypted to (D6); the private key is never on the server.
 	// Empty: a report still blocks the partner, but no conversation is kept. cmd/server parses it (moderation).
 	ReportsPublicKey string
+
+	// SentryDSN is the server's Sentry project (OPS-12). Empty: no error tracking, nothing leaves the server.
+	SentryDSN string
+	// SentryFrontendDSN is the browser's Sentry project. The browser never talks to Sentry: it posts to the server's
+	// /api/monitor tunnel, which forwards to this project. Empty: the tunnel is off and the SPA doesn't load Sentry.
+	SentryFrontendDSN string
+	// SentryEnvironment tags every Sentry event (production, staging, development).
+	SentryEnvironment string
+	// SentryTracesSampleRate is the share of HTTP requests (server) and page loads (browser) traced, 0 to 1.
+	SentryTracesSampleRate float64
 }
 
 // Load reads the configuration through getenv (os.Getenv in main, a map in tests) and validates it.
@@ -142,6 +161,9 @@ func Load(getenv func(string) string) (Config, error) {
 		AIModels:         get(KeyAIModels),
 		PromptWeights:    get(KeyPromptWeights),
 		ReportsPublicKey: get(KeyReportsPublicKey),
+
+		SentryEnvironment:      DefaultSentryEnvironment,
+		SentryTracesSampleRate: DefaultSentryTracesRate,
 
 		MaxConcurrentUsers:   DefaultMaxConcurrentUsers,
 		MaxConnsPerIP:        DefaultMaxConnsPerIP,
@@ -301,6 +323,33 @@ func Load(getenv func(string) string) (Config, error) {
 			cfg.AIFakeFail[id] = f
 		}
 	}
+	for _, k := range []struct {
+		key string
+		dst *string
+	}{{KeySentryDSN, &cfg.SentryDSN}, {KeySentryFrontendDSN, &cfg.SentryFrontendDSN}} {
+		v := get(k.key)
+		if v == "" {
+			continue
+		}
+		if !validDSN(v) {
+			// The DSN's key is not a secret (it's public by design), but keep it out of the error anyway.
+			bad(k.key, "is not a Sentry DSN like https://<key>@<host>/<project id>")
+			continue
+		}
+		*k.dst = v
+	}
+	if v := get(KeySentryEnvironment); v != "" {
+		cfg.SentryEnvironment = v
+	}
+	if v := get(KeySentryTracesSampleRate); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(f) || f < 0 || f > 1 {
+			bad(KeySentryTracesSampleRate, "%q is not a number from 0 to 1", v)
+		} else {
+			cfg.SentryTracesSampleRate = f
+		}
+	}
+
 	if cfg.ReportsPublicKey != "" && cfg.AnalyticsDB == "" {
 		bad(KeyReportsPublicKey, "reports are stored in the %s database, which is off", KeyAnalyticsDB)
 	}
@@ -338,7 +387,25 @@ func (c Config) LogValue() slog.Value {
 		slog.String("metricsAddr", c.MetricsAddr),
 		slog.String("analyticsDB", c.AnalyticsDB),
 		slog.Bool("reportsKeySet", c.ReportsPublicKey != ""),
+		slog.Bool("sentrySet", c.SentryDSN != ""),
+		slog.Bool("sentryFrontendSet", c.SentryFrontendDSN != ""),
+		slog.String("sentryEnvironment", c.SentryEnvironment),
+		slog.Float64("sentryTracesSampleRate", c.SentryTracesSampleRate),
 	)
+}
+
+// validDSN reports whether v looks like a Sentry DSN: https://<public key>@<host>/<numeric project id>.
+func validDSN(v string) bool {
+	u, err := url.Parse(v)
+	if err != nil || u.Scheme != "https" || u.User == nil || u.User.Username() == "" || u.Host == "" {
+		return false
+	}
+	id := strings.TrimPrefix(u.Path, "/")
+	if i := strings.LastIndex(id, "/"); i >= 0 {
+		id = id[i+1:]
+	}
+	_, err = strconv.ParseUint(id, 10, 64)
+	return err == nil && u.RawQuery == "" && u.Fragment == ""
 }
 
 // list splits a comma-separated value, dropping empty items.

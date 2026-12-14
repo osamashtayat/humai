@@ -12,7 +12,7 @@ fills in after creating the accounts.
 | Is it healthy inside? | Grafana Alloy scrapes the loopback `/metrics` every 30 s and remote-writes it ([config.alloy](../deploy/monitoring/config.alloy)). | A Prometheus-compatible store (Grafana Cloud free tier) |
 | Alerts | [alerts.rules.yml](../deploy/monitoring/alerts.rules.yml), loaded into the store's alerting (Grafana Cloud: Alerting → Alert rules → import, or `mimirtool rules load`). Route `severity: page` to phone push, the rest to email. | Same account, a contact point |
 | Spend | Hard limits on the provider dashboards, plus the server's own budget (`AI_DAILY_BUDGET_USD=20`) and the alerts below. | The owner's Anthropic and OpenRouter accounts |
-| Errors | Error tracking (Sentry, as in Ithaca ADR-0028) **only if the owner wants it**: not set up here. If added, it must send no message text, no IPs (`send_default_pii` off, `server_name` generic) and no request bodies. | A Sentry project |
+| Errors | Sentry error tracking, tracing and logs (OPS-12): see [Error tracking](#error-tracking-sentry) below. Off until the DSNs are set. | The `humai-server` and `humai-frontend` projects in the `osama-vz` Sentry organization (EU region) |
 
 The metrics carry no IPs or message text: their only labels are `model`, `rule`, `result`, `partner` and `code`. Sending
 them to a third-party store doesn't change the privacy notice.
@@ -65,3 +65,52 @@ journalctl -u alloy -n 30   # no errors; the store shows humai_connections_open 
 ```
 
 Alloy's own UI listens on `127.0.0.1:12345` only; keep it that way.
+
+## Error tracking (Sentry)
+
+Two projects in the `osama-vz` organization, EU data region (`de.sentry.io`): **humai-server** (Go) and
+**humai-frontend** (React). Each has a DSN under Project Settings → Client Keys. They go in `/etc/humai/humai.env` as
+`SENTRY_DSN` and `SENTRY_FRONTEND_DSN` (with `SENTRY_ENVIRONMENT=production`); both empty means nothing is sent anywhere.
+The DSNs aren't secrets (Sentry DSNs are public keys), but they stay out of the repository so a fork or a dev machine
+never reports into production.
+
+### What is sent
+
+| From | What | When |
+|---|---|---|
+| Server | An **issue** for every `logger.Error` line: the log message, the error (with quoted parts replaced by `"[redacted]"`) and the goroutine's stack, plus the line's other attributes as strings. Attributes named `text`, `message`, `content` or `body` are `[redacted]` by the log guard first. | Errors only |
+| Server | A **log** for every line at info and above (under `LOG_LEVEL`), same redaction. Debug lines stay local. | Always |
+| Server | A **trace** of plain HTTP routes (`/api/stats`) and panics in them. Never `/ws`, `/healthz` or the tunnel. | `SENTRY_TRACES_SAMPLE_RATE` (default 0.1) |
+| Browser | An **issue** for an uncaught error, an unhandled promise rejection, or a render crash caught by the error boundary: error type, message with quoted parts redacted, stack, component names. | Errors only |
+| Browser | **Page-load and fetch timings** (spans), and a **session** ping (started / crashed) for release health. | Same sample rate |
+
+Every event carries the environment, the release (`humai@<commit>`, from the build) and the server name `humai`.
+Browser events also carry the browser and OS (from the User-Agent) and the page path.
+
+### What is never sent
+
+- **Chat text.** No Session Replay, no console capture, no request or response bodies, no props or state. Quoted
+  strings are removed from every message, because errors like `JSON.parse` quote their input.
+- **IP addresses.** The browser never talks to Sentry: it posts to our own `POST /api/monitor`, and the server
+  forwards to Sentry with only its own address (`infer_ip: never` is set as well). The server sends no client address,
+  no `X-Forwarded-For`, no `Cf-Connecting-Ip`.
+- **Identifiers.** No user, cookies, query strings, referrer, or request headers other than User-Agent.
+- **Anything else the SDK could add later.** The tunnel forwards only event, transaction, span, log, session and
+  client-report items, and scrubs them again (`backend/internal/obs/tunnel.go`); replays, attachments, feedback and
+  profiles are dropped. The server SDK scrubs in `BeforeSend` the same way (`sentry.go`).
+
+The tunnel is capped at 120 envelopes a minute for the whole server, so a script can't burn the quota. The CSP stays
+`connect-src 'self'` and the build check still forbids third-party URLs: the SDK is a separate chunk
+(`assets/sentry-*.js`, ~55 KB gzipped, own budget) that the SPA loads only when `GET /api/monitor` says Sentry is on.
+
+### Owner steps
+
+1. In each project: Settings → Security & Privacy → turn on **Prevent Storing of IP Addresses** and keep **Data
+   Scrubber** and **Use Default Scrubbers** on. (Belt and braces: no IP should arrive anyway.)
+2. Organization Settings → Legal & Compliance: accept the **Data Processing Addendum** (the privacy notice names
+   Sentry as a processor; see `docs/legal/privacy.md`).
+3. Put the two DSNs and `SENTRY_ENVIRONMENT=production` in `/etc/humai/humai.env` and restart (`humai-release`).
+4. Set alerts in Sentry: Alerts → Create → Issues → "A new issue is created" → email, for both projects. Spike
+   protection is on by default.
+5. Check: after a deploy, `curl -s https://[[DOMAIN]]/api/monitor` returns JSON (not 404).
+

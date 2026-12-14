@@ -48,6 +48,14 @@ scripts/              protocol type generator, production build check
 most every 30 s, and keeps the last numbers if a refresh fails. `StatsTeaser` (landing) and `StatsPanel` (reachable
 from the reveal) use it. In dev, `?stats=empty` or `?stats=error` switches the mock response.
 
+## Error tracking (OPS-12)
+
+`src/shared/monitoring/`: in production `main.tsx` calls `startMonitoring()`, which asks `GET /api/monitor`. On 404
+(the default) nothing more happens. Otherwise it loads the Sentry SDK as its own chunk (`assets/sentry-*.js`) and sends
+events to the same-origin tunnel, never to Sentry directly. `scrub.ts` removes the user, headers, query strings,
+console breadcrumbs and quoted text; the server scrubs again. The error boundary reports render crashes through
+`reportError`. What is sent: [docs/monitoring.md](../docs/monitoring.md#error-tracking-sentry).
+
 ## Rules the tooling enforces
 
 - **WebSocket only in `src/shared/socket/`** (and `src/mocks/`): ESLint `no-restricted-globals` / `-properties`.
@@ -56,9 +64,9 @@ from the reveal) use it. In dev, `?stats=empty` or `?stats=error` switches the m
   `scripts/check-dist.mjs` fails the build if anything from MSW reaches `dist/`.
 - **No third-party requests.** No CDN fonts, analytics or trackers. The same check fails the build on any absolute
   URL in `dist/` outside a short allowlist of library strings that are never fetched (React's error-docs link, XML
-  namespaces). Fonts are self-hosted from `@fontsource` (Latin subset, `src/shared/ui/fonts.css`).
+  namespaces, a Sentry docs link in a console warning). Fonts are self-hosted from `@fontsource` (Latin subset, `src/shared/ui/fonts.css`).
 - **Size budget.** The same check fails the build over 100 KB of gzipped JS, 15 KB of gzipped CSS or 160 KB of woff2
-  fonts.
+  fonts. The lazily loaded Sentry chunk is counted apart, against 64 KB gzipped.
 - **Protocol types are generated.** Change `contracts/protocol.schema.json` (a backend task), then run
   `npm run protocol:types`. CI fails on drift.
 - **Design tokens** live in `src/shared/ui/tokens.css`, with the values from [docs/design.md](../docs/design.md).

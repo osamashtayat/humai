@@ -22,7 +22,7 @@ the map is wrong.
 | `cmd/evals` | Eval runner: replays recorded replies in CI, `-live` against one model; cases in `evals/cases/` | BE-12 |
 | `cmd/loadgen` | The load generator: synthetic players, the plan §7.2 scenarios and pass checks; how to run it in [loadtest.md](loadtest.md) | BE-20 |
 | `internal/config` | Environment → typed `Config`, validated at startup | BE-02 |
-| `internal/obs` | The guarded JSON logger; later `/metrics` and pprof | BE-02, BE-19 |
+| `internal/obs` | The guarded JSON logger, `/metrics` and pprof, and error tracking: the Sentry client with its scrubbing and the browser's `/api/monitor` tunnel | BE-02, BE-19, OPS-12 |
 | `internal/protocol` | Wire types, strict decode, encode, error codes; matches `contracts/protocol.schema.json` | BE-01 |
 | `internal/ratelimit` | Token buckets, client IP from trusted proxies, IP hashing; `Limits`: rounds per hour and the temporary block list per IP hash | BE-03, BE-17 |
 | `internal/ws` | Upgrade, admission, read and write pumps, the per-connection `Player` handle | BE-03 |

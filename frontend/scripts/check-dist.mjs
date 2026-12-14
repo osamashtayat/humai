@@ -6,15 +6,24 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 // Size budget (FE-08), in bytes: JS and CSS gzipped as served, fonts as the woff2 files a browser downloads.
-const BUDGET = { js: 100 * 1024, css: 15 * 1024, woff2: 160 * 1024 }
+// The Sentry chunk (OPS-12) has its own budget: it is loaded after the game, and only when the server has error
+// tracking on, so it never delays the first screen.
+const BUDGET = { js: 100 * 1024, css: 15 * 1024, woff2: 160 * 1024, monitoringJs: 64 * 1024 }
+const MONITORING_CHUNK = /^assets\/sentry-[\w-]+\.js$/
 
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), process.argv[2] ?? '../dist')
 
 // Strings that only exist in MSW or our mocks.
 const MOCK_MARKERS = ['mockServiceWorker', 'msw', 'setupWorker', 'ws.link(']
 
-// Absolute URLs that are text inside libraries, never fetched: React's error-decoder link and XML namespaces.
-const ALLOWED_URL_PREFIXES = ['https://react.dev/errors/', 'http://www.w3.org/', 'https://www.w3.org/']
+// Absolute URLs that are text inside libraries, never fetched: React's error-decoder link, XML namespaces, and a docs
+// link in a Sentry console warning.
+const ALLOWED_URL_PREFIXES = [
+  'https://react.dev/errors/',
+  'http://www.w3.org/',
+  'https://www.w3.org/',
+  'https://docs.sentry.io/',
+]
 
 const URL_PATTERN = /\b(?:https?|wss?):\/\/[^\s"'`)<>\\]+/g
 
@@ -29,11 +38,12 @@ async function files(dir) {
 
 const problems = []
 /** @type {Record<string, number>} */
-const sizes = { js: 0, css: 0, woff2: 0 }
+const sizes = { js: 0, css: 0, woff2: 0, monitoringJs: 0 }
 for (const file of await files(dist)) {
   const name = path.relative(dist, file)
   const ext = path.extname(file).slice(1)
-  if (ext === 'js' || ext === 'css') sizes[ext] = (sizes[ext] ?? 0) + gzipSync(await readFile(file)).length
+  const kind = ext === 'js' && MONITORING_CHUNK.test(name.split(path.sep).join('/')) ? 'monitoringJs' : ext
+  if (ext === 'js' || ext === 'css') sizes[kind] = (sizes[kind] ?? 0) + gzipSync(await readFile(file)).length
   if (ext === 'woff2') sizes.woff2 = (sizes.woff2 ?? 0) + (await readFile(file)).length
   if (/mockServiceWorker/i.test(name)) problems.push(`${name}: MSW worker script in the build`)
   if (!/\.(?:html|css|js|mjs|json|svg|webmanifest|txt)$/.test(file)) continue
@@ -64,5 +74,8 @@ if (problems.length > 0) {
   process.exitCode = 1
 } else {
   console.log('check-dist: no mock code and no third-party URLs in the build.')
-  console.log(`check-dist: within budget (js ${kb(sizes.js ?? 0)} gz, css ${kb(sizes.css ?? 0)} gz, fonts ${kb(sizes.woff2 ?? 0)} woff2).`)
+  console.log(
+    `check-dist: within budget (js ${kb(sizes.js ?? 0)} gz, css ${kb(sizes.css ?? 0)} gz, fonts ${kb(sizes.woff2 ?? 0)} woff2, ` +
+      `Sentry chunk ${kb(sizes.monitoringJs ?? 0)} gz).`,
+  )
 }

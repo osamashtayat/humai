@@ -66,6 +66,12 @@ const rows: Row[] = [
     basis: 'Legitimate interest (Art. 6(1)(f)).',
     howLong: 'Counts only, nothing about individual players.',
   },
+  {
+    what: 'Error reports when something breaks: what went wrong and where in our code, the page address without anything after “?”, your browser and operating system type, and how long the page took to load',
+    why: 'To find and fix bugs.',
+    basis: 'Legitimate interest (Art. 6(1)(f)).',
+    howLong: 'Kept by our error-tracking provider, Sentry, for up to 90 days. They contain no chat messages, no IP address and no identifier: your browser sends them to our own server, which removes anything that could identify you before passing them on.',
+  },
 ]
 
 /** Text from docs/legal/privacy.md (P-02). Keep the two in step: change the doc first, then this page. */
@@ -152,6 +158,10 @@ export function PrivacyNotice() {
           storage provider <Blank>backup provider</Blank>, which only holds encrypted copies;
         </li>
         <li>our CDN provider, Cloudflare, which delivers the site and sees your IP address to do so;</li>
+        <li>
+          our error-tracking provider, Sentry (Functional Software, Inc.), which stores error reports in the EU (Germany)
+          and never receives your IP address or chat messages;
+        </li>
         <li>
           <Blank>who reviews reports</Blank>, who can decrypt and read reported chats;
         </li>

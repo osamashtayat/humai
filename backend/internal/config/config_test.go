@@ -26,7 +26,7 @@ func TestLoadDefaults(t *testing.T) {
 	want := Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, ShutdownGrace: 150 * time.Second, AIProvider: AIProviderFake,
 		MaxConcurrentUsers: 12000, MaxConnsPerIP: 3, RoundsPerHour: 30, AITargetShare: 0.5, AIDailyBudgetUSD: 20,
 		AIMaxConcurrentRooms: 6000, MetricsAddr: "127.0.0.1:9090",
-		AnalyticsDB: "humai.db"}
+		AnalyticsDB: "humai.db", SentryEnvironment: "development", SentryTracesSampleRate: 0.1}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("defaults = %+v, want %+v", cfg, want)
 	}
@@ -120,6 +120,19 @@ func TestLoad(t *testing.T) {
 			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "") }},
 		{name: "metrics on the public port", env: map[string]string{KeyMetricsAddr: ":8080"}, wantErr: []string{KeyMetricsAddr}},
 		{name: "metrics addr bad", env: map[string]string{KeyMetricsAddr: "9090"}, wantErr: []string{KeyMetricsAddr}},
+		{name: "sentry", env: map[string]string{KeySentryDSN: "https://k@o1.ingest.de.sentry.io/42",
+			KeySentryFrontendDSN: "https://f@o1.ingest.de.sentry.io/43", KeySentryEnvironment: "production",
+			KeySentryTracesSampleRate: "0"},
+			check: func(t *testing.T, c Config) {
+				eq(t, c.SentryDSN, "https://k@o1.ingest.de.sentry.io/42")
+				eq(t, c.SentryFrontendDSN, "https://f@o1.ingest.de.sentry.io/43")
+				eq(t, c.SentryEnvironment, "production")
+				eq(t, c.SentryTracesSampleRate, 0.0)
+			}},
+		{name: "sentry dsn without key", env: map[string]string{KeySentryDSN: "https://o1.ingest.sentry.io/42"}, wantErr: []string{KeySentryDSN}},
+		{name: "sentry dsn without project", env: map[string]string{KeySentryFrontendDSN: "https://k@o1.ingest.sentry.io/"}, wantErr: []string{KeySentryFrontendDSN}},
+		{name: "sentry dsn over http", env: map[string]string{KeySentryDSN: "http://k@o1.ingest.sentry.io/42"}, wantErr: []string{KeySentryDSN}},
+		{name: "sentry traces rate bad", env: map[string]string{KeySentryTracesSampleRate: "1.5"}, wantErr: []string{KeySentryTracesSampleRate}},
 		{name: "every problem reported", env: map[string]string{KeyHTTPAddr: "x", KeyLogLevel: "x", KeyShutdownGrace: "x", KeyAIProvider: "x"},
 			wantErr: []string{KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider}},
 	}

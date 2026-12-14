@@ -3,8 +3,11 @@ module github.com/osamashtayat/humai/backend
 go 1.27.5
 
 require (
+	filippo.io/age v1.4.0
 	github.com/anthropics/anthropic-sdk-go/v2 v2.21.0
 	github.com/coder/websocket v1.8.16
+	github.com/getsentry/sentry-go v0.50.1
+	github.com/getsentry/sentry-go/slog v0.50.1
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	go.uber.org/goleak v1.3.0
 	golang.org/x/text v0.45.0
@@ -12,7 +15,6 @@ require (
 )
 
 require (
-	filippo.io/age v1.4.0 // indirect
 	filippo.io/hpke v0.4.0 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/buger/jsonparser v1.1.2 // indirect
