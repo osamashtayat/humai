@@ -576,7 +576,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   that", "why would a bot be in bed…"), so quotable example lines are the tell, not "lol" itself. Not given weight;
   a v6 follows.
 
-### BE-23 — Prompt v6: no stock answers · `In review`
+### BE-23 — Prompt v6: no stock answers · `In review (PR #53)`
 - **Objective:** the bot must not give the same answer to the same probe every time. v4 and v5 recordings show both
   models copying every reply line quoted in the prompt word for word ("lol are you", "why does everyone ask me that",
   "nah not doing this", "im a sagittarius", "no clue lol", "heyy"), which anyone who plays twice notices.
