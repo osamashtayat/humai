@@ -23,6 +23,7 @@ type model struct {
 	replies   []string                       // "" means an error; past the end, the last one repeats
 	answer    func(history []ai.Turn) string // when set, it decides the reply instead
 	requests  [][]ai.Turn
+	at        []time.Time // when each call started
 	cancelled int
 }
 
@@ -35,6 +36,7 @@ func (m *model) Complete(ctx context.Context, id string, req ai.Request, _ *rand
 	m.mu.Lock()
 	n := len(m.requests)
 	m.requests = append(m.requests, req.History)
+	m.at = append(m.at, time.Now())
 	var reply string
 	if m.answer != nil {
 		reply = m.answer(req.History)
@@ -94,7 +96,13 @@ func quietProfile() persona.Profile {
 
 func start(t *testing.T, m *model, p persona.Profile, seed uint64) *round {
 	t.Helper()
-	d := &Driver{router: m, rng: rand.New(rand.NewPCG(seed, 1)), profile: p, prompt: prompts.Partner, model: "m1", seed: seed}
+	return startPaced(t, m, p, seed, DefaultPacing())
+}
+
+func startPaced(t *testing.T, m *model, p persona.Profile, seed uint64, pace Pacing) *round {
+	t.Helper()
+	d := &Driver{router: m, rng: rand.New(rand.NewPCG(seed, 1)), profile: p, prompt: prompts.Partner, model: "m1", seed: seed,
+		pacing: pace.withDefaults()}
 	r := &round{t: t, d: d, m: m, events: make(chan protocol.ServerEvent, 64), done: make(chan struct{})}
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel = cancel
@@ -185,8 +193,11 @@ func TestDriverAnswersAtAHumanPace(t *testing.T) {
 		first := r.at[0]
 		_, isTyping := r.acts[0].(protocol.Typing)
 		r.mu.Unlock()
-		// settle 0.7–1.5 s (maybe a 3–5 s wait for one more message) then reading 0.8–1.8 s before typing shows.
-		if wait := first.Sub(said); !isTyping || wait < settleMin+readMin || wait > settleMax+waitMoreMax+readMax {
+		// settle 0.7–1.5 s (maybe a 3–5 s wait for one more message), then reading (0.8 s for "hi") and thinking
+		// 1–3 s before typing shows.
+		pace := DefaultPacing()
+		if wait := first.Sub(said); !isTyping || wait < settleMin+pace.ReadMin+pace.ThinkMin ||
+			wait > settleMax+waitMoreMax+pace.ReadMin+pace.ThinkMax {
 			t.Fatalf("typing after %v (%T)", wait, r.acts[0])
 		}
 		r.stop()
@@ -197,7 +208,7 @@ func TestDriverTypingSpeedAndGaps(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		for seed := range uint64(20) {
 			m := &model{delay: 10 * time.Millisecond, replies: []string{"thats a long one honestly\nok"}}
-			r := start(t, m, quietProfile(), seed)
+			r := startPaced(t, m, quietProfile(), seed, Pacing{MinReply: time.Nanosecond}) // no reply floor
 			r.say("so")
 			time.Sleep(time.Minute)
 			synctest.Wait()
@@ -328,7 +339,8 @@ func TestDriverOpens(t *testing.T) {
 		r.mu.Lock()
 		first := r.at[0].Sub(matched)
 		r.mu.Unlock()
-		if first < openMin+readMin || first > openMax+readMax {
+		pace := DefaultPacing()
+		if first < openMin+pace.ReadMin+pace.ThinkMin || first > openMax+pace.ReadMin+pace.ThinkMax {
 			t.Fatalf("opened after %v", first)
 		}
 		if got := r.messages(); len(got) != 1 {
@@ -527,10 +539,10 @@ func TestDriverAckAfterACrossingMessage(t *testing.T) {
 func TestDriverInterruptedAnywhere(t *testing.T) {
 	for _, after := range []time.Duration{
 		300 * time.Millisecond,  // settling
-		1600 * time.Millisecond, // reading or thinking
-		2500 * time.Millisecond, // typing the first bubble
-		4 * time.Second,         // typing, a pause or the gap
-		6 * time.Second,         // the second bubble
+		2 * time.Second,         // reading or thinking
+		3800 * time.Millisecond, // typing the first bubble (it goes out 4 s after "one" at the soonest)
+		4600 * time.Millisecond, // typing, a pause or the gap
+		5500 * time.Millisecond, // the second bubble
 	} {
 		t.Run(after.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

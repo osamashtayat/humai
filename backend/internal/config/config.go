@@ -49,6 +49,10 @@ const (
 	KeyAIDailyBudgetUSD     = "AI_DAILY_BUDGET_USD"
 	KeyAIMaxConcurrentRooms = "AI_MAX_CONCURRENT_ROOMS"
 	KeyAIFakeFail           = "AI_FAKE_FAIL"
+	// Bot reply pace (BE-26).
+	KeyBotTypingSpeed = "BOT_TYPING_SPEED"
+	KeyBotThinkTime   = "BOT_THINK_TIME"
+	KeyBotMinReply    = "BOT_MIN_REPLY"
 	// Metrics and profiling (BE-19).
 	KeyMetricsAddr = "METRICS_ADDR"
 	// Analytics (BE-14).
@@ -69,6 +73,7 @@ var Keys = []string{
 	KeyHTTPAddr, KeyLogLevel, KeyShutdownGrace, KeyAIProvider, KeyAnthropicAPIKey, KeyOpenRouterAPIKey,
 	KeyMaxConcurrentUsers, KeyMaxConnsPerIP, KeyTrustedProxies, KeyAllowedOrigins, KeyRoundsPerHour,
 	KeyAITargetShare, KeyAIModels, KeyPromptWeights, KeyAIDailyBudgetUSD, KeyAIMaxConcurrentRooms, KeyAIFakeFail,
+	KeyBotTypingSpeed, KeyBotThinkTime, KeyBotMinReply,
 	KeyMetricsAddr,
 	KeyAnalyticsDB,
 	KeyReportsPublicKey,
@@ -128,6 +133,13 @@ type Config struct {
 	AIDailyBudgetUSD float64
 	// AIMaxConcurrentRooms caps running AI rounds (plan §4.6).
 	AIMaxConcurrentRooms int
+	// The bot's reply pace (BE-26). Zero means bot.DefaultPacing's value, so the defaults live in one place.
+	// BotTypingSpeed multiplies every persona's typing speed (2 = twice as fast).
+	BotTypingSpeed float64
+	// BotThinkMin and BotThinkMax bound the pause between reading the player's message and starting to type.
+	BotThinkMin, BotThinkMax time.Duration
+	// BotMinReply is the soonest a reply arrives after the player's last message.
+	BotMinReply time.Duration
 	// MetricsAddr is the admin listener for /metrics (and pprof when it is a loopback address). Empty: disabled.
 	MetricsAddr string
 	// AnalyticsDB is the SQLite file for anonymous round outcomes (plan §5.4). Empty: analytics off.
@@ -283,6 +295,33 @@ func Load(getenv func(string) string) (Config, error) {
 		cfg.AllowedOrigins = append(cfg.AllowedOrigins, item)
 	}
 
+	if v := get(KeyBotTypingSpeed); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(f) || f < 0.25 || f > 10 {
+			bad(KeyBotTypingSpeed, "%q is not a number from 0.25 to 10", v)
+		} else {
+			cfg.BotTypingSpeed = f
+		}
+	}
+	if v := get(KeyBotThinkTime); v != "" {
+		lo, hi, ok := strings.Cut(v, "-")
+		a, err1 := time.ParseDuration(strings.TrimSpace(lo))
+		b, err2 := time.ParseDuration(strings.TrimSpace(hi))
+		if !ok || err1 != nil || err2 != nil || a <= 0 || b < a || b > 20*time.Second {
+			bad(KeyBotThinkTime, "%q is not a range like 1s-3s within (0, 20s]", v)
+		} else {
+			cfg.BotThinkMin, cfg.BotThinkMax = a, b
+		}
+	}
+	if v := get(KeyBotMinReply); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 || d > 30*time.Second {
+			bad(KeyBotMinReply, "%q is not a duration within (0, 30s], e.g. 4s", v)
+		} else {
+			cfg.BotMinReply = d
+		}
+	}
+
 	if v := get(KeyAITargetShare); v != "" {
 		f, err := strconv.ParseFloat(v, 64)
 		if err != nil || math.IsNaN(f) || f < 0 || f > 1 {
@@ -384,6 +423,10 @@ func (c Config) LogValue() slog.Value {
 		slog.Float64("aiDailyBudgetUSD", c.AIDailyBudgetUSD),
 		slog.Int("aiMaxConcurrentRooms", c.AIMaxConcurrentRooms),
 		slog.Any("aiFakeFail", c.AIFakeFail),
+		slog.Float64("botTypingSpeed", c.BotTypingSpeed),
+		slog.Duration("botThinkMin", c.BotThinkMin),
+		slog.Duration("botThinkMax", c.BotThinkMax),
+		slog.Duration("botMinReply", c.BotMinReply),
 		slog.String("metricsAddr", c.MetricsAddr),
 		slog.String("analyticsDB", c.AnalyticsDB),
 		slog.Bool("reportsKeySet", c.ReportsPublicKey != ""),

@@ -406,7 +406,7 @@ Idle ──player msg──► Settling(wait until player stopped typing + 0.7�
      ──► Thinking: start LLM call NOW (ctx = turnCtx) while showing nothing
                    (the reading delay 0.8–1.8 s runs in parallel and hides LLM latency)
      ──► for i, bubble := range bubbles:
-           Typing(i): send partner_typing start; sleep len(bubble) × persona ms/char (45–85) ± jitter,
+           Typing(i): send partner_typing start; sleep len(bubble) × persona ms/char (220–420, BE-26) ± jitter,
                       sometimes split into typing-stop-typing; send chat_message; append to history
            Gap: 500–1100 ms (skip if last)
      ──► Idle
@@ -433,6 +433,13 @@ Idle ──player msg──► Settling(wait until player stopped typing + 0.7�
 > most 512 bytes and never starts with a bot turn. The persona is drawn in `Factory.New` on the matchmaker goroutine,
 > which owns the per-player `persona.Memory` (keyed by the salted IP hash). The decide-early and leave rates are the
 > fake bot's (15% and 5%).
+>
+> Human pace (BE-26, `bot.Pacing`), because at 45–85 ms/char (≈150–250 words a minute) replies came far too fast and
+> gave the bot away. A turn now reads the player's unread messages at 40 ms/char ±20% (0.8–5 s), thinks 1–3 s, then
+> types at the persona's 220–420 ms/char (≈30–55 words a minute, a person on a phone) ±15%, at most 18 s a bubble; the
+> first bubble never arrives sooner than 4 s after the player's last message. The model call still starts with the
+> turn, so its latency hides in reading and thinking; when it runs longer, typing shows while it waits and that time
+> counts towards the first bubble's typing. `BOT_TYPING_SPEED`, `BOT_THINK_TIME` and `BOT_MIN_REPLY` tune it.
 
 ### 4.6 Cost estimate (to set budgets, not a promise)
 

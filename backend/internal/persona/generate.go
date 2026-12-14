@@ -122,7 +122,7 @@ func try(rng *rand.Rand, now time.Time, recent Recent, anyCity, anyVibe, anyAct 
 			}
 			if strings.Contains(p.Mood, "tired") || strings.Contains(p.Mood, "sleepy") {
 				p.SlowReplyChance = 0.2
-				p.MsPerChar[1] += 10
+				p.MsPerChar[1] += 40
 			}
 			return p, true
 		}
