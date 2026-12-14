@@ -1,0 +1,125 @@
+# HUMAI production Caddyfile (OPS-04, docs/deploy.md). Installed as /etc/caddy/Caddyfile by deploy/scripts/setup-vps.sh.
+#
+# Caddy terminates TLS, serves the SPA from the current release and proxies /ws, /api and /healthz to the Go server on
+# loopback. Cloudflare sits in front (proxied DNS), so every request reaches Caddy from a Cloudflare address.
+#
+# Values come from /etc/caddy/humai.env (see deploy/caddy/caddy.env.example), read by the caddy service:
+#   HUMAI_DOMAIN       the public host name, e.g. [[DOMAIN]]
+#   ACME_EMAIL         address Let's Encrypt writes to about expiring certificates
+#   HUMAI_CDN_RANGES   Cloudflare's IPv4 and IPv6 ranges, space separated (deploy/scripts/cloudflare-ranges.sh)
+#   HUMAI_GEOBLOCK     ISO country codes joined by | that get the "not available" page (docs/legal/compliance-memo.md §6)
+#
+# Privacy (docs/legal/privacy.md): this file keeps player IP addresses out of every log. There is no access log, and
+# the default log drops IP fields, request headers and the Go standard library's messages (which print "from <ip>").
+# Don't add a `log` directive to the site without the same filter.
+{
+	email {$ACME_EMAIL}
+
+	servers {
+		# Believe X-Forwarded-For only from Cloudflare; Caddy then appends Cloudflare's address and the Go server picks the
+		# right-most hop it doesn't trust (TRUSTED_PROXIES in /etc/humai/humai.env lists the same ranges plus loopback).
+		trusted_proxies static {$HUMAI_CDN_RANGES}
+	}
+
+	log default {
+		output stderr
+		# http.stdlib carries net/http's own errors, such as "TLS handshake error from 203.0.113.7:51234", with the
+		# address inside the message where a filter can't reach it.
+		exclude http.stdlib
+		format filter {
+			wrap json
+			fields {
+				remote_ip delete
+				remote_port delete
+				client_ip delete
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>headers delete
+				request>tls delete
+			}
+		}
+	}
+}
+
+# Security headers for every page of the SPA (backlog OPS-04). connect-src lists wss: explicitly for browsers that
+# don't count it as 'self'. No inline scripts or styles: the build has none, and React sets styles through the DOM.
+(spa_headers) {
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' wss://{$HUMAI_DOMAIN}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		-Server
+	}
+}
+
+# The "not available in your country" page, status 451, for every path including /ws and /api.
+(unavailable) {
+	import spa_headers
+	header Cache-Control "no-store"
+	root * /etc/caddy/humai
+	rewrite * /unavailable.html
+	file_server {
+		status 451
+	}
+}
+
+{$HUMAI_DOMAIN} {
+	# Only Cloudflare may talk to the origin: anyone else could forge the country and forwarding headers below.
+	# The firewall (setup-vps.sh) blocks other sources too; this is the second lock.
+	@not_cdn not remote_ip {$HUMAI_CDN_RANGES}
+
+	route {
+		handle @not_cdn {
+			abort
+		}
+
+		# Uptime checks reach health from anywhere, before the geoblock.
+		handle /healthz {
+			reverse_proxy 127.0.0.1:8080
+		}
+
+		# Geoblock (compliance memo §6). Cf-Ipcountry is set by Cloudflare on every request; Cf-Region-Code needs the
+		# "Add visitor location headers" managed transform. Countries come from HUMAI_GEOBLOCK; regions of Ukraine under
+		# occupation (Crimea 43, Sevastopol 40, Donetsk 14, Luhansk 09) are matched here.
+		@geoblocked header_regexp Cf-Ipcountry ^(?:{$HUMAI_GEOBLOCK})$
+		@occupied {
+			header Cf-Ipcountry UA
+			header_regexp Cf-Region-Code ^(?:43|40|14|09)$
+		}
+		handle @geoblocked {
+			import unavailable
+		}
+		handle @occupied {
+			import unavailable
+		}
+
+		handle /ws {
+			reverse_proxy 127.0.0.1:8080 {
+				# A Caddy reload would otherwise cut every running round at once. The server ends its own sockets.
+				stream_close_delay 5m
+			}
+		}
+
+		handle /api/* {
+			reverse_proxy 127.0.0.1:8080
+		}
+
+		# The SPA from the current release (deploy/scripts/release.sh swaps the symlink).
+		handle {
+			import spa_headers
+			root * /opt/humai/current/web
+			encode zstd gzip
+			@assets path /assets/*
+			header @assets Cache-Control "public, max-age=31536000, immutable"
+			@not_assets not path /assets/*
+			header @not_assets Cache-Control "no-cache"
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}

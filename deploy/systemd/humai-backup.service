@@ -1,0 +1,18 @@
+# Daily SQLite backup off the server (deploy/scripts/backup.sh, docs/deploy.md). Started by humai-backup.timer.
+[Unit]
+Description=HUMAI SQLite backup
+After=humai.service
+
+[Service]
+Type=oneshot
+User=humai
+Group=humai
+EnvironmentFile=/etc/humai/backup.env
+ExecStart=/usr/local/sbin/humai-backup
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/humai /var/backups/humai

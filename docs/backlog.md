@@ -672,7 +672,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   12k in 60 s, steady 6k with 50% AI, reconnect storm (30% drop at once), one model failing (fake 429s); reports p50/p99
   relay latency, errors, server metrics. Uses `AI_PROVIDER=fake` with the M0 latency distribution.
 
-### OPS-04 — Hosting and deploy · `Todo`
+### OPS-04 — Hosting and deploy · `In review (PR #TBD)`
 - **Objective:** HUMAI running on the 8 GB VPS (D8), safely.
 - **Deps:** BE-11, BE-15, BE-18, FE-08. **Modules:** `deploy/`, `.github/workflows/`.
 - **Scope:** in: VPS setup (firewall, SSH keys only); TLS via Caddy (and Cloudflare in front if the owner wants, as
