@@ -4,7 +4,7 @@ import { gameErrorText } from '../game/errorText'
 import { type GameState, canReport as reportOpen } from '../game/gameReducer'
 import type { GameActions } from '../game/useGame'
 import { useNow } from '../game/useNow'
-import { StatsPanel } from '../stats'
+import { PUBLIC_STATS, StatsPanel } from '../stats'
 import './reveal.css'
 
 export interface RevealScreenProps {
@@ -13,6 +13,8 @@ export interface RevealScreenProps {
   ageConfirmed: boolean
   onReport: () => void
   now?: () => number
+  /** Show the accuracy line and the stats panel; defaults to the PUBLIC_STATS switch (FE-10). */
+  publicStats?: boolean
 }
 
 function verdict(reveal: NonNullable<GameState['reveal']>): string | null {
@@ -23,7 +25,14 @@ function verdict(reveal: NonNullable<GameState['reveal']>): string | null {
 }
 
 /** Step 5 (spec §2): the answer in black and white. An AI turns the screen ink, a human turns it white. */
-export function RevealScreen({ state, actions, ageConfirmed, onReport, now = Date.now }: RevealScreenProps) {
+export function RevealScreen({
+  state,
+  actions,
+  ageConfirmed,
+  onReport,
+  now = Date.now,
+  publicStats = PUBLIC_STATS,
+}: RevealScreenProps) {
   const clientNow = useNow(1_000, now)
   const [showStats, setShowStats] = useState(false)
   const reveal = state.reveal
@@ -32,7 +41,7 @@ export function RevealScreen({ state, actions, ageConfirmed, onReport, now = Dat
   const ai = reveal.partner === 'ai'
   const line = verdict(reveal)
   const canReport = reportOpen(state, clientNow)
-  const accuracy = reveal.globalAccuracy === null ? null : Math.round(reveal.globalAccuracy * 100)
+  const accuracy = !publicStats || reveal.globalAccuracy === null ? null : Math.round(reveal.globalAccuracy * 100)
 
   return (
     <main className={`screen reveal ${ai ? 'reveal-ai' : 'reveal-human'}`}>
@@ -52,9 +61,11 @@ export function RevealScreen({ state, actions, ageConfirmed, onReport, now = Dat
         <button type="button" className="primary-button" onClick={() => actions.find(ageConfirmed)}>
           Play again
         </button>
-        <button type="button" className="text-button" aria-expanded={showStats} onClick={() => setShowStats((s) => !s)}>
-          {showStats ? 'Hide the numbers' : 'See the numbers'}
-        </button>
+        {publicStats ? (
+          <button type="button" className="text-button" aria-expanded={showStats} onClick={() => setShowStats((s) => !s)}>
+            {showStats ? 'Hide the numbers' : 'See the numbers'}
+          </button>
+        ) : null}
         {canReport ? (
           <button type="button" className="text-button" onClick={onReport}>
             Report this chat
@@ -62,7 +73,7 @@ export function RevealScreen({ state, actions, ageConfirmed, onReport, now = Dat
         ) : null}
         {state.reported ? <p className="small reveal-reported">Reported. Thanks.</p> : null}
       </div>
-      {showStats ? (
+      {publicStats && showStats ? (
         <div className="reveal-stats">
           <StatsPanel />
         </div>

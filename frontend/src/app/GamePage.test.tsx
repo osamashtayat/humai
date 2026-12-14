@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { PUBLIC_STATS } from '../features/stats'
 import { statsStore } from '../features/stats/useStats'
 import { type MockTiming, type Scenario, gameHandler } from '../mocks/game'
 import { server } from '../mocks/node'
@@ -35,7 +36,8 @@ describe('landing', () => {
     expect(screen.getByText(DISCLOSURE)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms')
     expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy')
-    expect(await screen.findByText(/Players guess right/)).toBeInTheDocument()
+    if (PUBLIC_STATS) expect(await screen.findByText(/Players guess right/)).toBeInTheDocument()
+    else expect(screen.queryByText(/Players guess right|Loading stats/)).not.toBeInTheDocument()
   })
 
   it("won't search until the player confirms they're 18+ (D7)", async () => {
@@ -110,7 +112,8 @@ describe('chat (with the mock server)', () => {
     await user.click(screen.getByRole('button', { name: /^Human/ }))
     expect(await screen.findByRole('heading', { name: 'a human.' })).toBeInTheDocument()
     expect(screen.getByText('You guessed human. Right.')).toBeInTheDocument()
-    expect(screen.getByText('Players guess right 61% of the time.')).toBeInTheDocument()
+    if (PUBLIC_STATS) expect(screen.getByText('Players guess right 61% of the time.')).toBeInTheDocument()
+    else expect(screen.queryByText(/Players guess right/)).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Play again' }))
     expect(await screen.findByRole('textbox', { name: 'Message' })).toBeInTheDocument()
   })
