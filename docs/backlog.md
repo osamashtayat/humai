@@ -676,7 +676,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   reveal and no "See the numbers" panel; nothing calls /api/stats. Set true to bring them back (the fooled rate still
   waits for FE-09's threshold). GET /api/stats and the reveal's `globalAccuracy` are unchanged.
 
-### BE-27 — Owner's private stats page · `In review`
+### BE-27 — Owner's private stats page · `Done (PR #66)`
 - **Objective:** the owner can see how many people play, from a Mac or a phone, on a page nobody else can find
   (owner request, 2026-12-14: "anyone else gets 404").
 - **Deps:** BE-14, BE-19. **Modules:** `backend/internal/owner/` (new), `internal/analytics/counts.go`, `internal/config`,
