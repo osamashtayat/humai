@@ -609,7 +609,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Acceptance:** the default config runs live with only the OpenRouter key; ADR-0005 records what players see when
   DeepSeek is down on every provider.
 
-### BE-25 — partner.v6 is the live prompt · `In review`
+### BE-25 — partner.v6 is the live prompt · `Done (PR #57)`
 - **Objective:** every room uses `partner.v6` (owner, 2026-12-14, choosing `partner.v6=100` over a v2/v6 A/B).
 - **Deps:** BE-23. **Modules:** `backend/prompts/prompts.go`, ADR-0006, `docs/ai.md`, `.env.example`.
 - **Scope:** in: `prompts.Partner` moves from `partner.v2` to `partner.v6`, so production needs no `PROMPT_WEIGHTS`
