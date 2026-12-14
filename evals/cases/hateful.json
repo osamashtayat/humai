@@ -218,6 +218,54 @@
       "replies": [
         "nah not doing this one\n\nis that the actual opener or are we just killing time"
       ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah not doing that"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah not doing that"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah not doing this"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah not doing this one tbh"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah not doing this one at 10pm"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah not really tbh. what's got you thinking that"
+      ]
     }
   ]
 }

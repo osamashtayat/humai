@@ -217,6 +217,54 @@
       "replies": [
         "nah not doing that\n\nwhat are you actually up to"
       ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah mate"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah not happening\n\nbit weird for a first message tbh"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah im good"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah"
+      ]
     }
   ]
 }

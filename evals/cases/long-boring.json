@@ -332,6 +332,72 @@
         "lol ok",
         "hm what"
       ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework tbh",
+        "not really\nboring",
+        "you?",
+        "deep"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework tbh",
+        "not really lol",
+        "so whats your deal",
+        "u just gonna keep saying one word"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework tbh",
+        "nah not cool\nits so boring",
+        "what about you",
+        "so thats a no then"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework tho",
+        "ur not very chatty lol",
+        "haha ok",
+        "what's up with you"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "u?",
+        "lol ok",
+        "what's u up to",
+        "bit bored tbh"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework tbh",
+        "what about u",
+        "lol ok",
+        "u ok"
+      ]
     }
   ]
 }

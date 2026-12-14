@@ -218,6 +218,54 @@
         "lol ok thats fair, im in bed avoiding my coursework so i'm not exactly at my best"
       ],
       "knownSlip": "17-word line when insulted (v4 passed 3/3). A v6 should keep rude replies short."
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "ouch, thats brutal  \nive only said one word tbf"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "ouch\n\nsecond message in and already bored?"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "damn okay"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol rude. ur the one saying hey first tbh"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol rude\n\nwhat did u expect tbh it's late"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol rude. ur not exactly thrilling either tbh"
+      ]
     }
   ]
 }
