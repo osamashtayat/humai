@@ -33,7 +33,8 @@ shellcheck -x scripts/*.sh || status=1
 
 echo "== systemd units"
 out="$(systemd-analyze verify --man=no systemd/*.service systemd/*.timer 2>&1 |
-	grep -v -e 'is not executable: No such file or directory' -e 'Unit .* not found' || true)"
+	grep -e 'humai' -e '^systemd/' | grep -v -e 'is not executable: No such file or directory' -e 'Unit .* not found' || true)"
+# (Only our units count: the host's own units can print deprecation notices.)
 if [[ -n "$out" ]]; then
 	echo "$out" >&2
 	status=1
