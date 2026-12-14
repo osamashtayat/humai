@@ -179,6 +179,19 @@ func TestRunRejectsBadModels(t *testing.T) {
 	}
 }
 
+// Live with only the OpenRouter key is fine for the default model, but an Anthropic model in AI_MODELS needs its key.
+func TestRunNeedsTheKeyOfEveryModel(t *testing.T) {
+	env := map[string]string{
+		config.KeyAIProvider:       "live",
+		config.KeyOpenRouterAPIKey: "o",
+		config.KeyAIModels:         `[{"id":"h","provider":"anthropic","model":"claude-haiku-5-5","weight":1,"thinking":"disabled"}]`,
+	}
+	err := run(context.Background(), func(k string) string { return env[k] }, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), config.KeyAnthropicAPIKey) {
+		t.Fatalf("run = %v, want an error naming %s", err, config.KeyAnthropicAPIKey)
+	}
+}
+
 func TestRunRejectsBadPromptWeights(t *testing.T) {
 	err := run(context.Background(), func(k string) string {
 		if k == config.KeyPromptWeights {
@@ -247,7 +260,7 @@ func TestSIGTERM(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	if resp.StatusCode != 200 || !strings.Contains(string(body), "humai_draining 0") || !strings.Contains(string(body), "humai_connections_open 0") || !strings.Contains(string(body), "humai_analytics_dropped_total 0") || !strings.Contains(string(body), "go_goroutines ") ||
-		!strings.Contains(string(body), `humai_llm_calls_total{model="haiku-5.5"} 0`) {
+		!strings.Contains(string(body), `humai_llm_calls_total{model="deepseek-v4.1-flash"} 0`) {
 		t.Fatalf("/metrics = %d:\n%s", resp.StatusCode, body)
 	}
 	for _, path := range []string{"/metrics", "/debug/pprof/"} {

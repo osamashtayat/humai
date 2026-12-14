@@ -59,8 +59,9 @@ func TestLoad(t *testing.T) {
 		{name: "provider unknown", env: map[string]string{KeyAIProvider: "openai"}, wantErr: []string{KeyAIProvider}},
 		{name: "live with both keys", env: map[string]string{KeyAIProvider: "live", KeyAnthropicAPIKey: "a", KeyOpenRouterAPIKey: "o"},
 			check: func(t *testing.T, c Config) { eq(t, c.AIProvider, AIProviderLive) }},
-		{name: "live without keys", env: map[string]string{KeyAIProvider: "live"},
-			wantErr: []string{KeyAnthropicAPIKey, KeyOpenRouterAPIKey}},
+		{name: "live without keys", env: map[string]string{KeyAIProvider: "live"}, wantErr: []string{KeyOpenRouterAPIKey}},
+		{name: "live without the anthropic key", env: map[string]string{KeyAIProvider: "live", KeyOpenRouterAPIKey: "o"},
+			check: func(t *testing.T, c Config) { eq(t, c.AIProvider, AIProviderLive) }},
 		{name: "user caps", env: map[string]string{KeyMaxConcurrentUsers: "500", KeyMaxConnsPerIP: "5"},
 			check: func(t *testing.T, c Config) { eq(t, c.MaxConcurrentUsers, 500); eq(t, c.MaxConnsPerIP, 5) }},
 		{name: "user cap zero", env: map[string]string{KeyMaxConcurrentUsers: "0"}, wantErr: []string{KeyMaxConcurrentUsers}},
@@ -146,7 +147,7 @@ func TestLoad(t *testing.T) {
 
 func TestErrorsAndLogsHideSecrets(t *testing.T) {
 	const secret = "sk-very-secret"
-	_, err := Load(env(map[string]string{KeyAIProvider: "live", KeyAnthropicAPIKey: secret, KeyShutdownGrace: "bad"}))
+	_, err := Load(env(map[string]string{KeyAIProvider: "live", KeyOpenRouterAPIKey: secret, KeyShutdownGrace: "bad"}))
 	if err == nil || strings.Contains(err.Error(), secret) {
 		t.Fatalf("error must exist and not contain the key: %v", err)
 	}

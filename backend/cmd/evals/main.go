@@ -37,7 +37,7 @@ func main() {
 		root    = flag.String("root", "..", "repository root (evals/cases, .env)")
 		live    = flag.Bool("live", false, "call the models instead of replaying recordings (costs money unless -fake)")
 		useFake = flag.Bool("fake", false, "with -live: answer from ai/fake, no network, no keys")
-		models  = flag.String("model", "", "comma-separated model ids from AI_MODELS (default: replay all; live needs one or more)")
+		models  = flag.String("model", "", "comma-separated model ids from AI_MODELS (default: replay all; live: every model in AI_MODELS)")
 		prompt  = flag.String("prompt", "", "prompt version, e.g. partner.v2 (live default: the live version; replay default: all)")
 		only    = flag.String("cases", "", "comma-separated case ids (default all)")
 		repeats = flag.Int("repeats", 3, "live: runs per case and model")
@@ -79,9 +79,6 @@ func main() {
 		return
 	}
 
-	if *models == "" {
-		log.Fatal("-live needs -model <id>[,<id>]")
-	}
 	if *record && *useFake {
 		log.Fatal("-record with -fake would store canned replies as recordings")
 	}
@@ -105,6 +102,13 @@ func main() {
 	if err != nil {
 		log.Fatalf("AI_MODELS: %v", err)
 	}
+	if *models == "" { // every model the server would use (AI_MODELS, else the default: DeepSeek only, ADR-0005)
+		var ids []string
+		for _, m := range all {
+			ids = append(ids, m.ID)
+		}
+		*models = strings.Join(ids, ",")
+	}
 	providers := map[string]ai.Provider{}
 	if *useFake {
 		f := fake.New(fake.Options{Seed: 1, Median: 50 * time.Millisecond})
@@ -124,9 +128,9 @@ func main() {
 	source := fmt.Sprintf("evals -live %s", time.Now().UTC().Format("2006-01-02"))
 	var outs []Outcome
 	for _, m := range split(*models) {
-		spec, ok := findModel(all, m)
+		spec, ok := findModel(append(all, ai.HaikuModel()), m) // Haiku stays runnable for comparisons with old recordings
 		if !ok {
-			log.Fatalf("model %q is not in AI_MODELS (or the default list)", m)
+			log.Fatalf("model %q is not in AI_MODELS (or the default list, or haiku-5.5)", m)
 		}
 		if providers[spec.Provider] == nil {
 			log.Fatalf("model %q needs the %s key (env or %s)", m, spec.Provider, filepath.Join(*root, ".env"))
