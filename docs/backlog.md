@@ -736,7 +736,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   12k in 60 s, steady 6k with 50% AI, reconnect storm (30% drop at once), one model failing (fake 429s); reports p50/p99
   relay latency, errors, server metrics. Uses `AI_PROVIDER=fake` with the M0 latency distribution.
 
-### OPS-04 — Hosting and deploy · `In review (PR #48)`
+### OPS-04 — Hosting and deploy · `Done (PR #48)`
 - **Objective:** HUMAI running on the 8 GB VPS (D8), safely.
 - **Deps:** BE-11, BE-15, BE-18, FE-08. **Modules:** `deploy/`, `.github/workflows/`.
 - **Scope:** in: VPS setup (firewall, SSH keys only); TLS via Caddy (and Cloudflare in front if the owner wants, as
@@ -746,6 +746,9 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   server's env file; security headers for the SPA (Content-Security-Policy allowing only the site and its `wss:`
   origin, HSTS, `nosniff`, `frame-ancestors 'none'`); a deploy workflow the owner triggers.
 - **Acceptance:** `https://<domain>` plays a full round; a deploy doesn't cut a running round.
+- **Follow-up:** the owner chose to host HUMAI on Ithaca's existing server (2026-12-14). `setup-vps.sh --shared` and
+  docs/deploy.md → Shared server adapt the setup: Caddy on 2053 behind a Cloudflare Origin Rule, origin certificate,
+  the host's firewall and sshd left alone, CI user `humai-deploy`, `GOMEMLIMIT=3072MiB`.
 
 ### OPS-05 — Load test on the VPS · `Todo`
 - **Objective:** set real limits from measurements (ADR-0001 says the TLS spike wasn't measured).

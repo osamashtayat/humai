@@ -5,7 +5,10 @@
 #
 # Values come from /etc/caddy/humai.env (see deploy/caddy/caddy.env.example), read by the caddy service:
 #   HUMAI_DOMAIN       the public host name, e.g. [[DOMAIN]]
-#   ACME_EMAIL         address Let's Encrypt writes to about expiring certificates
+#   HUMAI_TLS          the `tls` directive's arguments: an email for Let's Encrypt (a VPS of HUMAI's own), or the
+#                      Cloudflare origin certificate and key files (a shared server, docs/deploy.md → Shared server)
+#   HUMAI_HTTPS_PORT   443, or the port a Cloudflare Origin Rule sends the domain to on a shared server (2053)
+#   HUMAI_HTTP_PORT    80, or 2052 on a shared server (only the HTTP→HTTPS redirect listens there)
 #   HUMAI_CDN_RANGES   Cloudflare's IPv4 and IPv6 ranges, space separated (deploy/scripts/cloudflare-ranges.sh)
 #   HUMAI_GEOBLOCK     ISO country codes joined by | that get the "not available" page (docs/legal/compliance-memo.md §6)
 #
@@ -13,7 +16,8 @@
 # the default log drops IP fields, request headers and the Go standard library's messages (which print "from <ip>").
 # Don't add a `log` directive to the site without the same filter.
 {
-	email {$ACME_EMAIL}
+	https_port {$HUMAI_HTTPS_PORT:443}
+	http_port {$HUMAI_HTTP_PORT:80}
 
 	servers {
 		# Believe X-Forwarded-For only from Cloudflare; Caddy then appends Cloudflare's address and the Go server picks the
@@ -69,6 +73,8 @@
 }
 
 {$HUMAI_DOMAIN} {
+	tls {$HUMAI_TLS}
+
 	# Only Cloudflare may talk to the origin: anyone else could forge the country and forwarding headers below.
 	# The firewall (setup-vps.sh) blocks other sources too; this is the second lock.
 	@not_cdn not remote_ip {$HUMAI_CDN_RANGES}

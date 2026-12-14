@@ -14,7 +14,7 @@ player ──TLS──▶ Cloudflare (proxied DNS, geoblock headers) ──TLS�
                                                        Go server admin listener 127.0.0.1:9090 (/metrics, pprof), never public
 ```
 
-- **One 8 GB VPS** (D8), Ubuntu 24.04 or Debian 12. The Go server is a static binary run by systemd
+- **One 8 GB VPS** (D8), Ubuntu 24.04+ or Debian 12: a VPS of its own, or the one Ithaca already uses (see Shared server). The Go server is a static binary run by systemd
   ([humai.service](../deploy/systemd/humai.service)) as the unprivileged `humai` user, with `GOMEMLIMIT=5600MiB`,
   `TimeoutStopSec=180` (longer than the 150 s drain) and a hardened sandbox. No containers and no registry.
 - **Caddy** ([Caddyfile](../deploy/caddy/Caddyfile)) gets the certificate from Let's Encrypt, serves the SPA from the same
@@ -77,7 +77,7 @@ with status 451 on every path, including `/ws` and `/api`, so no game can start.
    It installs Caddy, creates the `humai` and `deploy` users, turns SSH passwords off, sets the firewall (it resets any
    existing ufw rules) and installs the units and scripts. Re-running it is safe; it never overwrites the env files.
 5. **Fill in the env files** (`sudoedit`):
-   - `/etc/caddy/humai.env`: `HUMAI_DOMAIN`, `ACME_EMAIL`, `HUMAI_GEOBLOCK` after the pre-launch check. Then
+   - `/etc/caddy/humai.env`: `HUMAI_DOMAIN`, `HUMAI_TLS` (your email, for Let's Encrypt), `HUMAI_GEOBLOCK` after the pre-launch check. Then
      `systemctl restart caddy`.
    - `/etc/humai/humai.env`: `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `REPORTS_PUBLIC_KEY` (from
      `go run ./cmd/reports keygen` on the reviewer's machine; the private key never goes on the server).
@@ -89,6 +89,40 @@ with status 451 on every path, including `/ws` and `/api`, so no game can start.
    `DEPLOY_SSH_KEY` (the private key) and `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan -t ed25519 [[SERVER_ADDRESS]]`, compared with
    the fingerprint the VPS console shows), and variable `DEPLOY_HOST` = `[[SERVER_ADDRESS]]`.
 8. **First deploy:** Actions → Deploy → Run workflow on `main`. Then open `https://[[DOMAIN]]` and play a round.
+
+## Shared server (Ithaca's VPS)
+
+HUMAI can run on the server Ithaca already uses (checked 2026-12-14: Ubuntu 26.04, 2 vCPU, 7.7 GB RAM with about 1 GB in
+use, 93 GB free disk). Ithaca's API container already owns port 443 with a Cloudflare origin certificate, and its
+firewall rules must survive, so the setup differs from a fresh VPS in five ways. `setup-vps.sh --shared` does the
+server side:
+
+| | Fresh VPS | Shared server |
+|---|---|---|
+| Caddy's ports | 443 and 80 | 2053 and 2052 (`HUMAI_HTTPS_PORT`, `HUMAI_HTTP_PORT`); Cloudflare still serves 443 to players |
+| Certificate | Let's Encrypt (`HUMAI_TLS=<email>`) | Cloudflare origin certificate (`HUMAI_TLS=<pem> <key>`), no port 80 needed |
+| Firewall | ufw reset, then SSH and Cloudflare only | the host's rules kept; only HUMAI's `humai-cloudflare` rules are replaced (ufw must already be on) |
+| SSH and CI user | sshd hardened; CI user `deploy` | sshd left alone; CI user `humai-deploy` (Ithaca already has `deploy`) |
+| Memory | `GOMEMLIMIT=5600MiB` | `GOMEMLIMIT=3072MiB` in `humai.env`, plus a 2 GB swap file if the host has none |
+
+`ufw logging off` is host-wide, so it also stops ufw logging Ithaca's blocked traffic. HUMAI needs it (no IPs in logs).
+
+Differences from the first-setup steps above:
+
+- **Step 1:** nothing to buy but the domain.
+- **Step 2, Cloudflare:** everything as above, plus:
+  - SSL/TLS → Origin Server → **Create certificate** for `[[DOMAIN]]` and `*.[[DOMAIN]]`. Save the two files on the
+    server as `/etc/caddy/humai/origin.pem` and `/etc/caddy/humai/origin.key` (`install -m 0640 -o root -g caddy`).
+  - Rules → **Origin Rules** → create a rule: hostname equals `[[DOMAIN]]` → destination port **2053**.
+- **Step 4:** `setup-vps.sh --shared /root/humai_deploy.pub`. It needs root, so you run it; the `ithaca` account has no
+  passwordless sudo.
+- **Step 5:** in `/etc/caddy/humai.env` set
+  `HUMAI_TLS=/etc/caddy/humai/origin.pem /etc/caddy/humai/origin.key`.
+- **Step 7:** also set the GitHub variable `DEPLOY_USER` = `humai-deploy`.
+- **Rollback and SSH tunnels** below use `humai-deploy@` instead of `deploy@`.
+
+Two vCPU instead of four is enough at launch: a round spends most of its time waiting on the model. OPS-05's load test
+should run against this server, with Ithaca running, before launch.
 
 ## Deploy
 
