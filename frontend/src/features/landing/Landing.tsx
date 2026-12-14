@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { errorMessages } from '../../shared/protocol/messages'
+import { DISCLOSURE } from '../../shared/ui/disclosure'
 import { Notice } from '../../shared/ui/Notice'
 import { Wordmark } from '../../shared/ui/Wordmark'
 import { StatsTeaser } from '../stats'
@@ -39,7 +40,7 @@ export function Landing({ onFind, ageConfirmed, onAgeConfirmedChange, notice, on
       <h1 className="headline">
         Two minutes. One stranger. <em>Human or AI?</em>
       </h1>
-      <p className="disclosure">Your partner may be a person or an AI. Chats are in English.</p>
+      <p className="disclosure">{DISCLOSURE}</p>
       <StatsTeaser />
       <div className="screen-footer">
         <label className="age-check">
@@ -53,7 +54,8 @@ export function Landing({ onFind, ageConfirmed, onAgeConfirmedChange, notice, on
               if (e.target.checked) setAskedForAge(false)
             }}
           />
-          I'm 18 or older
+          I'm 18 or older, and I accept the Terms and Privacy Notice, including that my partner may be an AI that
+          says it's human.
         </label>
         {askedForAge && !ageConfirmed ? (
           <p id={ageHintId} className="small age-hint" role="alert">
@@ -64,7 +66,6 @@ export function Landing({ onFind, ageConfirmed, onAgeConfirmedChange, notice, on
           Find my session
         </button>
         <nav className="legal small" aria-label="Legal">
-          {/* Placeholders until FE-07 writes the pages. */}
           <a href="/terms">Terms</a>
           <a href="/privacy">Privacy</a>
         </nav>

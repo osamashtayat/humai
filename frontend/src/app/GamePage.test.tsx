@@ -6,6 +6,7 @@ import { type MockTiming, type Scenario, gameHandler } from '../mocks/game'
 import { server } from '../mocks/node'
 import { statsHandler } from '../mocks/stats'
 import { errorMessages } from '../shared/protocol/messages'
+import { DISCLOSURE } from '../shared/ui/disclosure'
 import { GamePage } from './GamePage'
 
 const fast: MockTiming = { matchDelayMs: 40, roundMs: 5_000, earliestGuessMs: 0, voteMs: 2_000, replyDelayMs: 30 }
@@ -31,7 +32,7 @@ describe('landing', () => {
   it('shows the pitch, the AI disclosure, the English note, the stats teaser and the legal links', async () => {
     renderGame()
     expect(screen.getByRole('heading', { name: /Two minutes\. One stranger\. Human or AI\?/ })).toBeInTheDocument()
-    expect(screen.getByText('Your partner may be a person or an AI. Chats are in English.')).toBeInTheDocument()
+    expect(screen.getByText(DISCLOSURE)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms')
     expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy')
     expect(await screen.findByText(/fooled players/)).toBeInTheDocument()
@@ -42,10 +43,10 @@ describe('landing', () => {
     renderGame()
     await user.click(screen.getByRole('button', { name: 'Find my session' }))
     expect(screen.getByRole('alert')).toHaveTextContent(errorMessages['age.not_confirmed'])
-    expect(screen.getByRole('checkbox', { name: "I'm 18 or older" })).toHaveFocus()
+    expect(screen.getByRole('checkbox', { name: /^I'm 18 or older/ })).toHaveFocus()
     expect(screen.queryByText(/Looking for/)).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('checkbox', { name: "I'm 18 or older" }))
+    await user.click(screen.getByRole('checkbox', { name: /^I'm 18 or older/ }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Find my session' }))
     expect(screen.getByRole('heading', { name: 'Looking for someone.' })).toBeInTheDocument()
@@ -56,7 +57,7 @@ describe('searching', () => {
   it('has no progress bar or estimate, and cancel returns to the landing page with the ticket dropped', async () => {
     const user = userEvent.setup()
     renderGame('human', { ...fast, matchDelayMs: 150 })
-    await user.click(screen.getByRole('checkbox', { name: "I'm 18 or older" }))
+    await user.click(screen.getByRole('checkbox', { name: /^I'm 18 or older/ }))
     await user.click(screen.getByRole('button', { name: 'Find my session' }))
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     expect(screen.queryByText(/\d+\s*(s|sec|seconds|min)/)).not.toBeInTheDocument()
@@ -64,7 +65,7 @@ describe('searching', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.getByRole('button', { name: 'Find my session' })).toBeInTheDocument()
     // The age answer survives the trip back.
-    expect(screen.getByRole('checkbox', { name: "I'm 18 or older" })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /^I'm 18 or older/ })).toBeChecked()
 
     // The mock server dropped the ticket: no match arrives after the delay.
     await act(() => new Promise((r) => setTimeout(r, 300)))
@@ -74,7 +75,7 @@ describe('searching', () => {
   it('moves on to the round when a partner is found', async () => {
     const user = userEvent.setup()
     renderGame()
-    await user.click(screen.getByRole('checkbox', { name: "I'm 18 or older" }))
+    await user.click(screen.getByRole('checkbox', { name: /^I'm 18 or older/ }))
     await user.click(screen.getByRole('button', { name: 'Find my session' }))
     await waitFor(() => expect(screen.queryByText(/Looking for/)).not.toBeInTheDocument())
   })
@@ -83,7 +84,7 @@ describe('searching', () => {
 async function startChat(scenario: Scenario, timing: MockTiming = fast) {
   const user = userEvent.setup()
   renderGame(scenario, timing)
-  await user.click(screen.getByRole('checkbox', { name: "I'm 18 or older" }))
+  await user.click(screen.getByRole('checkbox', { name: /^I'm 18 or older/ }))
   await user.click(screen.getByRole('button', { name: 'Find my session' }))
   await screen.findByRole('textbox', { name: 'Message' })
   return user
@@ -162,7 +163,7 @@ describe('errors (with the mock server)', () => {
   it('a busy server shows the busy screen with its wait', async () => {
     const user = userEvent.setup()
     renderGame('busy')
-    await user.click(screen.getByRole('checkbox', { name: "I'm 18 or older" }))
+    await user.click(screen.getByRole('checkbox', { name: /^I'm 18 or older/ }))
     await user.click(screen.getByRole('button', { name: 'Find my session' }))
     expect(await screen.findByRole('heading', { name: 'Too busy right now.' })).toBeInTheDocument()
     expect(screen.getByRole('timer')).toHaveTextContent('0:10')
