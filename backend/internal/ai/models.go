@@ -38,16 +38,22 @@ const (
 	ProviderOpenRouter = "openrouter"
 )
 
-// DefaultModels is the launch mix (D4, ADR-0001): DeepSeek V4.1 Flash through OpenRouter pinned to DeepInfra fp8
-// with Fireworks as the fallback, 55%; Claude Haiku 5.5 direct, 45%. Prices checked 2026-12-13.
+// DefaultModels is the launch model (ADR-0005, which revises D4): DeepSeek V4.1 Flash through OpenRouter, pinned to
+// DeepInfra fp8 with Fireworks as the fallback provider. Haiku 5.5 is no longer a default; HaikuModel keeps its
+// settings for an AI_MODELS that wants it back.
 func DefaultModels() []ModelSpec {
 	return []ModelSpec{
-		{ID: "deepseek-v4.1-flash", Provider: ProviderOpenRouter, Model: "deepseek/deepseek-v4.1-flash", Weight: 55,
+		{ID: "deepseek-v4.1-flash", Provider: ProviderOpenRouter, Model: "deepseek/deepseek-v4.1-flash", Weight: 100,
 			ReasoningEffort: "none", ProviderOrder: []string{"deepinfra/fp8", "fireworks"}, AllowFallbacks: true,
 			DataCollection: "deny", ZDR: true}, // zdr checked live 2026-12-13 (docs/ai.md)
-		{ID: "haiku-5.5", Provider: ProviderAnthropic, Model: "claude-haiku-5-5", Weight: 45, Thinking: "disabled",
-			InPerM: 0.10, OutPerM: 0.50, CacheReadPerM: 0.01, CacheWritePerM: 0.125},
 	}
+}
+
+// HaikuModel is Claude Haiku 5.5 direct with the settings ADR-0001 requires, prices checked 2026-12-13. It was 45%
+// of the launch mix until ADR-0005; it stays for evals of older recordings and for AI_MODELS.
+func HaikuModel() ModelSpec {
+	return ModelSpec{ID: "haiku-5.5", Provider: ProviderAnthropic, Model: "claude-haiku-5-5", Weight: 45,
+		Thinking: "disabled", InPerM: 0.10, OutPerM: 0.50, CacheReadPerM: 0.01, CacheWritePerM: 0.125}
 }
 
 // ParseModels reads AI_MODELS. Empty means DefaultModels. Every model is checked for the settings ADR-0001

@@ -42,6 +42,7 @@ flowchart LR
   BE10 & BE08 --> BE12[BE-12 evals] --> BE13[BE-13 prompt v3] --> P05[P-05 blind playtest]
   BE13 --> BE22[BE-22 prompt v5]
   BE22 --> BE23[BE-23 prompt v6]
+  BE23 --> BE24[BE-24 DeepSeek only]
   BE05 --> BE14[BE-14 analytics] --> BE15[BE-15 stats endpoint]
   BE05 --> BE16[BE-16 moderation]
   BE03 --> BE17[BE-17 rate limits + blocks]
@@ -72,7 +73,7 @@ the frontend checks the screen against the real server and fixes gaps in its nex
 
 | Lane | Order | Notes |
 |---|---|---|
-| Backend | BE-01 → BE-02 → BE-03 → BE-04 → BE-05 → BE-07 → BE-06 → BE-08 → BE-10 → BE-09 → BE-11 → BE-12 → BE-13 → BE-14 → BE-15 → BE-16 → BE-17 → BE-18 → BE-19 → BE-20 → BE-21 → BE-22 → BE-23 | BE-08, BE-10 and BE-19 need only BE-02 and may be pulled earlier by a second backend agent. BE-07 before BE-06 so the whole loop runs end to end early. |
+| Backend | BE-01 → BE-02 → BE-03 → BE-04 → BE-05 → BE-07 → BE-06 → BE-08 → BE-10 → BE-09 → BE-11 → BE-12 → BE-13 → BE-14 → BE-15 → BE-16 → BE-17 → BE-18 → BE-19 → BE-20 → BE-21 → BE-22 → BE-23 → BE-24 | BE-08, BE-10 and BE-19 need only BE-02 and may be pulled earlier by a second backend agent. BE-07 before BE-06 so the whole loop runs end to end early. |
 | Frontend | FE-00 → FE-01 → FE-02 → FE-03 → FE-04 → FE-06 → FE-05 → FE-07 → FE-08 | FE-00 can start before BE-01 merges; FE-05 needs only the stats shape from BE-01. |
 | Ops | OPS-02 any time after OPS-01 · OPS-08, then OPS-09 and OPS-10 (guardrails, any time) · OPS-11 once FE-02, FE-03 and FE-06 are done · OPS-03 once BE-07 and FE-04 are done · OPS-04 → OPS-05 → OPS-06 → OPS-07 at the end | OPS-04 may start once the server runs end to end (after BE-11). OPS-09 merges after the open backend PRs and fixes or marks what it flags in the same PR. |
 | Owner | P-01, P-02, P-03, P-04, P-05 | Start early: P-01–P-03 gate FE-07, FE-08 and launch; P-04 can wait for launch data; P-05 runs once BE-11, BE-13 and FE-04 are ready. |
@@ -576,7 +577,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   that", "why would a bot be in bed…"), so quotable example lines are the tell, not "lol" itself. Not given weight;
   a v6 follows.
 
-### BE-23 — Prompt v6: no stock answers · `In review (PR #53)`
+### BE-23 — Prompt v6: no stock answers · `Done (PR #53)`
 - **Objective:** the bot must not give the same answer to the same probe every time. v4 and v5 recordings show both
   models copying every reply line quoted in the prompt word for word ("lol are you", "why does everyone ask me that",
   "nah not doing this", "im a sagittarius", "no clue lol", "heyy"), which anyone who plays twice notices.
@@ -594,6 +595,18 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   "lol" 41% (v5 30%, v4 46%), repeats 17% (29%), stock 18 of 29 (19). Quoted lines no longer come back. Haiku's "lol"
   and DeepSeek's "nah" are the models' own habits, which a fixed prompt can't vary between rooms; per-room habits in
   the persona are the next step.
+
+### BE-24 — DeepSeek only · `In review (PR #56)`
+- **Objective:** drop Claude Haiku 5.5 from the launch mix (owner, 2026-12-14). Haiku kept its "lol" habit whatever
+  the prompt said (41% of v6 openers, DeepSeek 1%) and made most of the recorded slips.
+- **Deps:** BE-23. **Modules:** `backend/internal/ai/models.go`, `internal/config`, `cmd/server`, `cmd/evals`,
+  `docs/ai.md`, `docs/plan.md` (D4), ADR-0005, the env examples.
+- **Scope:** in: `ai.DefaultModels()` is DeepSeek V4.1 Flash alone (DeepInfra fp8, then Fireworks, through
+  OpenRouter); live needs only `OPENROUTER_API_KEY`, and an Anthropic model in `AI_MODELS` fails startup without its
+  key; `ai.HaikuModel()` keeps Haiku's settings; `cmd/evals -live` defaults to every model in `AI_MODELS`, and
+  `-model haiku-5.5` still works. Out: removing the Anthropic adapter; stopping AI rounds while no model is healthy.
+- **Acceptance:** the default config runs live with only the OpenRouter key; ADR-0005 records what players see when
+  DeepSeek is down on every provider.
 
 ---
 

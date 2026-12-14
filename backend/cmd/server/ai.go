@@ -28,6 +28,12 @@ func newRouter(cfg config.Config, onSpend func(usd float64), logger *slog.Logger
 		httpClient := &http.Client{Transport: &http.Transport{
 			MaxIdleConnsPerHost: 64, IdleConnTimeout: 90 * time.Second, ForceAttemptHTTP2: true,
 		}}
+		keys := map[string]string{ai.ProviderAnthropic: cfg.AnthropicAPIKey, ai.ProviderOpenRouter: cfg.OpenRouterAPIKey}
+		for _, m := range models {
+			if keys[m.Provider] == "" {
+				return nil, fmt.Errorf("config: %s: model %q needs %s", config.KeyAIModels, m.ID, keyName(m.Provider))
+			}
+		}
 		providers[ai.ProviderAnthropic] = anthropic.New(cfg.AnthropicAPIKey, "", httpClient)
 		providers[ai.ProviderOpenRouter] = openaicompat.New(cfg.OpenRouterAPIKey, "", httpClient)
 	default:
@@ -40,6 +46,14 @@ func newRouter(cfg config.Config, onSpend func(usd float64), logger *slog.Logger
 		return nil, fmt.Errorf("config: %s: %w", config.KeyAIModels, err)
 	}
 	return r, nil
+}
+
+// keyName is the environment key a provider's API key comes from.
+func keyName(provider string) string {
+	if provider == ai.ProviderAnthropic {
+		return config.KeyAnthropicAPIKey
+	}
+	return config.KeyOpenRouterAPIKey
 }
 
 // registerAIMetrics exposes the router's per-model counters.

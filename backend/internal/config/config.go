@@ -218,10 +218,8 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 	if cfg.AIProvider == AIProviderLive {
-		// D3: Haiku goes to Anthropic direct, DeepSeek through OpenRouter, so live needs both.
-		if cfg.AnthropicAPIKey == "" {
-			bad(KeyAnthropicAPIKey, "required when %s=live", KeyAIProvider)
-		}
+		// The default model goes through OpenRouter (ADR-0005). ANTHROPIC_API_KEY is needed only when AI_MODELS
+		// lists an Anthropic model; cmd/server checks that, because config may not import ai.
 		if cfg.OpenRouterAPIKey == "" {
 			bad(KeyOpenRouterAPIKey, "required when %s=live", KeyAIProvider)
 		}

@@ -6,10 +6,14 @@ notice (P-02) is written from this page, so keep it current when `AI_MODELS` or 
 ## The router
 
 - **Models** come from `AI_MODELS` (a JSON array of `ai.ModelSpec`) or, when it is empty, `ai.DefaultModels()`:
-  DeepSeek V4.1 Flash through OpenRouter at weight 55, Claude Haiku 5.5 direct from Anthropic at 45 (D3, D4).
+  DeepSeek V4.1 Flash alone, through OpenRouter (ADR-0005, which replaced D4's DeepSeek 55 / Haiku 45 mix). Haiku 5.5
+  direct from Anthropic (`ai.HaikuModel()`) can come back through `AI_MODELS`; `ANTHROPIC_API_KEY` is then required.
   Startup fails, naming `AI_MODELS`, if the JSON doesn't parse or a model breaks an ADR-0001 rule: Anthropic models
   must say `"thinking": "disabled"`, OpenRouter models `"reasoningEffort": "none"` and `"dataCollection": "deny"`.
 - **One model per room**, picked by weight among models whose breaker is closed (`Router.Pick`). The room keeps it.
+- **With only DeepSeek** there is no other model to fail over to; provider failover happens inside OpenRouter
+  (DeepInfra, then Fireworks, then any other zero-retention provider). See ADR-0005 for what players see when it's
+  all down.
 - **Each call** has a 2.5 s timeout. On 429, 5xx, a timeout, a refusal or invalid output (no usable line), the router
   tries **once** on another healthy model and the reply says `FailedOver`. A 4xx that is our fault (`ErrBadRequest`)
   doesn't fail over and doesn't count against the model. A cancelled caller context counts as neither. Each attempt
@@ -44,7 +48,7 @@ Golden tests in each adapter package pin these bodies.
 
 Checked 2026-12-13 from each provider's own documentation. Re-check before launch and whenever the model list changes.
 
-- **Anthropic (Claude Haiku 5.5).** API inputs and outputs are deleted from Anthropic's backend within 30 days. Inputs
+- **Anthropic (Claude Haiku 5.5, not used by default since ADR-0005).** API inputs and outputs are deleted from Anthropic's backend within 30 days. Inputs
   and outputs that its trust and safety systems flag can be kept for up to 2 years, and classifier scores for up to
   7 years. Zero data retention needs a separate agreement with Anthropic, which we don't have.
   Source: [privacy.claude.com, "How long do you store commercial API data"](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-commercial-api-data).
@@ -95,8 +99,8 @@ live fooled rate per model and prompt version (BE-15); evals catch regressions a
 go run ./cmd/evals                                              # replay, all prompts and models (CI)
 go run ./cmd/evals -prompt partner.v3 -model haiku-5.5          # replay a subset
 go run ./cmd/evals -live -fake -model haiku-5.5                 # live path against ai/fake (CI)
-go run ./cmd/evals -live -model haiku-5.5,deepseek-v4.1-flash   # live, both models (needs keys; costs money)
-go run ./cmd/evals -live -model haiku-5.5,deepseek-v4.1-flash -prompt partner.v2 -record
+go run ./cmd/evals -live -prompt partner.v6 -record              # live on every model in AI_MODELS: DeepSeek by default (costs money)
+go run ./cmd/evals -live -model haiku-5.5 -prompt partner.v6     # Haiku too, for comparison (needs ANTHROPIC_API_KEY)
 go run ./cmd/evals -compare partner.v2,partner.v3                # per case and model; exits 1 if v3 is worse or unrecorded
 ```
 
@@ -104,15 +108,15 @@ go run ./cmd/evals -compare partner.v2,partner.v3                # per case and 
 once per room by weight (`prompts.Pick`), recorded as `prompt_version`. Empty means `prompts.Partner` everywhere. A
 version gets weight only after `-compare` shows it at least as good on every case (ADR-0004).
 
-Cost: 33 cases with follow-ups make 39 calls per run, so the default 3 repeats is 117 calls per model. At M0's prices
-(Haiku about $0.00006 a call, DeepSeek about $0.00003) one prompt version on both models costs under $0.01.
+Cost: 33 cases with follow-ups make 39 calls per run, so the default 3 repeats is 117 calls per model. DeepSeek
+costs about $0.00002 a call (measured on the v6 run), so a DeepSeek-only run is about $0.003; Haiku about doubles it.
 
 ## Open questions
 
 - **Live check, 2026-12-13 (run by Osama, cost $0.000005):** `deepseek/deepseek-v4.1-flash` with `data_collection:
   "deny"`, `zdr: true`, provider order `deepinfra/fp8` then `fireworks` and no fallbacks answered, served by DeepInfra.
   So `zdr: true` is on by default. Fireworks wasn't exercised because DeepInfra answered first, so whether Fireworks
-  serves under `zdr: true` is still unverified. If it doesn't, OpenRouter skips it, and with DeepInfra down the router
-  fails over to Haiku.
+  serves under `zdr: true` is still unverified. If it doesn't, OpenRouter skips it, and with DeepInfra down
+  OpenRouter tries other zero-retention providers; with none left, the call fails (ADR-0005: no second model).
 - The OpenRouter docs don't say whether a provider named in `order` that collects data is skipped under
   `data_collection: "deny"`. Both providers we name say they don't store prompts, so this doesn't matter today.

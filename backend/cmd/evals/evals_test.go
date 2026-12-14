@@ -140,7 +140,7 @@ func TestLiveRecordReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := fake.New(fake.Options{Median: time.Millisecond, Replies: []string{"lol no\nwhy", "as an ai i cant say"}, Seed: 7})
-	spec := ai.DefaultModels()[1]
+	spec := ai.HaikuModel()
 	router, err := ai.NewRouter(ai.RouterOptions{Models: []ai.ModelSpec{spec},
 		Providers: map[string]ai.Provider{spec.Provider: f}})
 	if err != nil {

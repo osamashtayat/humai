@@ -44,7 +44,7 @@ func TestGroupedAndValidate(t *testing.T) {
 
 func TestParseModels(t *testing.T) {
 	ms, err := ParseModels("")
-	if err != nil || len(ms) != 2 || ms[0].Weight != 55 || ms[1].Weight != 45 {
+	if err != nil || len(ms) != 1 || ms[0].ID != "deepseek-v4.1-flash" || ms[0].Provider != ProviderOpenRouter {
 		t.Fatalf("defaults: %+v %v", ms, err)
 	}
 	ok := `[{"id":"h","provider":"anthropic","model":"claude-haiku-5-5","weight":1,"thinking":"disabled"}]`
@@ -303,6 +303,12 @@ func TestNoHealthyModel(t *testing.T) {
 func TestValidateNeedsStaticPrompt(t *testing.T) {
 	if err := (Request{History: []Turn{{Player, "hi"}}}).Validate(); !errors.Is(err, ErrBadRequest) {
 		t.Fatalf("err = %v, want ErrBadRequest", err)
+	}
+}
+
+func TestHaikuModelIsValid(t *testing.T) {
+	if err := ValidateModels([]ModelSpec{HaikuModel()}); err != nil {
+		t.Fatal(err)
 	}
 }
 
