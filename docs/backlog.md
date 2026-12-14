@@ -596,7 +596,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   and DeepSeek's "nah" are the models' own habits, which a fixed prompt can't vary between rooms; per-room habits in
   the persona are the next step.
 
-### BE-24 — DeepSeek only · `In review`
+### BE-24 — DeepSeek only · `In review (PR #56)`
 - **Objective:** drop Claude Haiku 5.5 from the launch mix (owner, 2026-12-14). Haiku kept its "lol" habit whatever
   the prompt said (41% of v6 openers, DeepSeek 1%) and made most of the recorded slips.
 - **Deps:** BE-23. **Modules:** `backend/internal/ai/models.go`, `internal/config`, `cmd/server`, `cmd/evals`,
