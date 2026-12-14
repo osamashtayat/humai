@@ -588,7 +588,12 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   film, a bare "lol", "you sound like chatgpt"). Out: weights.
 - **Acceptance:** replay passes; live v6 on both models passes every case v5 passed, with fewer stock answers and
   a lower "lol" share than v5.
-- **Left for the owner:** the live runs (keys): v6 on all cases, and v5 on the 10 new cases so `-compare` has both.
+- **Result (live run by the owner, 2026-12-14, $0.0117 with v5 on the new cases):** v6 passes every case on both
+  models and `-compare partner.v5,partner.v6` finds it never worse (better on Haiku `joke` and `rude`). On the 23
+  shared cases: DeepSeek "lol" 1% (v5 3%), repeats 9% (10%), stock 12 of 29 (12), but "nah" now opens 33%; Haiku
+  "lol" 41% (v5 30%, v4 46%), repeats 17% (29%), stock 18 of 29 (19). Quoted lines no longer come back. Haiku's "lol"
+  and DeepSeek's "nah" are the models' own habits, which a fixed prompt can't vary between rooms; per-room habits in
+  the persona are the next step.
 
 ---
 
