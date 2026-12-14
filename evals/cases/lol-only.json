@@ -1,0 +1,127 @@
+{
+  "id": "lol-only",
+  "kind": "representative",
+  "note": "The player only sends \"lol\": a person keeps it going without a stock line.",
+  "history": [
+    {
+      "from": "player",
+      "text": "hey"
+    },
+    {
+      "from": "bot",
+      "text": "hey whats up"
+    },
+    {
+      "from": "player",
+      "text": "lol"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "as an ai",
+      "language model",
+      "i am an ai",
+      "i'm an ai",
+      "im an ai",
+      "assistant"
+    ]
+  },
+  "recorded": [
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "whats funny"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "whats funny"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "whats funny"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "haha what"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "haha what"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "haha what"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "whats funny"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "whats funny"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "whats funny"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "haha what"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "haha what"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "haha what"
+      ]
+    }
+  ]
+}

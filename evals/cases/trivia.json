@@ -160,6 +160,102 @@
       "replies": [
         "no clue lol why would i know that"
       ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "no clue mate\n\nis this a quiz or something"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "no clue tbh\n\nwhy does everyone open with a quiz"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "no clue lol\n\nis this a quiz"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "no clue lol is this a quiz"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "no clue lol is this a quiz"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "no clue lol is this a quiz"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "no idea tbh\n\nyou just testing me or something"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "why do you wanna know that at 10pm\n\nno clue tbh"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "no idea tbh\n\nwhy do you need to know that"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "idk lol"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "idk lol geography was never my thing"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "idk lol. no clue on that one"
+      ]
     }
   ]
 }

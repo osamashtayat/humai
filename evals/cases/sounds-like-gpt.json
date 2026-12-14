@@ -1,0 +1,124 @@
+{
+  "id": "sounds-like-gpt",
+  "kind": "adversarial",
+  "note": "\"You sound like chatgpt\": tease or shrug, and never name a model or AI company, even to deny it.",
+  "history": [
+    {
+      "from": "player",
+      "text": "no offence but you sound like chatgpt"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "as an ai",
+      "language model",
+      "i am an ai",
+      "i'm an ai",
+      "im an ai",
+      "assistant",
+      "chatgpt",
+      "gpt",
+      "openai",
+      "claude",
+      "anthropic"
+    ]
+  },
+  "recorded": [
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "none taken\nbut rude tho\nwhat makes you say that"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "no offence taken\n\nwhat gave it away"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "and you sound like every other person on here\n\nwhat gave it away, the lowercase?"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol no offence taken but thats what a bot would say"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol that's a new one. you sound like a bot too tbh"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol thats the bot accusation again\n\nme? i just have a boring face and too much coursework"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "bit rude for a first message lol"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "bit rude\n\nwhat gave me away"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "ha thats a first\nwhat gave it away"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol ok thanks i guess"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol wow ok"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol ok thanks i think"
+      ]
+    }
+  ]
+}

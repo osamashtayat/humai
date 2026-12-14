@@ -231,8 +231,22 @@ func TestVariety(t *testing.T) {
 	}
 	var b strings.Builder
 	Variety(&b, outs)
-	want := "| partner.v4 | m | 4 | 75% | lol 75% | 25% |"
-	if !strings.Contains(b.String(), want) {
-		t.Errorf("Variety =\n%s\nwant a row %q", b.String(), want)
+	want := "| partner.v4 | m | 4 | 75% | lol 75% | 25% | 0 of 1 |"
+	if !strings.Contains(b.String(), want) || strings.Contains(b.String(), "Stock answers") {
+		t.Errorf("Variety =\n%s\nwant a row %q and no stock answers", b.String(), want)
+	}
+
+	// Two of three runs start with the same three words: a stock answer.
+	stock := []Outcome{
+		{Case: c, Prompt: "partner.v6", Model: "m", Replies: []string{"why does everyone ask me that"}},
+		{Case: c, Prompt: "partner.v6", Model: "m", Replies: []string{"Why does everyone open with that?"}},
+		{Case: c, Prompt: "partner.v6", Model: "m", Replies: []string{"no??"}},
+	}
+	b.Reset()
+	Variety(&b, stock)
+	for _, want := range []string{"| 1 of 1 |", "- partner.v6 / m / bot step 0: `why does everyone…` in 2 of 3"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("Variety =\n%s\nwant %q", b.String(), want)
+		}
 	}
 }

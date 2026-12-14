@@ -1,0 +1,71 @@
+/* Terms and privacy pages (FE-07): plain reading pages in the Ink & Paper style. */
+.legal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.legal-header a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.legal-header nav a {
+  padding: 0 var(--space-2);
+  color: var(--muted);
+  text-decoration: underline;
+}
+
+.legal-text {
+  max-width: 68ch;
+  line-height: 1.55;
+}
+
+.legal-text h2 {
+  font: 28px/1.1 var(--font-display);
+  margin: var(--space-7) 0 var(--space-3);
+}
+
+.legal-text h3 {
+  font-size: 16px;
+  margin: var(--space-5) 0 var(--space-2);
+}
+
+.legal-text ul {
+  padding-left: var(--space-5);
+}
+
+.legal-text li + li {
+  margin-top: var(--space-2);
+}
+
+.legal-text a {
+  color: inherit;
+}
+
+.legal-lead {
+  border-top: var(--rule);
+  border-bottom: var(--rule);
+  padding: var(--space-3) 0;
+  font-weight: 600;
+}
+
+.legal-meta {
+  color: var(--muted);
+}
+
+.legal-blank {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 0 var(--space-1);
+}
+
+.legal-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
+}

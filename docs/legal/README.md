@@ -13,10 +13,12 @@
 
 ## How to read the drafts
 
-- `[[DOUBLE BRACKETS]]` are placeholders the owner must fill. None of these are known yet:
-  `[[OPERATOR NAME]]`, `[[OPERATOR ADDRESS]]`, `[[CONTACT EMAIL]]`, `[[GOVERNING LAW]]`, `[[COURTS]]`,
-  `[[HOSTING PROVIDER AND COUNTRY]]`, `[[EFFECTIVE DATE]]`, `[[EU REPRESENTATIVE]]`, `[[UK REPRESENTATIVE]]`,
-  `[[ONLINE SAFETY CONTACT PERSON]]`.
+- Filled (Osama, 2026-12-14): operator **Osama**, an individual in Amman, Jordan; contact **lohengram23@gmail.com**;
+  governing law **Jordan**, courts of **Amman**.
+- `[[DOUBLE BRACKETS]]` are placeholders still to fill: `[[OPERATOR ADDRESS]]`, `[[HOSTING PROVIDER AND COUNTRY]]`,
+  `[[EFFECTIVE DATE]]`, `[[EU REPRESENTATIVE]]` (needed under GDPR Art. 27 and DSA Art. 13, since the operator is
+  outside the EU), the complaint reply time `[[N]]`, the liability cap `[[AMOUNT]]`, and the report reviewer role
+  (P-03). A UK representative isn't needed while the UK is geoblocked.
 - `> GUESS:` notes mark statements the agent inferred rather than checked. Each one needs a decision or a lawyer.
 - `> CHECK:` notes mark facts that are true of the code today but could change (providers, retention, routing).
   The privacy notice must be re-checked against [docs/ai.md](../ai.md) and the server config before launch and

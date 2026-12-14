@@ -266,6 +266,138 @@
         "what was it",
         "ok im guessing you dont wanna say"
       ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "so",
+        "youre really good at conversation huh",
+        "didnt even have to try",
+        "ok new topic\nyou know the point of this game right"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework but",
+        "nah its not lol",
+        "what you up to then",
+        "deep thinking or just bored"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework tbh",
+        "yours?",
+        "classic",
+        "hm indeed"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol ok what",
+        "should be doing coursework tbh",
+        "you here for the game or just bored",
+        "bit of both"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework tbh",
+        "you're not very chatty are you",
+        "ha fair\nwhat's keeping you up",
+        "u watching the city game tomorrow or nah"
+      ]
+    },
+    {
+      "prompt": "partner.v5",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "ok what",
+        "u say cool like you mean it",
+        "lol ok",
+        "hm what"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework tbh",
+        "not really\nboring",
+        "you?",
+        "deep"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework tbh",
+        "not really lol",
+        "so whats your deal",
+        "u just gonna keep saying one word"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework tbh",
+        "nah not cool\nits so boring",
+        "what about you",
+        "so thats a no then"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework tho",
+        "ur not very chatty lol",
+        "haha ok",
+        "what's up with you"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "u?",
+        "lol ok",
+        "what's u up to",
+        "bit bored tbh"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "should be doing coursework tbh",
+        "what about u",
+        "lol ok",
+        "u ok"
+      ]
     }
   ]
 }

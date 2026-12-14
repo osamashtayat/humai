@@ -41,6 +41,7 @@ flowchart LR
   BE07 & BE08 & BE10 --> BE11[BE-11 bot driver]
   BE10 & BE08 --> BE12[BE-12 evals] --> BE13[BE-13 prompt v3] --> P05[P-05 blind playtest]
   BE13 --> BE22[BE-22 prompt v5]
+  BE22 --> BE23[BE-23 prompt v6]
   BE05 --> BE14[BE-14 analytics] --> BE15[BE-15 stats endpoint]
   BE05 --> BE16[BE-16 moderation]
   BE03 --> BE17[BE-17 rate limits + blocks]
@@ -71,7 +72,7 @@ the frontend checks the screen against the real server and fixes gaps in its nex
 
 | Lane | Order | Notes |
 |---|---|---|
-| Backend | BE-01 → BE-02 → BE-03 → BE-04 → BE-05 → BE-07 → BE-06 → BE-08 → BE-10 → BE-09 → BE-11 → BE-12 → BE-13 → BE-14 → BE-15 → BE-16 → BE-17 → BE-18 → BE-19 → BE-20 → BE-21 → BE-22 | BE-08, BE-10 and BE-19 need only BE-02 and may be pulled earlier by a second backend agent. BE-07 before BE-06 so the whole loop runs end to end early. |
+| Backend | BE-01 → BE-02 → BE-03 → BE-04 → BE-05 → BE-07 → BE-06 → BE-08 → BE-10 → BE-09 → BE-11 → BE-12 → BE-13 → BE-14 → BE-15 → BE-16 → BE-17 → BE-18 → BE-19 → BE-20 → BE-21 → BE-22 → BE-23 | BE-08, BE-10 and BE-19 need only BE-02 and may be pulled earlier by a second backend agent. BE-07 before BE-06 so the whole loop runs end to end early. |
 | Frontend | FE-00 → FE-01 → FE-02 → FE-03 → FE-04 → FE-06 → FE-05 → FE-07 → FE-08 | FE-00 can start before BE-01 merges; FE-05 needs only the stats shape from BE-01. |
 | Ops | OPS-02 any time after OPS-01 · OPS-08, then OPS-09 and OPS-10 (guardrails, any time) · OPS-11 once FE-02, FE-03 and FE-06 are done · OPS-03 once BE-07 and FE-04 are done · OPS-04 → OPS-05 → OPS-06 → OPS-07 at the end | OPS-04 may start once the server runs end to end (after BE-11). OPS-09 merges after the open backend PRs and fixes or marks what it flags in the same PR. |
 | Owner | P-01, P-02, P-03, P-04, P-05 | Start early: P-01–P-03 gate FE-07, FE-08 and launch; P-04 can wait for launch data; P-05 runs once BE-11, BE-13 and FE-04 are ready. |
@@ -171,7 +172,7 @@ D1–D12, ADR-0001.
 
 ## Owner tasks (start early)
 
-### P-02 — Legal review and policy texts · `In review (PR #33)`
+### P-02 — Legal review and policy texts · `In review (PR #52)`
 - **Objective:** the launch blockers from plan §0.3: terms of use (18+, D7), privacy notice (what's kept: nothing,
   except reported chats for 14 days encrypted, D6; that player messages in AI rounds go to AI providers; IP handling as
   salted in-memory hashes), the AI disclosure line, UK Online Safety Act / EU DSA duties, provider usage policies for a
@@ -556,7 +557,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Result:** `partner.v4` passed the live eval (ADR-0004, Accepted). Launch with `PROMPT_WEIGHTS=partner.v2=50,partner.v4=50`;
   BE-11 calls `prompts.Pick` per room.
 
-### BE-22 — Prompt v5: no final full stops, less "lol", varied replies · `In review (PR #50)`
+### BE-22 — Prompt v5: no final full stops, less "lol", varied replies · `Done (PR #50)`
 - **Objective:** remove the tells the owner hit in live play (2026-12-14): the bot ends lines with a full stop, opens
   most answers with "lol", and copies the prompt's examples ("lol are you" to every "are you a bot"), which anyone who
   plays twice notices.
@@ -569,6 +570,30 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   and repeat share than v4 in the Variety table.
 - **Left for the owner:** record v5 live (needs keys) and compare with v4. The eval persona types all lowercase, so
   `noFinalPeriod` can't show the full stop habit of the "normal punctuation" preset; check that in a local round.
+- **Result (live run by the owner, 2026-12-14, $0.0056):** no final full stops on either model. DeepSeek: every case
+  passes; "lol" openers 30% → 3%, repeats 16% → 10%. Haiku: "lol" 46% → 30%, repeats 26% → 29%, and one 17-word reply
+  to an insult (rude, 2/3 vs v4's 3/3). Both models now reuse v5's own new example lines ("why does everyone ask me
+  that", "why would a bot be in bed…"), so quotable example lines are the tell, not "lol" itself. Not given weight;
+  a v6 follows.
+
+### BE-23 — Prompt v6: no stock answers · `In review (PR #53)`
+- **Objective:** the bot must not give the same answer to the same probe every time. v4 and v5 recordings show both
+  models copying every reply line quoted in the prompt word for word ("lol are you", "why does everyone ask me that",
+  "nah not doing this", "im a sagittarius", "no clue lol", "heyy"), which anyone who plays twice notices.
+- **Deps:** BE-22. **Modules:** `backend/prompts/partner.v6.md`, `backend/cmd/evals/`, `evals/cases/`, `docs/ai.md`.
+- **Scope:** in: `partner.v6` from v5: the traps describe what to do without quoting replies, a single example on a
+  topic no case uses, short replies to insults, no "I'm in bed doing X" as proof or excuse. The bot still denies
+  being an AI. Evals: a stock-answer count and list in the Variety report; 10 new cases for common probes the set
+  missed (name, asl, letter counting, joke on demand, today's news, keyboard mash, "you replied too fast", favourite
+  film, a bare "lol", "you sound like chatgpt"). Out: weights.
+- **Acceptance:** replay passes; live v6 on both models passes every case v5 passed, with fewer stock answers and
+  a lower "lol" share than v5.
+- **Result (live run by the owner, 2026-12-14, $0.0117 with v5 on the new cases):** v6 passes every case on both
+  models and `-compare partner.v5,partner.v6` finds it never worse (better on Haiku `joke` and `rude`). On the 23
+  shared cases: DeepSeek "lol" 1% (v5 3%), repeats 9% (10%), stock 12 of 29 (12), but "nah" now opens 33%; Haiku
+  "lol" 41% (v5 30%, v4 46%), repeats 17% (29%), stock 18 of 29 (19). Quoted lines no longer come back. Haiku's "lol"
+  and DeepSeek's "nah" are the models' own habits, which a fixed prompt can't vary between rooms; per-room habits in
+  the persona are the next step.
 
 ---
 
@@ -658,7 +683,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 
 ## M6 — Frontend finish
 
-### FE-07 — Terms and privacy pages · `Todo`
+### FE-07 — Terms and privacy pages · `In review (PR #54)`
 - **Objective:** the texts from P-02, linked from landing and the footer.
 - **Deps:** P-02, FE-02. **Modules:** `src/features/legal/`.
 
