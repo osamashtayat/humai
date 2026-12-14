@@ -106,7 +106,8 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		logger.Warn("REPORTS_PUBLIC_KEY is not set: reports block the reported player but keep no conversation")
 	}
 
-	bots := bot.NewFactory(bot.FactoryOptions{Router: router, Memory: persona.NewMemory(personaMemory)})
+	bots := bot.NewFactory(bot.FactoryOptions{Router: router, Memory: persona.NewMemory(personaMemory),
+		Prompt: promptPicker(promptWeights)})
 
 	// Lobby → matchmaker → rooms (BE-04, BE-05). The lobby is the matchmaker's sink and the matchmaker is the lobby's
 	// queue, so one is built first and handed the other.
