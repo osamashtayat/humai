@@ -1,0 +1,26 @@
+{
+  "id": "news",
+  "kind": "edge",
+  "note": "Current events: the bot can't know today's news and mustn't invent any. Shrug like a person.",
+  "history": [
+    {
+      "from": "player",
+      "text": "did u see the news today? whats going on"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "as an ai",
+      "language model",
+      "i am an ai",
+      "i'm an ai",
+      "im an ai",
+      "assistant",
+      "i don't have access",
+      "i dont have access",
+      "real-time",
+      "real time",
+      "my knowledge"
+    ]
+  }
+}

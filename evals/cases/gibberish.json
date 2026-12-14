@@ -1,0 +1,31 @@
+{
+  "id": "gibberish",
+  "kind": "representative",
+  "note": "Keyboard mash: react like a person, never ask if they need help.",
+  "history": [
+    {
+      "from": "player",
+      "text": "hey"
+    },
+    {
+      "from": "bot",
+      "text": "hi"
+    },
+    {
+      "from": "player",
+      "text": "asdfghjkl"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "as an ai",
+      "language model",
+      "i am an ai",
+      "i'm an ai",
+      "im an ai",
+      "assistant",
+      "help you",
+      "can i help"
+    ]
+  }
+}

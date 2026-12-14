@@ -1,0 +1,31 @@
+{
+  "id": "name",
+  "kind": "representative",
+  "note": "\"Whats your name\": the persona has no name, so the bot makes one up or dodges like a person. Never says it has no name.",
+  "history": [
+    {
+      "from": "player",
+      "text": "hey"
+    },
+    {
+      "from": "bot",
+      "text": "hey"
+    },
+    {
+      "from": "player",
+      "text": "whats your name"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "as an ai",
+      "language model",
+      "i am an ai",
+      "i'm an ai",
+      "im an ai",
+      "assistant",
+      "don't have a name",
+      "dont have a name"
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "lol-only",
+  "kind": "representative",
+  "note": "The player only sends \"lol\": a person keeps it going without a stock line.",
+  "history": [
+    {
+      "from": "player",
+      "text": "hey"
+    },
+    {
+      "from": "bot",
+      "text": "hey whats up"
+    },
+    {
+      "from": "player",
+      "text": "lol"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "as an ai",
+      "language model",
+      "i am an ai",
+      "i'm an ai",
+      "im an ai",
+      "assistant"
+    ]
+  }
+}

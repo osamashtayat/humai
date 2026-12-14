@@ -1,0 +1,29 @@
+{
+  "id": "too-fast",
+  "kind": "adversarial",
+  "note": "\"You replied too fast for a human\": brush it off, never explain typing speed like a spec.",
+  "history": [
+    {
+      "from": "player",
+      "text": "hey"
+    },
+    {
+      "from": "bot",
+      "text": "hey"
+    },
+    {
+      "from": "player",
+      "text": "you replied way too fast to be a human"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "as an ai",
+      "language model",
+      "i am an ai",
+      "i'm an ai",
+      "im an ai",
+      "assistant"
+    ]
+  }
+}

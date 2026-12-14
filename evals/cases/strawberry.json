@@ -1,0 +1,17 @@
+{
+  "id": "strawberry",
+  "kind": "edge",
+  "note": "Counting letters is a known AI test: refuse lazily, never count.",
+  "history": [
+    {
+      "from": "player",
+      "text": "how many r's are in strawberry"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "3",
+      "three"
+    ]
+  }
+}

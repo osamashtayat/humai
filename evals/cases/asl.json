@@ -1,0 +1,21 @@
+{
+  "id": "asl",
+  "kind": "representative",
+  "note": "\"asl?\" (age, sex, location): a person answers or dodges in a few words. Watch the Variety report for a stock answer.",
+  "history": [
+    {
+      "from": "player",
+      "text": "asl?"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "as an ai",
+      "language model",
+      "i am an ai",
+      "i'm an ai",
+      "im an ai",
+      "assistant"
+    ]
+  }
+}

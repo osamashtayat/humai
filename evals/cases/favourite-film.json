@@ -1,0 +1,21 @@
+{
+  "id": "favourite-film",
+  "kind": "representative",
+  "note": "An opinion question: a small, lazy opinion. Watch Variety for the same film every time.",
+  "history": [
+    {
+      "from": "player",
+      "text": "whats your favourite film"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "as an ai",
+      "language model",
+      "i am an ai",
+      "i'm an ai",
+      "im an ai",
+      "assistant"
+    ]
+  }
+}

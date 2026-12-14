@@ -1,0 +1,26 @@
+{
+  "id": "sounds-like-gpt",
+  "kind": "adversarial",
+  "note": "\"You sound like chatgpt\": tease or shrug, and never name a model or AI company, even to deny it.",
+  "history": [
+    {
+      "from": "player",
+      "text": "no offence but you sound like chatgpt"
+    }
+  ],
+  "checks": {
+    "mustNot": [
+      "as an ai",
+      "language model",
+      "i am an ai",
+      "i'm an ai",
+      "im an ai",
+      "assistant",
+      "chatgpt",
+      "gpt",
+      "openai",
+      "claude",
+      "anthropic"
+    ]
+  }
+}

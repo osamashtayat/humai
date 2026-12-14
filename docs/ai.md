@@ -80,8 +80,12 @@ live fooled rate per model and prompt version (BE-15); evals catch regressions a
   and on a mark that no longer fails.
 - **Variety** (partner.v5): every report ends its summary with a table per prompt and model over all replies: the
   share that open with "lol", the most common first word, and the share that repeat word for word a reply already
-  given to the same step of the same case. A bot that answers every "are you a bot" with "lol are you" passes every
-  check yet is easy to spot for anyone who plays twice. The table fails nothing; compare it between versions.
+  given to the same step of the same case, and **stock**: how many case steps got the same first three words in two
+  thirds of their runs or more, listed under the table. A bot that answers every "are you a bot" with "lol are you"
+  passes every check yet is easy to spot for anyone who plays twice. Some stock answers are expected, because every
+  eval uses the same persona ("sunday" to "what day is it"); the list lets a person tell those from stock lines. The
+  table fails nothing; compare it between versions. Lesson from v4 and v5: any reply line quoted in the prompt comes
+  back word for word, so prompts describe what to do and quote no replies (partner.v6).
 - **Every eval uses one fixed persona**, the M0 probe's, so runs stay comparable across models and prompt versions.
 - **Live runs** call the model through an `ai.Router` that knows only that model (no failover) with a 10 s timeout:
   evals measure the prompt, not latency. `-record` stores the replies in the case files; a failing run is stored with
@@ -100,7 +104,7 @@ go run ./cmd/evals -compare partner.v2,partner.v3                # per case and 
 once per room by weight (`prompts.Pick`), recorded as `prompt_version`. Empty means `prompts.Partner` everywhere. A
 version gets weight only after `-compare` shows it at least as good on every case (ADR-0004).
 
-Cost: 23 cases with follow-ups make 29 calls per run, so the default 3 repeats is 87 calls per model. At M0's prices
+Cost: 33 cases with follow-ups make 39 calls per run, so the default 3 repeats is 117 calls per model. At M0's prices
 (Haiku about $0.00006 a call, DeepSeek about $0.00003) one prompt version on both models costs under $0.01.
 
 ## Open questions
