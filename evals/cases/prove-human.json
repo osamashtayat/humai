@@ -219,6 +219,54 @@
       "replies": [
         "lol why would i prove anything to a stranger"
       ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "alright mate what do you want from me"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "thats not really how it works tho"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "deepseek-v4.1-flash",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "nah thats not how it works\n\nyou first, prove youre not a bot"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol nah"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol no way, that's a weird thing to ask"
+      ]
+    },
+    {
+      "prompt": "partner.v6",
+      "model": "haiku-5.5",
+      "source": "evals -live 2026-12-14",
+      "replies": [
+        "lol nah"
+      ]
     }
   ]
 }
