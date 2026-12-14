@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -36,6 +37,36 @@ func main() {
 	}
 }
 
+// sentryFlushTimeout bounds sending queued Sentry events at exit.
+const sentryFlushTimeout = 2 * time.Second
+
+// buildRelease names this build for Sentry: humai@<first 12 characters of the commit>, from the VCS stamp go build
+// adds in a git checkout (the deploy workflow builds from one). "humai@dev" without one, and a "+dirty" suffix
+// for a modified tree.
+func buildRelease() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "humai@dev"
+	}
+	rev, dirty := "", false
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			dirty = s.Value == "true"
+		}
+	}
+	if rev == "" {
+		return "humai@dev"
+	}
+	rev = rev[:min(12, len(rev))]
+	if dirty {
+		rev += "+dirty"
+	}
+	return "humai@" + rev
+}
+
 // personaMemory is how many players the persona anti-repeat remembers (a few hundred bytes each, RAM only).
 const personaMemory = 50_000
 
@@ -45,7 +76,14 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	if err != nil {
 		return err
 	}
-	logger := obs.NewLogger(logOut, cfg.LogLevel)
+	// Error tracking (OPS-12): off unless SENTRY_DSN is set. Started before the logger, whose records it receives.
+	release := buildRelease()
+	tracker, err := obs.StartSentry(obs.SentryOptions{DSN: cfg.SentryDSN, Environment: cfg.SentryEnvironment,
+		Release: release, TracesSampleRate: cfg.SentryTracesSampleRate})
+	if err != nil {
+		return fmt.Errorf("config: %s: %w", config.KeySentryDSN, err)
+	}
+	logger := obs.NewLogger(logOut, cfg.LogLevel, tracker.LogHandler())
 
 	// The AI spend and capacity guard (BE-09): the router reports every reply's cost to it, the lobby asks it before
 	// seating a bot, and steerShare below lowers the matchmaker's AI share as the hour's allowance runs out.
@@ -65,6 +103,20 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	}
 
 	srv := newServer(cfg, logger)
+	srv.trace = tracker.Middleware
+	// Runs last of all, after the other flush hooks, so their errors are sent too.
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), sentryFlushTimeout)
+		defer cancel()
+		_ = tracker.Flush(ctx)
+	}()
+	monitor, err := obs.NewBrowserMonitor(obs.BrowserMonitorOptions{DSN: cfg.SentryFrontendDSN,
+		Environment: cfg.SentryEnvironment, Release: release, TracesSampleRate: cfg.SentryTracesSampleRate, Logger: logger})
+	if err != nil {
+		return fmt.Errorf("config: %s: %w", config.KeySentryFrontendDSN, err)
+	}
+	srv.handleUntraced("GET /api/monitor", monitor)  // the browser's Sentry settings, 404 when off
+	srv.handleUntraced("POST /api/monitor", monitor) // its same-origin tunnel to Sentry
 
 	filter, err := moderation.New(moderation.Options{}) // BE-16: every message, the bot's too, before relay
 	if err != nil {

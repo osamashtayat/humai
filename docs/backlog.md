@@ -64,7 +64,7 @@ flowchart LR
 
   BE11 & BE15 & BE18 & FE08 --> OPS04[OPS-04 hosting + deploy] --> OPS05[OPS-05 VPS load test]
   BE20 --> OPS05
-  OPS04 --> OPS06[OPS-06 monitoring + spend limits]
+  OPS04 --> OPS06[OPS-06 monitoring + spend limits] --> OPS12[OPS-12 Sentry]
   OPS05 & OPS06 & P02 & P03[P-03 report reviewer] & P05 --> OPS07[OPS-07 launch checklist]
 ```
 
@@ -76,7 +76,7 @@ the frontend checks the screen against the real server and fixes gaps in its nex
 |---|---|---|
 | Backend | BE-01 → BE-02 → BE-03 → BE-04 → BE-05 → BE-07 → BE-06 → BE-08 → BE-10 → BE-09 → BE-11 → BE-12 → BE-13 → BE-14 → BE-15 → BE-16 → BE-17 → BE-18 → BE-19 → BE-20 → BE-21 → BE-22 → BE-23 → BE-24 → BE-25 | BE-08, BE-10 and BE-19 need only BE-02 and may be pulled earlier by a second backend agent. BE-07 before BE-06 so the whole loop runs end to end early. |
 | Frontend | FE-00 → FE-01 → FE-02 → FE-03 → FE-04 → FE-06 → FE-05 → FE-07 → FE-08 | FE-00 can start before BE-01 merges; FE-05 needs only the stats shape from BE-01. |
-| Ops | OPS-02 any time after OPS-01 · OPS-08, then OPS-09 and OPS-10 (guardrails, any time) · OPS-11 once FE-02, FE-03 and FE-06 are done · OPS-03 once BE-07 and FE-04 are done · OPS-04 → OPS-05 → OPS-06 → OPS-07 at the end | OPS-04 may start once the server runs end to end (after BE-11). OPS-09 merges after the open backend PRs and fixes or marks what it flags in the same PR. |
+| Ops | OPS-02 any time after OPS-01 · OPS-08, then OPS-09 and OPS-10 (guardrails, any time) · OPS-11 once FE-02, FE-03 and FE-06 are done · OPS-03 once BE-07 and FE-04 are done · OPS-04 → OPS-05 → OPS-06 → OPS-07 at the end · OPS-12 (Sentry) after OPS-06 | OPS-04 may start once the server runs end to end (after BE-11). OPS-09 merges after the open backend PRs and fixes or marks what it flags in the same PR. |
 | Owner | P-01, P-02, P-03, P-04, P-05 | Start early: P-01–P-03 gate FE-07, FE-08 and launch; P-04 can wait for launch data; P-05 runs once BE-11, BE-13 and FE-04 are ready. |
 
 **Milestones** (plan §7): M1 = BE-01–03, FE-00–01, OPS-02 · M2 = BE-04–07, FE-02–04, FE-06, OPS-03 · M3 = BE-08–13 ·
@@ -756,7 +756,17 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Objective:** know when something breaks or costs too much.
 - **Deps:** OPS-04. **Scope:** uptime check on `/healthz`; alerts on error rate, breaker open, budget reached; provider
   dashboard spend limits just above $20/day (owner sets them on Anthropic and OpenRouter); error tracking (Sentry, as in
-  Ithaca ADR-0028, with no message text or IPs) if the owner wants it.
+  Ithaca ADR-0028, with no message text or IPs) if the owner wants it: the owner asked for it, see OPS-12.
+
+### OPS-12 — Error tracking with Sentry · `In review`
+- **Objective:** see server and browser errors, slow requests and logs, without sending player text or IPs anywhere.
+- **Deps:** OPS-06. **Scope:** Sentry projects `humai-server` and `humai-frontend` (EU region); the Go SDK (issues from
+  error logs, logs, tracing of plain HTTP routes) and the React SDK (errors, page-load tracing) behind
+  `SENTRY_DSN` / `SENTRY_FRONTEND_DSN`; the browser reports through a same-origin tunnel (`/api/monitor`) that filters
+  and scrubs every envelope; privacy notice names Sentry. Owner: DPA, IP storage off, DSNs in the server env file
+  (docs/monitoring.md → Error tracking).
+- **Acceptance:** with the DSNs set, a server error log and a browser error each show up in Sentry with no chat text,
+  IP or identifier; with them empty, nothing is loaded or sent.
 
 ### OPS-07 — Launch checklist · `Todo`
 - **Objective:** go live only when everything that blocks launch is done.

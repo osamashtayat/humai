@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { reportError } from '../monitoring'
 import { Wordmark } from './Wordmark'
 import './ui.css'
 
@@ -18,6 +19,7 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
   override componentDidCatch(error: unknown, info: ErrorInfo): void {
     // The error's name and component stack only: never props or state, which can hold player text.
     if (import.meta.env.DEV) console.error('[app] render error', error instanceof Error ? error.name : 'unknown', info.componentStack)
+    reportError(error, info.componentStack ?? undefined) // Sentry when it's on (OPS-12); scrubbed of quoted text
   }
 
   override render() {

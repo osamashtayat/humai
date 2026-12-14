@@ -1,5 +1,6 @@
 // Package obs holds the server's observability setup: the JSON logger (log.go), the Prometheus /metrics registry
-// (metrics.go) and the admin listener that serves /metrics and, on loopback only, pprof (admin.go).
+// (metrics.go), the admin listener that serves /metrics and, on loopback only, pprof (admin.go), and error tracking:
+// the Sentry client with its privacy scrubbing (sentry.go) and the browser's same-origin tunnel (tunnel.go), OPS-12.
 package obs
 
 import (
@@ -23,9 +24,36 @@ var forbiddenKeys = map[string]bool{
 	"body":    true,
 }
 
-// NewLogger returns the server logger: slog JSON to w at level, behind the text guard.
-func NewLogger(w io.Writer, level slog.Leveler) *slog.Logger {
-	return slog.New(NewGuard(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})))
+// NewLogger returns the server logger: slog JSON to w at level, behind the text guard. Each extra handler (Sentry's,
+// OPS-12; nil ones are skipped) gets the same records, also behind the guard.
+func NewLogger(w io.Writer, level slog.Leveler, extra ...slog.Handler) *slog.Logger {
+	var h slog.Handler = slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})
+	all := fanout{h}
+	for _, e := range extra {
+		if e != nil {
+			all = append(all, levelFloor{e, level})
+		}
+	}
+	if len(all) > 1 {
+		h = all
+	}
+	return slog.New(NewGuard(h))
+}
+
+// levelFloor keeps records under the configured LOG_LEVEL away from an extra handler too.
+type levelFloor struct {
+	slog.Handler
+	min slog.Leveler
+}
+
+func (l levelFloor) Enabled(ctx context.Context, lv slog.Level) bool {
+	return lv >= l.min.Level() && l.Handler.Enabled(ctx, lv)
+}
+func (l levelFloor) WithAttrs(a []slog.Attr) slog.Handler {
+	return levelFloor{l.Handler.WithAttrs(a), l.min}
+}
+func (l levelFloor) WithGroup(n string) slog.Handler {
+	return levelFloor{l.Handler.WithGroup(n), l.min}
 }
 
 // NewGuard wraps h so that attributes named like player text (text, message, content, body; any case, at any

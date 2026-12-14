@@ -34,6 +34,7 @@ lohengram23@gmail.com. Our representative in the EU under GDPR Art. 27: `[[EU RE
 | **Anonymous game statistics**: the hour of the round, whether the partner was human or AI, your guess, whether it was right, round length, number of messages, how the round ended, the AI model and prompt version | To show public stats and improve the game | Legitimate interest (Art. 6(1)(f)) | Kept indefinitely. It contains no message text, no IP and no identifier, and isn't linked to reports. |
 | **A temporary reconnect code** in your browser's session storage | To let you rejoin a round if your connection drops | Art. 6(1)(b) | Deleted when you close the tab. |
 | **Server metrics** (counts such as “rounds per minute”) | To keep the service running | Legitimate interest (Art. 6(1)(f)) | Counts only, nothing about individual players. |
+| **Error reports** when something breaks: what went wrong and where in our code, the page address without anything after “?”, your browser and operating system type, and how long the page took to load | To find and fix bugs | Legitimate interest (Art. 6(1)(f)) | Kept by our error-tracking provider, Sentry, for up to 90 days. They contain no chat messages, no IP address and no identifier: your browser sends them to our own server, which removes anything that could identify you before passing them on. |
 
 > CHECK: the IP hash salt. If the salt lives only in memory and rotates on restart, the hash kept with a report stops
 > matching after a restart; the notice is still accurate, but BE-17/BE-18 should confirm how blocks are extended.
@@ -77,6 +78,8 @@ We don't sell or share your data for advertising. We share it only with:
 - our hosting provider `[[HOSTING PROVIDER AND COUNTRY]]`, which runs our server, and our backup storage provider
   `[[BACKUP PROVIDER]]`, which only holds encrypted copies;
 - our CDN provider, Cloudflare, which delivers the site and sees your IP address to do so;
+- our error-tracking provider, Sentry (Functional Software, Inc.), which stores error reports in the EU (Germany) and
+  never receives your IP address or chat messages;
 - `[[REPORT REVIEWER ROLE]]`, who can decrypt and read reported chats;
 - the police or other authorities, when the law requires it or when a reported chat shows a serious risk to someone's
   safety or a serious crime (for example child sexual abuse material).
@@ -86,6 +89,9 @@ We don't sell or share your data for advertising. We share it only with:
 Our AI providers are currently in the USA. When we send them messages we rely on `[[EU–US Data Privacy Framework certification
 of the provider / Standard Contractual Clauses in the provider's data processing terms]]` and the UK equivalents.
 
+> CHECK (OPS-12): Sentry is a US company storing our data in its EU (Frankfurt) region. Accept its Data Processing
+> Addendum (sentry.io/legal/dpa, includes SCCs) in the Sentry organization settings, and confirm the 90-day retention
+> for the organization's plan.
 > CHECK: which mechanism each provider offers (DPA + SCCs, DPF listing). This needs to be confirmed per provider.
 
 ## Your rights
