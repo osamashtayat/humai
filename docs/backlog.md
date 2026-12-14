@@ -174,7 +174,7 @@ D1–D12, ADR-0001.
 
 ## Owner tasks (start early)
 
-### P-02 — Legal review and policy texts · `In review (PR #52)`
+### P-02 — Legal review and policy texts · `In review (PR #60)`
 - **Objective:** the launch blockers from plan §0.3: terms of use (18+, D7), privacy notice (what's kept: nothing,
   except reported chats for 14 days encrypted, D6; that player messages in AI rounds go to AI providers; IP handling as
   salted in-memory hashes), the AI disclosure line, UK Online Safety Act / EU DSA duties, provider usage policies for a

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Blank, Email } from './Blank'
+import { Email } from './Email'
 
 interface Row {
   what: ReactNode
@@ -79,7 +79,7 @@ export function PrivacyNotice() {
   return (
     <>
       <p className="legal-meta">
-        Effective date: <Blank>effective date</Blank>
+        Effective date: 14 December 2026
       </p>
 
       <h2>The short version</h2>
@@ -110,8 +110,7 @@ export function PrivacyNotice() {
 
       <h2>Who we are</h2>
       <p>
-        Osama, <Blank>postal address</Blank>, is responsible for your data (the “controller”). Contact: <Email />. Our
-        representative in the EU under GDPR Art. 27: <Blank>EU representative</Blank>.
+        Osama is responsible for your data (the “controller”). Contact: <Email />.
       </p>
 
       <h2>What we handle, why, and for how long</h2>
@@ -154,16 +153,13 @@ export function PrivacyNotice() {
       <ul>
         <li>AI providers, in AI rounds (see above);</li>
         <li>
-          our hosting provider <Blank>hosting provider and country</Blank>, which runs our server, and our backup
-          storage provider <Blank>backup provider</Blank>, which only holds encrypted copies;
+          our hosting provider, which runs our server, and our backup storage provider, which only holds encrypted
+          copies;
         </li>
         <li>our CDN provider, Cloudflare, which delivers the site and sees your IP address to do so;</li>
         <li>
           our error-tracking provider, Sentry (Functional Software, Inc.), which stores error reports in the EU (Germany)
           and never receives your IP address or chat messages;
-        </li>
-        <li>
-          <Blank>who reviews reports</Blank>, who can decrypt and read reported chats;
         </li>
         <li>
           the police or other authorities, when the law requires it or when a reported chat shows a serious risk to
@@ -173,8 +169,8 @@ export function PrivacyNotice() {
 
       <h2>International transfers</h2>
       <p>
-        Our AI providers are currently in the USA. When we send them messages we rely on{' '}
-        <Blank>transfer mechanism, e.g. Standard Contractual Clauses</Blank> and the UK equivalents.
+        Our AI providers are currently in the USA. When we send them messages we rely on the safeguards in their data
+        processing terms, such as the EU Standard Contractual Clauses, and the UK equivalents.
       </p>
 
       <h2>Your rights</h2>

@@ -3,12 +3,12 @@
 > **Draft, not legal advice. Needs review before use.** Placeholders are in `[[DOUBLE BRACKETS]]`. Notes for the
 > reviewer start with `>` and must be removed before publishing.
 
-Effective date: `[[EFFECTIVE DATE]]`
+Effective date: 14 December 2026
 
 **Important: your chat partner may be an AI, and an AI partner may tell you it is human. You learn the truth at the
 end of each round.**
 
-These terms are an agreement between you and Osama (“we”, “us”), `[[OPERATOR ADDRESS]]`, who runs
+These terms are an agreement between you and Osama (“we”, “us”), who runs
 HUMAI (the “game”). By ticking the 18+ box and starting a round, you accept these terms and our
 [Privacy Notice](privacy.md). If you don't accept them, don't play.
 
@@ -63,8 +63,8 @@ So that you know what to expect (this section also describes how we moderate con
 - **Rate limits and temporary blocks.** We limit how many rounds and connections can come from one network. Breaking
   the limits, or being reported, can lead to an automatic temporary block (normally 24 hours) of your network.
 - **Reports.** You can report your partner during a round or up to 60 seconds after the reveal, and pick a reason.
-  The reported chat is kept encrypted for up to 14 days so that `[[REPORT REVIEWER ROLE, e.g. "our moderator"]]`
-  can review it (see the Privacy Notice). After review we may extend a block, do nothing, or pass the chat to
+  The reported chat is kept encrypted for up to 14 days so that we can review
+  it (see the Privacy Notice). After review we may extend a block, do nothing, or pass the chat to
   the police or another authority where the law requires or allows it.
 - **Illegal content.** If you see something illegal in the game, report it in the chat, or email
   lohengram23@gmail.com with what happened and roughly when. We act on reports of illegal content as quickly as we
@@ -76,7 +76,7 @@ So that you know what to expect (this section also describes how we moderate con
 ## 5. Complaints and appeals
 
 If you think we blocked you by mistake, or you disagree with how we handled a report, email lohengram23@gmail.com
-with the approximate time and what happened. A person will look at it and reply within `[[N]]` days. You can also
+with the approximate time and what happened. A person will look at it and reply within 5 days. You can also
 complain about our handling of illegal content this way. If you are in the EU you may also have the right to go to
 an out-of-court dispute settlement body or your national regulator.
 
@@ -97,7 +97,7 @@ partner will behave. We aren't responsible for what other players write.
 
 Nothing in these terms limits liability that can't be limited by law (for example for death or personal injury caused
 by negligence, or for fraud), or takes away your rights as a consumer under the law where you live. Otherwise, to
-the extent the law allows, our total liability to you is limited to `[[AMOUNT, e.g. €100]]`. The game is free.
+the extent the law allows, our total liability to you is limited to the amount you have paid us to use HUMAI, which is nothing, because the game is free.
 
 > GUESS: consumer law in the UK and EU limits how far liability can be excluded for a free consumer service. A
 > lawyer should set the cap and wording for the operator's country.
@@ -129,7 +129,7 @@ your network's location. Don't use a VPN or other means to get around this.
 
 ## 12. Contact
 
-Osama, `[[OPERATOR ADDRESS]]`, lohengram23@gmail.com.
+Osama, lohengram23@gmail.com.
 
 Single point of contact for authorities and for users under the EU Digital Services Act: lohengram23@gmail.com
-(language: English). EU legal representative: `[[EU REPRESENTATIVE]]`.
+(language: English).
