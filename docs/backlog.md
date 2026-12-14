@@ -556,7 +556,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Result:** `partner.v4` passed the live eval (ADR-0004, Accepted). Launch with `PROMPT_WEIGHTS=partner.v2=50,partner.v4=50`;
   BE-11 calls `prompts.Pick` per room.
 
-### BE-22 — Prompt v5: no final full stops, less "lol", varied replies · `In review`
+### BE-22 — Prompt v5: no final full stops, less "lol", varied replies · `In review (PR #50)`
 - **Objective:** remove the tells the owner hit in live play (2026-12-14): the bot ends lines with a full stop, opens
   most answers with "lol", and copies the prompt's examples ("lol are you" to every "are you a bot"), which anyone who
   plays twice notices.
