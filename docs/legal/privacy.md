@@ -20,9 +20,8 @@ Effective date: `[[EFFECTIVE DATE]]`
 
 ## Who we are
 
-`[[OPERATOR NAME]]`, `[[OPERATOR ADDRESS]]`, is responsible for your data (the “controller”). Contact:
-`[[CONTACT EMAIL]]`. `[[If the operator is outside the EU/UK: EU representative under GDPR Art. 27:
-[[EU REPRESENTATIVE]]; UK representative: [[UK REPRESENTATIVE]].]]`
+Osama, `[[OPERATOR ADDRESS]]`, is responsible for your data (the “controller”). Contact:
+lohengram23@gmail.com. Our representative in the EU under GDPR Art. 27: `[[EU REPRESENTATIVE]]`.
 
 ## What we handle, why, and for how long
 
@@ -30,8 +29,8 @@ Effective date: `[[EFFECTIVE DATE]]`
 |---|---|---|---|
 | **Your chat messages** | To deliver them to your partner (human rounds) or to the AI (AI rounds) | Performing our agreement with you (Art. 6(1)(b)) | In server memory only, for the round. In human rounds the last 40 messages are held in memory until 60 seconds after the round ends, only so the chat can be reported, then dropped. Never written to disk or logs unless reported. |
 | **Messages sent to an AI provider** (AI rounds only) | To generate the AI partner's replies | Art. 6(1)(b) | See “AI providers” below. |
-| **Reported chats**: both sides' messages, times relative to the round start, whether the partner was human or AI (and which AI model and persona), the report reason, and a salted hash of the reported player's IP address | To review abuse and illegal content, and to extend blocks | Our legitimate interest in keeping players safe (Art. 6(1)(f)), and legal obligations where they apply (Art. 6(1)(c)) | Encrypted with a key that is not stored on the game server. Deleted automatically after **14 days**. |
-| **Your IP address** | To connect you, stop you matching with yourself, and enforce rate limits and blocks | Legitimate interest in running the game securely (Art. 6(1)(f)) | Our game server turns it into a salted hash held **in memory only**. Blocks normally last 24 hours. The raw address is not stored: our server and hosting logs keep no IP addresses. We also use it, at connection time and without storing it, to look up your country so we can block the countries in our Terms. |
+| **Reported chats**: both sides' messages, times relative to the round start, whether the partner was human or AI (and which AI model and persona), the report reason, and a salted hash of the reported player's IP address | To review abuse and illegal content, and to extend blocks | Our legitimate interest in keeping players safe (Art. 6(1)(f)), and legal obligations where they apply (Art. 6(1)(c)) | Encrypted with a key that is not stored on the game server. Deleted automatically after **14 days**. Encrypted backup copies are deleted within 7 more days. |
+| **Your IP address** | To connect you, stop you matching with yourself, and enforce rate limits and blocks | Legitimate interest in running the game securely (Art. 6(1)(f)) | Our game server turns it into a salted hash held **in memory only**. Blocks normally last 24 hours. The raw address is not stored: our server and hosting logs keep no IP addresses. Our CDN provider, Cloudflare, sees it to deliver the site and tells our server your country, so we can block the countries in our Terms. We have turned off Cloudflare's request logging. |
 | **Anonymous game statistics**: the hour of the round, whether the partner was human or AI, your guess, whether it was right, round length, number of messages, how the round ended, the AI model and prompt version | To show public stats and improve the game | Legitimate interest (Art. 6(1)(f)) | Kept indefinitely. It contains no message text, no IP and no identifier, and isn't linked to reports. |
 | **A temporary reconnect code** in your browser's session storage | To let you rejoin a round if your connection drops | Art. 6(1)(b) | Deleted when you close the tab. |
 | **Server metrics** (counts such as “rounds per minute”) | To keep the service running | Legitimate interest (Art. 6(1)(f)) | Counts only, nothing about individual players. |
@@ -62,7 +61,7 @@ We only use AI providers and routes that:
 - are bound by data processing terms with us.
 
 Our AI providers are currently based in the USA. They can change as we test models. The current list, with each
-provider's retention, is available at `[[LINK TO PROVIDER LIST, or "on request at [[CONTACT EMAIL]]"]]`.
+provider's retention, is available on request at lohengram23@gmail.com.
 
 > CHECK: the bullets must stay true for every model in `AI_MODELS`. Today (docs/ai.md): Anthropic direct (deleted
 > within 30 days; flagged content up to 2 years, classifier scores up to 7 years), and DeepSeek V4.1 Flash via
@@ -75,7 +74,9 @@ provider's retention, is available at `[[LINK TO PROVIDER LIST, or "on request a
 We don't sell or share your data for advertising. We share it only with:
 
 - AI providers, in AI rounds (see above);
-- our hosting provider `[[HOSTING PROVIDER AND COUNTRY]]`, which runs our server;
+- our hosting provider `[[HOSTING PROVIDER AND COUNTRY]]`, which runs our server, and our backup storage provider
+  `[[BACKUP PROVIDER]]`, which only holds encrypted copies;
+- our CDN provider, Cloudflare, which delivers the site and sees your IP address to do so;
 - `[[REPORT REVIEWER ROLE]]`, who can decrypt and read reported chats;
 - the police or other authorities, when the law requires it or when a reported chat shows a serious risk to someone's
   safety or a serious crime (for example child sexual abuse material).
@@ -94,13 +95,13 @@ interests, and to complain to a data protection authority (in the UK, the Inform
 ico.org.uk; in the EU, your national authority).
 
 Because we don't keep accounts, names or IP addresses, we usually can't tell which data is yours. If you want to use
-a right for a reported chat, email `[[CONTACT EMAIL]]` with the approximate time of the round and what was said, and we
+a right for a reported chat, email lohengram23@gmail.com with the approximate time of the round and what was said, and we
 will do our best within 14 days of the report, after which it is deleted anyway.
 
 ## Age
 
 HUMAI is for people aged 18 and over. We don't knowingly handle data of anyone under 18. If you believe a child is
-using the game, email `[[CONTACT EMAIL]]`.
+using the game, email lohengram23@gmail.com.
 
 ## Changes
 

@@ -8,7 +8,7 @@ Effective date: `[[EFFECTIVE DATE]]`
 **Important: your chat partner may be an AI, and an AI partner may tell you it is human. You learn the truth at the
 end of each round.**
 
-These terms are an agreement between you and `[[OPERATOR NAME]]` (“we”, “us”), `[[OPERATOR ADDRESS]]`, who runs
+These terms are an agreement between you and Osama (“we”, “us”), `[[OPERATOR ADDRESS]]`, who runs
 HUMAI (the “game”). By ticking the 18+ box and starting a round, you accept these terms and our
 [Privacy Notice](privacy.md). If you don't accept them, don't play.
 
@@ -67,7 +67,7 @@ So that you know what to expect (this section also describes how we moderate con
   can review it (see the Privacy Notice). After review we may extend a block, do nothing, or pass the chat to
   the police or another authority where the law requires or allows it.
 - **Illegal content.** If you see something illegal in the game, report it in the chat, or email
-  `[[CONTACT EMAIL]]` with what happened and roughly when. We act on reports of illegal content as quickly as we
+  lohengram23@gmail.com with what happened and roughly when. We act on reports of illegal content as quickly as we
   reasonably can. Because chats are not stored, we can only review content that was reported in the game.
 
 > GUESS: the filter categories above must match what BE-16 ships. The “pass to police” sentence needs a policy for
@@ -75,7 +75,7 @@ So that you know what to expect (this section also describes how we moderate con
 
 ## 5. Complaints and appeals
 
-If you think we blocked you by mistake, or you disagree with how we handled a report, email `[[CONTACT EMAIL]]`
+If you think we blocked you by mistake, or you disagree with how we handled a report, email lohengram23@gmail.com
 with the approximate time and what happened. A person will look at it and reply within `[[N]]` days. You can also
 complain about our handling of illegal content this way. If you are in the EU you may also have the right to go to
 an out-of-court dispute settlement body or your national regulator.
@@ -114,7 +114,7 @@ on the landing page before you play. Playing after a change means you accept it.
 
 ## 10. Law and courts
 
-These terms are governed by the law of `[[GOVERNING LAW]]`, and disputes go to the courts of `[[COURTS]]`. If you
+These terms are governed by the law of the Hashemite Kingdom of Jordan, and disputes go to the courts of Amman, Jordan. If you
 live in the UK or the EU, you also keep the protection of the mandatory consumer law of your country and may bring a
 claim in your local courts.
 
@@ -129,8 +129,7 @@ your network's location. Don't use a VPN or other means to get around this.
 
 ## 12. Contact
 
-`[[OPERATOR NAME]]`, `[[OPERATOR ADDRESS]]`, `[[CONTACT EMAIL]]`.
+Osama, `[[OPERATOR ADDRESS]]`, lohengram23@gmail.com.
 
-Single point of contact for authorities and for users under the EU Digital Services Act: `[[CONTACT EMAIL]]`
-(languages: English`[[, OTHER]]`). EU legal representative: `[[EU REPRESENTATIVE, or delete if the operator is
-established in the EU]]`.
+Single point of contact for authorities and for users under the EU Digital Services Act: lohengram23@gmail.com
+(language: English). EU legal representative: `[[EU REPRESENTATIVE]]`.
