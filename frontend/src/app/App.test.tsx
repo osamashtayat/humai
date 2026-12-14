@@ -17,4 +17,13 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'Find my session' })).toBeInTheDocument()
     expect(await screen.findByText(/fooled players/)).toBeInTheDocument()
   })
+
+  it('serves the terms and privacy pages on their paths', () => {
+    const { unmount } = render(<App path="/terms" />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Terms of Use' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Find my session' })).not.toBeInTheDocument()
+    unmount()
+    render(<App path="/privacy/" />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Privacy Notice' })).toBeInTheDocument()
+  })
 })
