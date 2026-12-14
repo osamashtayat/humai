@@ -37,8 +37,8 @@ func TestLiveVersionsExist(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if Partner.String() != "partner.v2" {
-		t.Fatalf("live partner prompt is %s; ADR-0001 chose partner.v2 (change this test with a new ADR)", Partner)
+	if Partner.String() != "partner.v6" {
+		t.Fatalf("live partner prompt is %s; ADR-0006 chose partner.v6 (change this test with a new ADR)", Partner)
 	}
 }
 
