@@ -676,6 +676,18 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   reveal and no "See the numbers" panel; nothing calls /api/stats. Set true to bring them back (the fooled rate still
   waits for FE-09's threshold). GET /api/stats and the reveal's `globalAccuracy` are unchanged.
 
+### BE-27 — Owner's private stats page · `Done (PR #66)`
+- **Objective:** the owner can see how many people play, from a Mac or a phone, on a page nobody else can find
+  (owner request, 2026-12-14: "anyone else gets 404").
+- **Deps:** BE-14, BE-19. **Modules:** `backend/internal/owner/` (new), `internal/analytics/counts.go`, `internal/config`,
+  `cmd/server`, `cmd/archcheck`, `.env.example`, `deploy/humai.env.example`, [owner-stats.md](owner-stats.md).
+- **Scope:** in: `/api/owner`, server-rendered with no script: players online, rounds running and waiting now; rounds
+  and games today, 7 days, 30 days and all time; a 14-day table with the AI share and right guesses; days in
+  `OWNER_TIMEZONE`. `OWNER_TOKEN` (32+ characters): `/api/owner/<token>` sets a one-year HttpOnly cookie holding an HMAC
+  of it. Out: unique players (not stored, by design; Cloudflare's dashboard has visitors), charts, a JSON API.
+- **Acceptance:** without the cookie, every method on `/api/owner` and under it, a wrong token included, answers
+  byte for byte like an unknown `/api` path (no 405); with it, the page shows the counts; no token set, no page.
+
 ---
 
 ## M5 — Safety

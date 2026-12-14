@@ -116,6 +116,13 @@ func TestLoad(t *testing.T) {
 		{name: "rounds per hour bad", env: map[string]string{KeyRoundsPerHour: "0"}, wantErr: []string{KeyRoundsPerHour}},
 		{name: "reports key without analytics", env: map[string]string{KeyReportsPublicKey: "age1x", KeyAnalyticsDB: "off"},
 			wantErr: []string{KeyReportsPublicKey}},
+		{name: "owner page", env: map[string]string{KeyOwnerToken: strings.Repeat("ab", 16), KeyOwnerTimezone: "Asia/Amman"},
+			check: func(t *testing.T, c Config) {
+				eq(t, c.OwnerToken, strings.Repeat("ab", 16))
+				eq(t, c.OwnerLocation.String(), "Asia/Amman")
+			}},
+		{name: "owner token too short", env: map[string]string{KeyOwnerToken: "hunter2hunter2"}, wantErr: []string{KeyOwnerToken}},
+		{name: "owner timezone bad", env: map[string]string{KeyOwnerTimezone: "Amman"}, wantErr: []string{KeyOwnerTimezone}},
 		{name: "metrics off", env: map[string]string{KeyMetricsAddr: "OFF"},
 			check: func(t *testing.T, c Config) { eq(t, c.MetricsAddr, "") }},
 		{name: "metrics on the public port", env: map[string]string{KeyMetricsAddr: ":8080"}, wantErr: []string{KeyMetricsAddr}},

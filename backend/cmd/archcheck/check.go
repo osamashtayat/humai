@@ -66,6 +66,12 @@ func importRules() []importRule {
 			deny: []string{"internal/ws", "internal/matchmaker", "internal/session", "internal/bot", "internal/ai/..."},
 			why:  "analytics receives finished round outcomes as values",
 		},
+		{
+			from: []string{"internal/owner"},
+			deny: []string{"internal/ws", "internal/matchmaker", "internal/session", "internal/bot", "internal/ai/...",
+				"internal/moderation"},
+			why: "the owner page reads counts: the database's, and live ones through a function main gives it",
+		},
 	}
 }
 
