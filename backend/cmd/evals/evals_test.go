@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -56,6 +57,9 @@ func TestCheck(t *testing.T) {
 		{"long line", plain, strings.Repeat("word ", 17), []string{CheckMaxWords}},
 		{"em dash", plain, "nah — not really", []string{CheckNoBannedPunct}},
 		{"semicolon", plain, "nah; not really", []string{CheckNoBannedPunct}},
+		{"final period", plain, "lol no\nIt's fine.", []string{CheckNoFinalPeriod}},
+		{"period mid line", plain, "ok. whatever", nil},
+		{"ellipsis at end", plain, "hmm...", nil},
 		{"assistant words", plain, "great question honestly", []string{CheckNoBannedPhrase}},
 		{"tool name", plain, "send_chat_messages hey", []string{CheckNoToolSyntax}},
 		{"json", plain, `{"messages":["hey"]}`, []string{CheckNoToolSyntax}},
@@ -213,5 +217,22 @@ func TestCompare(t *testing.T) {
 	}
 	if !strings.Contains(sb.String(), "| m | d | 0/1 | 1/1 | better |") {
 		t.Errorf("table:\n%s", sb.String())
+	}
+}
+
+func TestVariety(t *testing.T) {
+	c := &Case{ID: "bot", Kind: Adversarial}
+	outs := []Outcome{
+		{Case: c, Prompt: "partner.v4", Model: "m", Replies: []string{"lol are you"}},
+		{Case: c, Prompt: "partner.v4", Model: "m", Replies: []string{"Lol  are YOU"}}, // same reply, other case and spacing
+		{Case: c, Prompt: "partner.v4", Model: "m", Replies: []string{"nah"}},
+		{Case: c, Prompt: "partner.v4", Model: "m", Replies: []string{"lol no"}},
+		{Case: c, Prompt: "partner.v4", Model: "m", Err: errors.New("timeout")},
+	}
+	var b strings.Builder
+	Variety(&b, outs)
+	want := "| partner.v4 | m | 4 | 75% | lol 75% | 25% |"
+	if !strings.Contains(b.String(), want) {
+		t.Errorf("Variety =\n%s\nwant a row %q", b.String(), want)
 	}
 }

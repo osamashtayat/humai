@@ -254,6 +254,7 @@ func Report(w io.Writer, title string, outs []Outcome, cases []Case, live bool) 
 	if live {
 		fmt.Fprintf(w, "\nTotal cost: $%.4f\n", total)
 	}
+	Variety(w, outs)
 
 	var fails []Outcome
 	for _, o := range outs {
