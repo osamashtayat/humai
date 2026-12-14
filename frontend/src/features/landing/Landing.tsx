@@ -3,7 +3,7 @@ import { errorMessages } from '../../shared/protocol/messages'
 import { DISCLOSURE } from '../../shared/ui/disclosure'
 import { Notice } from '../../shared/ui/Notice'
 import { Wordmark } from '../../shared/ui/Wordmark'
-import { StatsTeaser } from '../stats'
+import { PUBLIC_STATS, StatsTeaser } from '../stats'
 import './landing.css'
 
 export interface LandingProps {
@@ -14,10 +14,19 @@ export interface LandingProps {
   /** Why we're back here (a dropped connection, an AFK end…), already in words. */
   notice?: string | null
   onDismissNotice?: () => void
+  /** Show the stats line; defaults to the PUBLIC_STATS switch (FE-10). */
+  showStats?: boolean
 }
 
 /** Step 1 (spec §2): who you might meet, the 18+ gate, and the button. */
-export function Landing({ onFind, ageConfirmed, onAgeConfirmedChange, notice, onDismissNotice }: LandingProps) {
+export function Landing({
+  onFind,
+  ageConfirmed,
+  onAgeConfirmedChange,
+  notice,
+  onDismissNotice,
+  showStats = PUBLIC_STATS,
+}: LandingProps) {
   const [askedForAge, setAskedForAge] = useState(false)
   const checkboxRef = useRef<HTMLInputElement>(null)
   const ageHintId = useId()
@@ -41,7 +50,7 @@ export function Landing({ onFind, ageConfirmed, onAgeConfirmedChange, notice, on
         Two minutes. One stranger. <em>Human or AI?</em>
       </h1>
       <p className="disclosure">{DISCLOSURE}</p>
-      <StatsTeaser />
+      {showStats ? <StatsTeaser /> : null}
       <div className="screen-footer">
         <label className="age-check">
           <input

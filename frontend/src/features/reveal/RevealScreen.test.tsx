@@ -50,8 +50,17 @@ function stubActions(): GameActions {
   }
 }
 
-const show = (state: GameState, now = () => T0) =>
-  render(<RevealScreen state={state} actions={stubActions()} ageConfirmed onReport={() => {}} now={now} />)
+const show = (state: GameState, now = () => T0, publicStats = true) =>
+  render(
+    <RevealScreen
+      state={state}
+      actions={stubActions()}
+      ageConfirmed
+      onReport={() => {}}
+      now={now}
+      publicStats={publicStats}
+    />,
+  )
 
 beforeEach(() => {
   statsStore.reset()
@@ -88,6 +97,12 @@ describe('RevealScreen', () => {
   it('shows report.window_closed as its text', () => {
     show(gameReducer(revealed('ai', 'human'), ev({ type: 'error', seq: 4, code: 'report.window_closed' })))
     expect(screen.getByText("It's too late to report this chat.")).toBeInTheDocument()
+  })
+
+  it('hides the accuracy line and the stats link while public stats are off (FE-10)', () => {
+    show(revealed('ai', 'human'), () => T0, false)
+    expect(screen.queryByText(/Players guess right/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'See the numbers' })).not.toBeInTheDocument()
   })
 
   it('links the stats panel', async () => {

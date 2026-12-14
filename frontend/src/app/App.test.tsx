@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { PUBLIC_STATS } from '../features/stats'
 import { statsStore } from '../features/stats/useStats'
 import { server } from '../mocks/node'
 import { statsHandler } from '../mocks/stats'
@@ -15,7 +16,8 @@ describe('App', () => {
     render(<App />)
     expect(screen.getByText('HUMAI', { selector: '.visually-hidden' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Find my session' })).toBeInTheDocument()
-    expect(await screen.findByText(/Players guess right/)).toBeInTheDocument()
+    if (PUBLIC_STATS) expect(await screen.findByText(/Players guess right/)).toBeInTheDocument()
+    else expect(screen.queryByText(/Players guess right|Loading stats/)).not.toBeInTheDocument()
   })
 
   it('serves the terms and privacy pages on their paths', () => {

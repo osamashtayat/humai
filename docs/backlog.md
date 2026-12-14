@@ -668,6 +668,14 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
   the fooled sentence and the reveal panel leaves out the fooled row and the per-model table; accuracy and the real AI share
   stay. The numbers return on their own past the threshold; 0 shows them now. GET /api/stats is unchanged.
 
+### FE-10 — Hide all public stats for now · `Done (PR #63)`
+- **Objective:** a few rounds after launch, "Players guess right 0% overall, over 2 rounds" looks broken; hide every public
+  number until there are enough players (owner request, 2026-12-14).
+- **Deps:** FE-09. **Modules:** `src/features/stats/`, `src/features/landing/`, `src/features/reveal/`.
+- **Scope:** `PUBLIC_STATS` in `stats/visibility.ts` (false): no landing stats line, no "Players guess right X%" on the
+  reveal and no "See the numbers" panel; nothing calls /api/stats. Set true to bring them back (the fooled rate still
+  waits for FE-09's threshold). GET /api/stats and the reveal's `globalAccuracy` are unchanged.
+
 ---
 
 ## M5 — Safety
