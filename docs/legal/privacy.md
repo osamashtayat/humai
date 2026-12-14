@@ -20,9 +20,8 @@ Effective date: `[[EFFECTIVE DATE]]`
 
 ## Who we are
 
-`[[OPERATOR NAME]]`, `[[OPERATOR ADDRESS]]`, is responsible for your data (the “controller”). Contact:
-`[[CONTACT EMAIL]]`. `[[If the operator is outside the EU/UK: EU representative under GDPR Art. 27:
-[[EU REPRESENTATIVE]]; UK representative: [[UK REPRESENTATIVE]].]]`
+Osama, `[[OPERATOR ADDRESS]]`, is responsible for your data (the “controller”). Contact:
+lohengram23@gmail.com. Our representative in the EU under GDPR Art. 27: `[[EU REPRESENTATIVE]]`.
 
 ## What we handle, why, and for how long
 
@@ -62,7 +61,7 @@ We only use AI providers and routes that:
 - are bound by data processing terms with us.
 
 Our AI providers are currently based in the USA. They can change as we test models. The current list, with each
-provider's retention, is available at `[[LINK TO PROVIDER LIST, or "on request at [[CONTACT EMAIL]]"]]`.
+provider's retention, is available on request at lohengram23@gmail.com.
 
 > CHECK: the bullets must stay true for every model in `AI_MODELS`. Today (docs/ai.md): Anthropic direct (deleted
 > within 30 days; flagged content up to 2 years, classifier scores up to 7 years), and DeepSeek V4.1 Flash via
@@ -94,13 +93,13 @@ interests, and to complain to a data protection authority (in the UK, the Inform
 ico.org.uk; in the EU, your national authority).
 
 Because we don't keep accounts, names or IP addresses, we usually can't tell which data is yours. If you want to use
-a right for a reported chat, email `[[CONTACT EMAIL]]` with the approximate time of the round and what was said, and we
+a right for a reported chat, email lohengram23@gmail.com with the approximate time of the round and what was said, and we
 will do our best within 14 days of the report, after which it is deleted anyway.
 
 ## Age
 
 HUMAI is for people aged 18 and over. We don't knowingly handle data of anyone under 18. If you believe a child is
-using the game, email `[[CONTACT EMAIL]]`.
+using the game, email lohengram23@gmail.com.
 
 ## Changes
 
