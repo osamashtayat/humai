@@ -658,7 +658,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 
 ## M6 — Frontend finish
 
-### FE-07 — Terms and privacy pages · `In review (PR #NN)`
+### FE-07 — Terms and privacy pages · `In review (PR #54)`
 - **Objective:** the texts from P-02, linked from landing and the footer.
 - **Deps:** P-02, FE-02. **Modules:** `src/features/legal/`.
 
