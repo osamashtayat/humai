@@ -8,7 +8,7 @@ Effective date: 14 December 2026
 **Important: your chat partner may be an AI, and an AI partner may tell you it is human. You learn the truth at the
 end of each round.**
 
-These terms are an agreement between you and Osama (“we”, “us”), who runs
+These terms are an agreement between you and Osama, who runs
 HUMAI (the “game”). By ticking the 18+ box and starting a round, you accept these terms and our
 [Privacy Notice](privacy.md). If you don't accept them, don't play.
 

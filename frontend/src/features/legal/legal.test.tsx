@@ -12,6 +12,8 @@ describe('LegalPage', () => {
 
   it('names the operator, the contact email and Jordanian law', () => {
     render(<LegalPage doc="terms" />)
+    expect(screen.getByText(/between you and Osama, who runs HUMAI/)).toBeInTheDocument()
+    expect(screen.queryByText(/“we”, “us”/)).not.toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'lohengram23@gmail.com' })[0]).toHaveAttribute(
       'href',
       'mailto:lohengram23@gmail.com',
