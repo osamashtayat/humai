@@ -531,7 +531,7 @@ answer every run. The architecture reviewer keeps the judgement calls. These tas
 - **Tests:** `synctest` state-machine tests for every interruption point (plan §7.1 bot rows); a request-history
   assertion on the fake; `goleak`.
 
-### BE-26 — Human reply pace · `In review`
+### BE-26 — Human reply pace · `Done (PR #62)`
 - **Objective:** the AI partner answers at a believable human pace (owner, 2026-12-14: replies came so fast they gave
   the bot away).
 - **Deps:** BE-11. **Modules:** `backend/internal/bot/`, `internal/persona` (typing speeds), `internal/config`,
